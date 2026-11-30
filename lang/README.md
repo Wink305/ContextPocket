@@ -92,5 +92,5 @@ context-pocket-yuan consolidate --apply            # 只删口袋内完全重复
 | 版本线 | 3.2 家族 |
 | 展示版本 | `3.2-yuan`（stable） |
 | API | 10 命令 / 10 MCP 工具，`edition.json` 已冻结 |
-| 可安装 | 是（`npm link` 后使用 `context-pocket-yuan`；尚未发布到 npm） |
+| 可安装 | 是（在解压目录或仓库 `lang/` 执行 `npm link` 后使用 `context-pocket-yuan`；尚未发布到 npm） |
 | 跟踪计划 | [.trae/documents/contextpocket-3.0-four-editions.md](../.trae/documents/contextpocket-3.0-four-editions.md) |

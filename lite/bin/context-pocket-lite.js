@@ -198,7 +198,7 @@ function filePathOption(options) {
 // 命令：help / version
 // ============================================================
 
-const { HELP_GROUPS, HELP_COL, HELP_OPTIONS, commandHelp } = require('../lib/help');
+const { HELP_GROUPS, HELP_COL, HELP_OPTIONS, commandHelp, firstUseSteps } = require('../lib/help');
 
 function cmdHelp(options) {
   const opts = options || {};
@@ -234,7 +234,7 @@ function cmdHelp(options) {
     lines.push(`    ${name.padEnd(HELP_COL)}${summary}`);
   }
   lines.push('');
-  lines.push('  Run "context-pocket-xi <command> --help" for command-specific help.');
+  lines.push('  Run "context-pocket-xi help <command>" or "context-pocket-xi <command> --help" for details.');
   lines.push('');
   console.log(lines.join('\n'));
 }
@@ -318,6 +318,7 @@ function cmdBootstrap(options) {
 
     console.log('');
     console.log(colorize('  ✅ ContextPocket initialized (lite)!', 'green'));
+    console.log(`     Path: ${result.pocketDir}`);
     console.log(`     Project type: ${result.projectType}`);
     console.log(`     Language: ${result.language}`);
     console.log(`     Files created: ${result.filesCopied.length}`);
@@ -344,8 +345,13 @@ function cmdBootstrap(options) {
 
     console.log('');
     console.log('  Next steps:');
-    console.log('    1. Edit ContextPocket/readme.md with project info');
-    console.log('    2. Run "context-pocket-xi verify" to check health');
+    console.log(`     Working directory for these examples: ${projectDir}`);
+    for (const step of firstUseSteps('context-pocket-xi')) {
+      console.log(`     ${step}`);
+    }
+    console.log('     Replace the example text with what actually changed.');
+    console.log('     3. Edit ContextPocket/readme.md with project info');
+    console.log('     4. Run "context-pocket-xi verify" to check health');
     console.log('');
   } catch (e) {
     failJson(options, e.message);
@@ -1186,7 +1192,11 @@ function main() {
     return;
   }
 
-  // help / 无命令：主帮助页；单命令帮助走 `<command> --help`（与主包同一条路径）
+  // help / 无命令：主帮助页；单命令帮助走 `help <command>` 或 `<command> --help`
+  if (command === 'help' && positional.length > 0) {
+    printCommandHelp(positional.join(' '), options);
+    return;
+  }
   if (command === null || command === undefined || command === 'help') {
     if (options.h || options.help) {
       printCommandHelp(subcommand || positional[0], options);

@@ -101,6 +101,97 @@ test('3.2 family: package names, version lines and installability are declared',
   }
 });
 
+test('3.2 family: install docs match the shipped bins and unpublished registry status', () => {
+  const editions = [
+    {
+      pkg: 'package.json',
+      docs: ['README.md', 'README.zh-CN.md'],
+      bins: ['context-pocket-quan', 'context-pocket-quan-mcp'],
+    },
+    {
+      pkg: 'lite/package.json',
+      docs: ['lite/README.md'],
+      bins: ['context-pocket-xi', 'context-pocket-xi-mcp'],
+    },
+    {
+      pkg: 'lang/package.json',
+      docs: ['lang/README.md'],
+      bins: ['context-pocket-yuan', 'context-pocket-yuan-mcp'],
+    },
+  ];
+
+  for (const edition of editions) {
+    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, edition.pkg), 'utf8'));
+    assert.deepStrictEqual(Object.keys(pkg.bin).sort(), [...edition.bins].sort(),
+      edition.pkg + ' 不能重新声明已移除的旧命令别名');
+
+    for (const [name, rel] of Object.entries(pkg.bin)) {
+      assert.ok(fs.existsSync(path.join(ROOT, path.dirname(edition.pkg), rel)),
+        edition.pkg + ' 的 bin.' + name + ' 指向不存在的 ' + rel);
+      assert.ok(pkg.files.some((entry) => entry === rel || (entry.endsWith('/') && rel.startsWith(entry))),
+        edition.pkg + ' 的 files 白名单没有覆盖 bin.' + name + '（' + rel + '）');
+    }
+
+    for (const doc of edition.docs) {
+      const text = fs.readFileSync(path.join(ROOT, doc), 'utf8');
+      assert.ok(text.includes('npm link'), doc + ' 必须给出本地 link 安装方式');
+      for (const name of edition.bins) {
+        assert.ok(text.includes(name), doc + ' 没有说明实际命令 ' + name);
+      }
+      assert.ok(!/^\s*npm install -g context-pocket-(?:quan|xi|yuan)\s*$/m.test(text),
+        doc + ' 不能把尚未发布的 registry 包写成可直接安装的命令');
+      assert.ok(/never been published to the npm registry|一次都没有发布到 npm registry|尚未发布到 npm/.test(text),
+        doc + ' 必须如实说明尚未发布到 npm registry');
+      assert.ok(!text.includes('canonical command plus its legacy aliases')
+        && !text.includes('会注册正式命令和旧名别名'),
+        doc + ' 仍在声称 npm link 会注册旧别名');
+    }
+  }
+});
+
+test('bootstrap docs distinguish entrypoint no-op, Pocket preservation and hub registration', () => {
+  const contracts = [
+    ['README.md', /existing Pocket as a successful no-op \(exit 0\)/, /Pocket files and history are not overwritten/, /--no-hub/, /Later writes may still register or update/],
+    ['README.zh-CN.md', /成功的幂等跳过（退 0）/, /Pocket 文件与历史不会被覆盖/, /--no-hub/, /后续写入仍可能登记或更新/],
+    ['SKILL.md', /skips registration for that bootstrap call only/, /Later writes such as `log append` may still register or refresh/, /CONTEXTPOCKET_HOME/],
+    ['SKILL-advanced.md', /CLI\/MCP idempotent no-op: exit 0/, /leaves every Pocket file unchanged/, /--no-hub/, /Later writes may still register or refresh/],
+    ['docs/FAQ.md', /Pocket 文件一个字节都不改/, /默认仍会更新用户 hub 登记/, /--no-hub/],
+    ['docs/MIGRATION.md', /保持 Pocket 文件不变/, /默认仍会更新用户 hub 登记/, /库层 `lib\/bootstrap\.js` 仍然是遇到已存在目录直接抛错/],
+    ['lite/README.md', /exits 0 without changing any Pocket file/, /direct library call refuses to overwrite/],
+    ['lite/SKILL.md', /CLI\/MCP exit 0 without changing an existing Pocket/, /direct library call refuses overwrite/],
+  ];
+
+  for (const [rel, ...anchors] of contracts) {
+    const text = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    for (const anchor of anchors) {
+      assert.ok(anchor.test(text), rel + ' 的 bootstrap 契约漂开：' + anchor);
+    }
+  }
+
+  const advanced = fs.readFileSync(path.join(ROOT, 'SKILL-advanced.md'), 'utf8');
+  assert.ok(!/bootstrap run twice[^\n]*writes nothing/.test(advanced),
+    '重复 bootstrap 默认可能更新 hub，不能写成绝对 writes nothing');
+});
+
+test('agent write docs keep User/Action, paths, when and state Summary semantics aligned', () => {
+  const full = fs.readFileSync(path.join(ROOT, 'SKILL.md'), 'utf8');
+  assert.match(full, /Always pass the user's own words and a concrete Action/);
+  assert.match(full, /<操作> <仓库相对文件路径> — <做了什么>/);
+  assert.match(full, /still saves the turn so P0 history is not lost/);
+  assert.match(full, /then run `verify` \/ `context_pocket_verify` again/);
+  assert.match(full, /Pass `--when` only when the user said a different time/);
+  assert.match(full, /\*\*replaces the entire current-state `state\.md` Summary section by default\*\*/);
+  assert.match(full, /`appendSummary: true`/);
+  assert.match(full, /never replaces an existing User, Action or timestamp/);
+
+  const lite = fs.readFileSync(path.join(ROOT, 'lite', 'SKILL.md'), 'utf8');
+  assert.match(lite, /A missing `User` or `Action` still appends/);
+  assert.match(lite, /<operation> <repo-relative file path> — <result>/);
+  assert.match(lite, /then run `verify` \/ `context_pocket_verify` again/);
+  assert.match(lite, /There is no `--files` flag or MCP `files` argument/);
+  assert.match(lite, /Omit it and the block is stamped with the write moment/);
+});
+
 test('edition manifests match the commands, files and modes each package ships', () => {
   const constants = require(path.join(ROOT, 'lib', 'constants'));
   const liteConstants = require(path.join(ROOT, 'lite', 'lib', 'constants'));

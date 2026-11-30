@@ -10,7 +10,7 @@
  */
 
 const path = require('path');
-const { execFileSync, spawn } = require('child_process');
+const { execFileSync, spawn, spawnSync } = require('child_process');
 const { assert, test, makePocket, ROOT } = require('./harness');
 
 const {
@@ -106,6 +106,60 @@ test('help: human help page shows every command and option line', () => {
   for (const [name] of HELP_OPTIONS) {
     assert.ok(out.includes('    ' + name), '人类帮助页缺选项 ' + name);
   }
+});
+
+test('help: help <command> matches <command> --help, including two-word commands', () => {
+  for (const argv of [['bootstrap'], ['log', 'append'], ['state', 'update']]) {
+    const key = argv.join(' ');
+    assert.strictEqual(norm(runHelp(['help', ...argv])), norm(commandHelp(key)) + '\n');
+    assert.strictEqual(norm(runHelp([...argv, '--help'])), norm(commandHelp(key)) + '\n');
+  }
+  const json = JSON.parse(runHelp(['help', 'log', 'append', '--json']).trim());
+  assert.strictEqual(json.command, 'log append');
+  assert.strictEqual(json.text, commandHelp('log append'));
+
+  const missing = spawnSync(process.execPath, [CLI, 'help', 'no-such-command', '--json'], { encoding: 'utf8' });
+  assert.strictEqual(missing.status, 1);
+  const error = JSON.parse(missing.stdout.trim());
+  assert.strictEqual(error.ok, false);
+  assert.match(error.error, /No help for command/);
+});
+
+test('help: bootstrap noHub is scoped to one call in CLI and MCP descriptions', () => {
+  assert.match(commandHelp('bootstrap'), /Later writes may still\s+register or update the project's hub entry/);
+  assert.match(TOOL_DESCRIPTIONS.context_pocket_bootstrap, /noHub=true to skip registration for this bootstrap call/);
+  assert.match(TOOL_DESCRIPTIONS.context_pocket_bootstrap, /Later writes may still register or update/);
+});
+
+test('help: MCP write schemas make User/Action, paths, when and summary semantics explicit', async () => {
+  const { toolsList, init } = await mcpRoundtrip();
+  const tools = Object.fromEntries(toolsList.tools.map((tool) => [tool.name, tool]));
+  const append = tools.context_pocket_log_append.inputSchema;
+  const amend = tools.context_pocket_log_amend.inputSchema;
+  const state = tools.context_pocket_state_update.inputSchema;
+
+  assert.deepStrictEqual(append.required, ['gist'], '缺 User/Action 仍须先保护 P0 历史，再用 amend 修复');
+  assert.match(append.properties.user.description, /original request/);
+  assert.match(append.properties.user.description, /Required by verify/);
+  assert.match(append.properties.action.description, /repo-relative file path/);
+  assert.match(append.properties.action.description, /name every changed file/);
+  assert.match(append.properties.action.description, /no separate\s+files field/);
+  assert.match(append.properties.when.description, /only when the user stated a different time/);
+  assert.match(append.properties.when.description, /moment you are writing/);
+  assert.match(amend.properties.action.description, /repo-relative file path/);
+  assert.match(amend.properties.action.description, /never overwrites/);
+  assert.match(state.properties.summary.description, /REPLACES the entire/);
+  assert.match(state.properties.summary.description, /does not rewrite any T-block/);
+  assert.strictEqual(state.properties.appendSummary.default, false);
+
+  assert.match(commandHelp('log append'), /repo-relative file/);
+  assert.match(commandHelp('log amend'), /fills a missing ### Action only/);
+  assert.match(TOOL_DESCRIPTIONS.context_pocket_log_append, /followed by context_pocket_verify/);
+  assert.match(TOOL_DESCRIPTIONS.context_pocket_state_update, /appendSummary=true/);
+  assert.match(TOOL_DESCRIPTIONS.context_pocket_verify, /isError=true/);
+  assert.match(init.instructions, /user's original request/);
+  assert.match(init.instructions, /checked with context_pocket_verify/);
+  assert.match(init.instructions, /summary replaces the current state\.md Summary by default/);
 });
 
 test('help: MCP tools/list descriptions are the single-source strings', async () => {

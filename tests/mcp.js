@@ -493,6 +493,32 @@ test('mcp: context_pocket_repair gives the plan first, then does the renumbering
   });
 });
 
+test('mcp: first-use bootstrap and empty status give a working append/recall path', async () => {
+  const projectDir = tmpProject('mcp-first-use');
+  const boot = await mcpCall(projectDir, 'context_pocket_bootstrap', { noHub: true }, 2);
+  assert.ok(boot.includes(path.join(projectDir, 'ContextPocket')), boot);
+  assert.match(boot, /context_pocket_log_append/);
+  assert.match(boot, /"gist": "What changed"/);
+  assert.match(boot, /"user": "Who requested it"/);
+  assert.match(boot, /"action": "Changed path\/to\/file"/);
+  assert.match(boot, /context_pocket_recall.*"tId": 1/);
+
+  const empty = await mcpCall(projectDir, 'context_pocket_status', {}, 2);
+  assert.match(empty, /\*\*Get started:\*\*/);
+  assert.match(empty, /context_pocket_log_append/);
+  assert.match(empty, /context_pocket_recall/);
+
+  await mcpCall(projectDir, 'context_pocket_log_append', {
+    gist: 'What changed', user: 'Who requested it', action: 'Changed path/to/file',
+  }, 2);
+  const recalled = await mcpCall(projectDir, 'context_pocket_recall', { tId: 1 }, 2);
+  assert.match(recalled, /T1 · What changed/);
+  assert.match(recalled, /Who requested it/);
+  assert.match(recalled, /Changed path\/to\/file/);
+  const populated = await mcpCall(projectDir, 'context_pocket_status', {}, 2);
+  assert.doesNotMatch(populated, /\*\*Get started:\*\*/);
+});
+
 test('mcp: context_pocket_bootstrap noHub leaves the user hub untouched, default still registers', async () => {
   // 与 CLI 同规则：注册是可选项。常驻的 MCP 进程常常被脚本/CI 唤起来跑一次 bootstrap，
   // 那一次就该在家目录里留不下任何东西。
@@ -522,6 +548,9 @@ test('mcp: context_pocket_bootstrap noHub leaves the user hub untouched, default
   assert.match(outSkipAgain, /already exists/, outSkipAgain);
   assert.match(outSkipAgain, /\*\*Hub:\*\* skipped \(noHub\)/, outSkipAgain);
   assert.ok(hubKeys().indexOf(key(skipped)) < 0, '第二次 noHub 照样不写：' + JSON.stringify(hubKeys()));
+
+  await mcpCall(skipped, 'context_pocket_log_append', { gist: 'after noHub', user: 'u', action: 'a' }, 2);
+  assert.ok(hubKeys().indexOf(key(skipped)) >= 0, 'noHub 只作用于 bootstrap；后续写入仍会补登记');
 
   const outRegAgain = await mcpCall(registered, 'context_pocket_bootstrap', {}, 2);
   assert.match(outRegAgain, /already exists/, outRegAgain);
@@ -819,6 +848,58 @@ test('mcp: log_append names the required section it could not write', () => {
 
     srv.child.kill();
   });
+});
+
+test('mcp: missing Action -> log_amend -> verify is a complete repair path', async () => {
+  const { projectDir, pocketDir } = makePocket('mcp-missing-action-repair');
+  const appended = await mcpCall(projectDir, 'context_pocket_log_append', {
+    gist: '漏记 Action', user: '把这一轮改完整',
+  }, 2);
+  assert.match(appended, /missing Action/);
+  assert.match(appended, /context_pocket_log_amend \{ tId: 1, action: "…" \}/);
+  assert.match(appended, /Verification found 1 error/);
+
+  const broken = await mcpCallRaw(projectDir, 'context_pocket_verify', {});
+  assert.strictEqual(broken.isError, true);
+  assert.match(broken.content[0].text, /T1 missing Action section/);
+
+  const action = '修改 app.js — 补齐 Agent 写入契约';
+  const amended = await mcpCall(projectDir, 'context_pocket_log_amend', { tId: 1, action }, 2);
+  assert.match(amended, /filled: Action/);
+  const recalled = await mcpCall(projectDir, 'context_pocket_recall', { tId: 1 }, 2);
+  assert.match(recalled, /T1 · 漏记 Action/);
+  assert.match(recalled, /把这一轮改完整/);
+  assert.ok(recalled.includes(action), recalled);
+
+  const logBefore = readPocketFile(pocketDir, 'log.md');
+  const unchanged = await mcpCall(projectDir, 'context_pocket_log_amend', {
+    tId: 1, action: '覆盖 app.js — 不应发生',
+  }, 2);
+  assert.match(unchanged, /never overwritten|already has those sections/i);
+  assert.strictEqual(readPocketFile(pocketDir, 'log.md'), logBefore, 'amend 不得覆盖已有 Action');
+
+  const fixed = await mcpCallRaw(projectDir, 'context_pocket_verify', {});
+  assert.ok(!fixed.isError, fixed.content[0].text);
+  assert.match(fixed.content[0].text, /All checks passed/);
+});
+
+test('mcp: state_update summary replaces by default and appendSummary preserves lines', async () => {
+  const { projectDir, pocketDir } = makePocket('mcp-state-summary-semantics');
+  await mcpCall(projectDir, 'context_pocket_log_append', { gist: '基准轮', user: '原话', action: '记录基线' }, 2);
+  const logBefore = readPocketFile(pocketDir, 'log.md');
+
+  await mcpCall(projectDir, 'context_pocket_state_update', { summary: '旧现状', nextStep: '保留下一步' }, 2);
+  await mcpCall(projectDir, 'context_pocket_state_update', { summary: '新现状' }, 2);
+  const replaced = readPocketFile(pocketDir, 'state.md');
+  assert.match(replaced, /^- 新现状$/m);
+  assert.doesNotMatch(replaced, /^- 旧现状$/m);
+  assert.match(replaced, /^- 保留下一步$/m);
+
+  await mcpCall(projectDir, 'context_pocket_state_update', { summary: '追加事实', appendSummary: true }, 2);
+  const appended = readPocketFile(pocketDir, 'state.md');
+  assert.match(appended, /^- 新现状$/m);
+  assert.match(appended, /^- 追加事实$/m);
+  assert.strictEqual(readPocketFile(pocketDir, 'log.md'), logBefore, 'state Summary 不得改写 T-block 历史');
 });
 
 test('mcp: code_map_update diff/autoSuggest/apply over the wire', () => {

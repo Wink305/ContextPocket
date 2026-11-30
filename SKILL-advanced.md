@@ -81,7 +81,7 @@ Pre-fill as `· (not set)` placeholders; replace as the project clarifies.
 - Duplicate T-id (`log.md` 里两个 `## T9`，来自两台机器各写一轮) → `context-pocket repair --dry-run` 看方案再执行；不手改 markdown、不 `--no-verify`。见下面「并发与撞号（多 Agent）」
 - R-id reuse → never reuse; if a gap appears, continue from the highest existing R-id.
 - `assets/` file not found → `[missing: T<n> <file>]`; don't block. 这条标注不只是礼貌：`verify` 会检查 `### Attachments` 声明的文件在不在磁盘上（找不到 = error，会拦住 pre-commit），已经带 `[missing: …]` 的那一条它跳过不报。
-- bootstrap run twice (the request is repeated) → idempotent no-op: exit 0, prints the existing path, writes nothing.
+- bootstrap run twice (the request is repeated) → CLI/MCP idempotent no-op: exit 0, prints the existing path, and leaves every Pocket file unchanged. The full-edition CLI/MCP may still update the user-hub registration; use `--no-hub` / `noHub: true` to skip registration for that bootstrap call only. Later writes may still register or refresh the hub entry. The direct library call still throws rather than overwrite.
 - No git → skip .gitignore and Commits sections silently.
 - Large attachments → save; note size; don't truncate.
 - `index.md` corrupted → rebuild from directory listing.
@@ -120,7 +120,7 @@ context-pocket repair --dir <project-root> --apply-refs # 确认过语义之后�
 
 **格式版本检测在 `migrate`，不在 `bootstrap`**（`lib/migrate.js` 的 `detectFormatVersion`）：
 - `context-pocket migrate --list` 读 `readme.md` 的 `format:` 行，报告当前版本、登记表里的最新版本（`Latest registered`）与全部可用跳（`Registered steps:`）
-- `bootstrap` 只做幂等保护（已有 `ContextPocket/` 时什么都不写、退 0），**不比对格式版本**，也不会因为格式旧而提示
+- `bootstrap` 只做幂等保护（已有 `ContextPocket/` 时 CLI/MCP 退 0 并保持 Pocket 文件不变；默认仍会更新 hub 登记），**不比对格式版本**，也不会因为格式旧而提示
 - 迁移前先 `verify` 确认健康，再 `context-pocket migrate --to <version>`（`--dry-run` 预演）。执行时自动备份整个 `ContextPocket/` 到 `ContextPocket.backup-<timestamp>/`，失败自动回滚
 
 **版本链**：一跳一跳登记在 `lib/migrate.js` 的 `MIGRATIONS` 里，路径由 BFS 现算，所以 `v1 → v2 → v3` 一条命令就能走完，`--to v2` 只走前半程。`--to` 接受 `v2` / `2` / `V2` / `latest`，省略即 `latest`（登记表里可达的最高版本，不是写死的 `v1`）。整条链是全有或全无：任何一跳抛错、或跳完之后 `verify` 报 error（哪怕迁移函数没吭声），整个目录回到本次运行前的状态、版本戳也退回去，那份备份在回滚成功后删掉；只有全部走通才保留备份。回滚细节见 [docs/MIGRATION.md](docs/MIGRATION.md)。

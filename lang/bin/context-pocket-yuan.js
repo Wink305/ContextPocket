@@ -756,8 +756,16 @@ function main() {
   try {
     if (options.version || options.v || command === 'version') { printVersion(options); return; }
     if (options.help || options.h || command === 'help' || command === null) {
-      if (command && command !== 'help' && commandHelp(command)) {
-        process.stdout.write(commandHelp(command) + '\n');
+      const helpTarget = command === 'help' ? args.action : command;
+      const helpText = helpTarget ? commandHelp(helpTarget) : null;
+      if (helpText) {
+        if (options.json) emitJson({ ok: true, command: helpTarget, text: helpText });
+        else process.stdout.write(helpText + '\n');
+        return;
+      }
+      if (command === 'help' && helpTarget) {
+        fail(options, 'No help for command "' + helpTarget
+          + '". Run "context-pocket-yuan help" for available commands.');
         return;
       }
       printHelp(options);

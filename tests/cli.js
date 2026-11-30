@@ -233,8 +233,22 @@ test('cli: a second bootstrap is a no-op, not an error', () => {
   // 项目往往已经有 ContextPocket/：旧实现在这里退 1，--json 还会吐出带 emoji 的
   // 人读文本，Agent 于是以为"初始化失败"，转而放弃记录或去手改 markdown。
   const { projectDir, pocketDir } = makePocket('cli-init-twice');
+  assert.throws(() => require(path.join(ROOT, 'lib', 'bootstrap')).bootstrap(projectDir),
+    /refusing to overwrite/i, '直接调用库仍须拒绝覆盖，不能把入口层 no-op 泄漏到库层');
   runCli(['log', 'append', '--gist', 'real turn', '--user', 'u', '--action', '修改 src/a.ts — x', '--json'], pocketDir);
-  const before = fs.readFileSync(path.join(pocketDir, 'log.md'), 'utf-8');
+  const snapshot = () => {
+    const files = {};
+    const walk = (dir, prefix = '') => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const rel = prefix + entry.name;
+        if (entry.isDirectory()) walk(path.join(dir, entry.name), rel + '/');
+        else files[rel] = fs.readFileSync(path.join(dir, entry.name)).toString('base64');
+      }
+    };
+    walk(pocketDir);
+    return files;
+  };
+  const before = snapshot();
 
   const human = runCli(['bootstrap'], projectDir);
   assert.strictEqual(human.code, 0, '已有 pocket 时 bootstrap 不该失败：\n' + human.stdout + human.stderr);
@@ -244,8 +258,8 @@ test('cli: a second bootstrap is a no-op, not an error', () => {
   assert.strictEqual(data.ok, true);
   assert.strictEqual(data.alreadyExists, true, JSON.stringify(data));
 
-  // 幂等的真正含义：一个字节都不能动
-  assert.strictEqual(fs.readFileSync(path.join(pocketDir, 'log.md'), 'utf-8'), before);
+  // 幂等的真正含义：Pocket 里每个文件（含派生缓存）一个字节都不能动
+  assert.deepStrictEqual(snapshot(), before);
   const status = parseJsonLine(runCli(['status', '--json'], pocketDir));
   assert.strictEqual(status.latestT, 1, '重跑 bootstrap 不该把历史清零');
 });
@@ -307,6 +321,92 @@ test('cli: bootstrap --no-hub keeps the user hub clean while the default still r
   const swallowed = tmpProject('cli-hub-flag-eats');
   const parsed = runCli(['bootstrap', '--json', '--no-hub', '--mode', 'lite'], swallowed);
   assert.strictEqual(parseJsonLine(parsed).mode, 'lite', '--no-hub 不能把 --mode 挤掉：' + parsed.stdout);
+});
+
+test('cli: bootstrap --no-hub does not suppress later write-time hub registration', () => {
+  const dir = tmpProject('cli-hub-write-later');
+  const key = path.resolve(dir).replace(/\\/g, '/');
+  const hubFile = path.join(process.env.CONTEXTPOCKET_HOME, 'hub.json');
+  const hubKeys = () => {
+    try {
+      return Object.keys(JSON.parse(fs.readFileSync(hubFile, 'utf-8')).projects || {});
+    } catch (e) {
+      return [];
+    }
+  };
+
+  const initial = parseJsonLine(runCli(['bootstrap', '--json', '--no-hub'], dir));
+  assert.strictEqual(initial.hubSkipped, true);
+  assert.ok(hubKeys().indexOf(key) < 0, '这次 bootstrap 不该登记');
+
+  const appended = parseJsonLine(runCli(['log', 'append', '--gist', 'after no-hub', '--user', 'u', '--action', 'a', '--no-index', '--json'], dir));
+  assert.strictEqual(appended.ok, true);
+  assert.ok(hubKeys().indexOf(key) >= 0, '后续写入仍会通过 touchProject 补登记');
+});
+
+test('cli: first-use output closes bootstrap -> append -> recall without editing markdown', () => {
+  const projectDir = tmpProject('cli-first-use');
+  const boot = runCli(['bootstrap', '--no-hub'], projectDir);
+  assert.strictEqual(boot.code, 0, boot.stderr);
+  assert.ok(boot.stdout.includes(path.join(projectDir, 'ContextPocket')), boot.stdout);
+  assert.match(boot.stdout, /context-pocket-quan log append --gist "What changed" --user "Who requested it" --action "Changed path\/to\/file"/);
+  assert.match(boot.stdout, /context-pocket-quan recall 1/);
+  assert.ok(!/\x1b\[/.test(boot.stdout), '非 TTY 的 bootstrap 不能输出 ANSI：' + JSON.stringify(boot.stdout.slice(0, 120)));
+
+  const empty = runCli(['status'], projectDir);
+  assert.strictEqual(empty.code, 0, empty.stderr);
+  assert.match(empty.stdout, /Get started:/);
+  assert.match(empty.stdout, /context-pocket-quan log append/);
+  assert.match(empty.stdout, /context-pocket-quan recall 1/);
+  assert.ok(!/\x1b\[/.test(empty.stdout), '非 TTY 的 status 不能输出 ANSI');
+
+  runCli(['state', 'update', '--next-step', 'Review the first turn'], projectDir);
+  const planned = runCli(['status'], projectDir);
+  assert.match(planned.stdout, /Review the first turn/);
+  assert.doesNotMatch(planned.stdout, /Get started:/, '真实 nextSteps 优先于空态引导');
+
+  const appended = parseJsonLine(runCli(['log', 'append', '--gist', 'What changed', '--user', 'Who requested it', '--action', 'Changed path/to/file', '--no-index', '--json'], projectDir));
+  assert.strictEqual(appended.tId, 1);
+  const recalled = runCli(['recall', '1'], projectDir);
+  assert.strictEqual(recalled.code, 0, recalled.stderr);
+  assert.match(recalled.stdout, /T1 · What changed/);
+  assert.match(recalled.stdout, /Who requested it/);
+  assert.match(recalled.stdout, /Changed path\/to\/file/);
+  const verified = runCli(['verify'], projectDir);
+  assert.strictEqual(verified.code, 0, verified.stdout + verified.stderr);
+  assert.match(verified.stdout, /All checks passed/);
+});
+
+test('cli: missing Action is appended, amended with a real path, then verified clean', () => {
+  const { projectDir, pocketDir } = makePocket('cli-missing-action-repair');
+  const appended = parseJsonLine(runCli([
+    'log', 'append', '--gist', '漏记 Action', '--user', '把这一轮改完整', '--json',
+  ], projectDir));
+  assert.strictEqual(appended.ok, true, '缺 Action 不能吞掉 P0 历史');
+  assert.strictEqual(appended.tId, 1);
+  assert.deepStrictEqual(appended.missingSections, ['Action']);
+
+  const broken = runCli(['verify'], projectDir);
+  assert.strictEqual(broken.code, 1, broken.stdout + broken.stderr);
+  assert.match(broken.stdout + broken.stderr, /T1 missing Action section/);
+  assert.match(broken.stdout + broken.stderr, /log amend 1 --action/);
+
+  const action = '修改 app.js — 补齐 Agent 写入契约';
+  const amended = parseJsonLine(runCli(['log', 'amend', '1', '--action', action, '--json'], projectDir));
+  assert.strictEqual(amended.ok, true, JSON.stringify(amended));
+  const recalled = runCli(['recall', '1'], projectDir);
+  assert.strictEqual(recalled.code, 0, recalled.stderr);
+  assert.match(recalled.stdout, /T1 · 漏记 Action/);
+  assert.match(recalled.stdout, /把这一轮改完整/);
+  assert.ok(recalled.stdout.includes(action), recalled.stdout);
+
+  const logBefore = fs.readFileSync(path.join(pocketDir, 'log.md'), 'utf8');
+  runCli(['log', 'amend', '1', '--action', '覆盖 app.js — 不应发生', '--json'], projectDir);
+  assert.strictEqual(fs.readFileSync(path.join(pocketDir, 'log.md'), 'utf8'), logBefore, 'amend 不得覆盖已有 Action');
+
+  const fixed = runCli(['verify'], projectDir);
+  assert.strictEqual(fixed.code, 0, fixed.stdout + fixed.stderr);
+  assert.match(fixed.stdout, /All checks passed/);
 });
 
 test('cli: one T id has one meaning — positional / --t-id / --t / --id all land', () => {

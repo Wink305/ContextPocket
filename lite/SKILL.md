@@ -58,7 +58,7 @@ If multiple modes are available, **prefer MCP > CLI > Pure Skill** in that order
 
 | Command | Key options | Notes |
 | --- | --- | --- |
-| `bootstrap` | `--language zh\|en`, `--project-type`, `--gitignore false` | Creates exactly 5 files; refuses to overwrite an existing pocket |
+| `bootstrap` | `--language zh\|en`, `--project-type`, `--gitignore false` | Creates exactly 5 files; CLI/MCP exit 0 without changing an existing Pocket, while the direct library call refuses overwrite |
 | `status` | — | Latest T, block count, mode |
 | `log append` | `--gist` (required), `--user`, `--action`, `--author`, `--tags`, `--commits`, `--decisions`, `--pitfalls`, `--preferences`, `--conflicts`, `--attachments`, `--uncertain`, `--when`, `--verify` | Appends one T-block. `--gist` must be text. `--verify` runs a verify pass after the write (off by default in the CLI; the MCP tool checks by default) |
 | `log amend` | `<T-id>`, same section flags as append, `--when` | Fills only MISSING sections; never overwrites text already on the block. A recorded timestamp is history and is not rewritten |
@@ -77,9 +77,9 @@ If multiple modes are available, **prefer MCP > CLI > Pure Skill** in that order
 ## Per-turn rules
 
 1. **Before working**: read `ContextPocket/log.md` (or run `status` + `recall` on the latest turns). If the pocket doesn't exist, run `bootstrap`.
-2. **After each substantive turn**: `log append` with at minimum `--gist`, `--user`, `--action`. A T-block missing its `User` or `Action` section is a verify ERROR — fill it in the same turn with `log amend <T-id>` (amend only fills missing sections).
+2. **After each substantive turn**: `log append` with at minimum `--gist`, `--user`, `--action`. `user` is the user's original request; `action` uses `<operation> <repo-relative file path> — <result>` and names every changed file. A missing `User` or `Action` still appends (P0 history is not lost) but is a verify ERROR — repair it in the same turn with `log amend <T-id> --user "..." --action "..."` / `context_pocket_log_amend`, then run `verify` / `context_pocket_verify` again. Amend fills only missing sections and never overwrites history.
 3. **`--when` is the timestamp line.** Omit it and the block is stamped with the write moment. Give an explicit value (`2026-11-08`, or `2026-10-03 09:00 → 11:30`) when the turn happened earlier; time-window recall/search reads that line.
-4. **Write file paths into the Action text** (e.g. `--action "Modified src/login.jsx"`). There is no `--files` flag in Lite: `why` and `graph` read paths out of the Action section as written.
+4. **Write file paths into the Action text** (e.g. `--action "Modified src/login.jsx — added validation"`). There is no `--files` flag or MCP `files` argument in Lite: `why` and `graph` read paths out of the Action section as written. A path only in Decisions / Uncertain / Attachments / Conflicts is weak `mentioned` evidence, not proof that the file changed.
 5. **`log append` does not conflict-check in Lite** (the return says `conflictCheckSkipped: true`). If two agents write concurrently, renumbering is manual: Lite only reads and appends, `repair` lives in the full package.
 6. **Log size**: `verify` warns as `log.md` approaches `archive_at`. Archiving is a full-package operation — Lite never moves history on its own.
 

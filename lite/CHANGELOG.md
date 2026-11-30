@@ -2,6 +2,16 @@
 
 Lite has its own version line. The full package stays on its own releases; a Lite pocket is a valid full-package pocket at any time.
 
+## [Unreleased]
+
+### 3.3 可用性收口（第 1–3 周，工作树）
+
+- 校正 xi 的归档 / 本地链接安装说明与 bootstrap 幂等边界，补充包 bin、未发布 npm 状态和文档契约测试。
+- 新 Pocket bootstrap 与空 `status` 给出首轮 `log append` / `recall 1` 示例；MCP 输出对应工具调用示例，并实际验证记录、召回与 verify 闭环。
+- 支持 `help <command>` / `help log append` 与 `--json`；stdout 非 TTY 时默认无 ANSI。
+- MCP schema / initialize instructions 与 SKILL 明确 User 原话、Action 的 `<operation> <repo-relative file path> — <result>`、`when` 默认写入时刻；补“缺 Action → amend → recall → verify”CLI/MCP 端到端回归，amend 不覆盖已有内容。
+- 仍为 5 核心文件 / 11 命令 / 11 工具 / 零缓存；不改格式、Node 基线、append/amend 参数形状或发布状态。
+
 ## [3.2-xi] - 2026-11-27
 
 ### ContextPocket xi 3.2 — 家族版本对齐与旧名移除

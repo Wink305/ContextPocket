@@ -253,7 +253,10 @@ const COMMAND_HELP = {
   Sections are written in canonical order (only those with content):
   Author, User, Action, Commits, Decisions & Constraints, Pitfalls,
   Preferences, Conflicts, Attachments, Uncertain.
-  User and Action are required — verify counts their absence as an ERROR.
+  User and Action are required by verify. Action format:
+  "<operation> <repo-relative file path> — <result>"; name every changed file.
+  Other sections are weak evidence. Missing sections still append; repair with
+  log amend, then run verify again.
 
   --when accepts "2026-10-03 09:00 → 11:30", "2026-10-03", a date range,
   or free text (stored verbatim as stated:). Default: the write moment.
@@ -267,8 +270,9 @@ const COMMAND_HELP = {
     --gist <text>     One-line summary (required)
     --tags <a,b>      Tags (comma-separated)
     --author <text>   Who recorded this turn
-    --user <text>     What the user asked (required by verify)
-    --action <text>   What was done (required by verify)
+    --user <text>     The user's original request (required by verify)
+    --action <text>   "<operation> <repo-relative file path> — <result>";
+                      name every changed file here (required by verify)
     --commits <a,b>   Commit ids
     --decisions <t>   Decisions & constraints
     --pitfalls <t>    Pitfalls (alias: --pitfall)
@@ -299,7 +303,8 @@ const COMMAND_HELP = {
   Options:
     --author <text>   Who recorded this turn
     --user <text>     What the user asked
-    --action <text>   What was done
+    --action <text>   "<operation> <repo-relative file path> — <result>"
+                      (fills a missing Action only)
     --commits <a,b>   Commit ids
     --decisions <t>   Decisions & constraints
     --pitfalls <t>    Pitfalls (alias: --pitfall)
@@ -346,18 +351,31 @@ function commandHelp(key) {
   return entry.text;
 }
 
-const SERVER_INSTRUCTIONS = "ContextPocket Lite project memory. Start with context_pocket_status to see what the pocket holds, context_pocket_recall with a tId to fetch a specific T-block (add withContext for read-only inbound links; or use sinceT/untilT/fromDate/toDate to list a window of turns), and context_pocket_log_append to record a turn. Use context_pocket_diff to compare two turns, context_pocket_handoff to generate a one-page session summary, and context_pocket_log_amend to fill missing sections of an existing turn (never overwrites history). context_pocket_search / context_pocket_why accept expand (1-3) to append graph-related turns. Lite is token-lean by default: search/why render one line per hit (pass full:true to expand snippet previews), and recall accepts brief:true for a key-facts view that folds the bulky sections into a pointer; omit brief or pass full for verbatim detail. The data behind every tool is always complete — nothing is dropped, only the default rendering is lean. Never hand-edit the markdown files.";
+function firstUseSteps(command, surface = 'cli') {
+  if (surface === 'mcp') {
+    return [
+      '1. Call `context_pocket_log_append` with `{ "gist": "What changed", "user": "Who requested it", "action": "Changed path/to/file" }`.',
+      '2. Call `context_pocket_recall` with `{ "tId": 1 }`.',
+    ];
+  }
+  return [
+    `1. Run ${command} log append --gist "What changed" --user "Who requested it" --action "Changed path/to/file"`,
+    `2. Run ${command} recall 1`,
+  ];
+}
+
+const SERVER_INSTRUCTIONS = "ContextPocket Lite project memory. Start with context_pocket_status to see what the pocket holds, context_pocket_recall with a tId to fetch a specific T-block (add withContext for read-only inbound links; or use sinceT/untilT/fromDate/toDate to list a window of turns), and context_pocket_log_append to record a turn. Pass user as the user's original request and action as '<operation> <repo-relative file path> — <result>', naming every changed file; User and Action are verify requirements. Missing sections still append to protect P0 history, but must be filled immediately with context_pocket_log_amend and checked with context_pocket_verify. Omit when unless the user stated a different time; the default is the write clock. Use context_pocket_diff to compare two turns, context_pocket_handoff to generate a one-page session summary, and context_pocket_log_amend to fill missing sections of an existing turn (never overwrites history). context_pocket_search / context_pocket_why accept expand (1-3) to append graph-related turns. Lite is token-lean by default: search/why render one line per hit (pass full:true to expand snippet previews), and recall accepts brief:true for a key-facts view that folds the bulky sections into a pointer; omit brief or pass full for verbatim detail. The data behind every tool is always complete — nothing is dropped, only the default rendering is lean. Never hand-edit the markdown files.";
 
 const TOOL_DESCRIPTIONS = {
   context_pocket_bootstrap: `Initialize ContextPocket/ with 5 core template files (index/log/state/code-map/readme). Auto-detects project type. Idempotent: if ContextPocket/ already exists nothing is overwritten — it reports that and recording continues. Lite creates no config.md and no assets/ directory: a fresh pocket is exactly 5 plain Markdown files, zero derived caches.`,
   context_pocket_status: `Get current ContextPocket status summary (latest T, T-block count, log size vs archive threshold, next steps).`,
-  context_pocket_verify: `Run the Lite health check on ContextPocket/: file existence (the 5 core files), T-id continuity, implausible ids, T-block section format (User/Action required), header T agreement, log size vs archive_at, and the credential/PII scan. The scan grades by what a leak costs: vendor-shaped keys (sk-ant-, AKIA-, ghp_, private-key blocks, JWT) are errors; personal data (ID numbers, card numbers, phone numbers, \`password: xxxx\`) is warning-only and never blocks. Findings are masked — never quote a value you find here into the next T-block. Set "- secret_scan: false" in config.md to disable.`,
+  context_pocket_verify: `Run the Lite health check on ContextPocket/: file existence (the 5 core files), T-id continuity, implausible ids, T-block section format (User/Action required), header T agreement, log size vs archive_at, and the credential/PII scan. The scan grades by what a leak costs: vendor-shaped keys (sk-ant-, AKIA-, ghp_, private-key blocks, JWT) are errors; personal data (ID numbers, card numbers, phone numbers, \`password: xxxx\`) is warning-only and never blocks. Findings are masked — never quote a value you find here into the next T-block. Set "- secret_scan: false" in config.md to disable. Returns isError=true when any verify error is found.`,
   context_pocket_recall: `Show full details of a specific T-block (gist, tags, all sections). Archived turns (log-archive.md) are included and marked *(archived)*. Omit tId and pass a time window instead (sinceT/untilT by T-id, fromDate/toDate by WHEN date) to list the turns in that window in T-id order; page with limit/offset. Window semantics are identical to context_pocket_search: a date window excludes turns with no WHEN line, a T-id window does not. tId and a window cannot be combined. Set withContext on a single-turn recall to append read-only inbound context derived from log.md, decisions.md and code-map.md (referencing turns, later changes to the same files, related ADRs); withContext cannot be combined with a window. Set brief:true on a single-turn recall for the token-lean tier — key facts (User / Action / Decisions / Pitfalls / Conflicts) with the remaining sections folded into a one-line pointer; omit brief for the verbatim full turn. brief cannot be combined with a window. The library result always carries the complete rawText.`,
   context_pocket_search: `Keyword search over the whole history: T-blocks (gist + every section, archived turns included), ADRs, requirements and preferences. Lite scans the markdown sources on the fly (no index cache) with the same matching and ranking as the full package's no-index path; page with limit/offset. Pass expand (1-3) to append related turns reached by walking that many hops of the runtime-derived link graph; expanded turns come after pagination (total/hasMore still count keyword hits only) and carry expanded:true plus distance/via. Output is token-lean by default (one line per hit: id/gist/tags/evidence); pass full:true to expand the per-hit match-snippet previews. The underlying results are always complete — recall a turn for its full text.`,
   context_pocket_why: `Reverse lookup: which T-blocks mentioned this file path? Searches every section of every turn, archived turns included. Each hit carries evidence: "changed" when the path is in that turn's Action section, "mentioned" when it only appears elsewhere (Uncertain / Attachments / Conflicts / Pitfalls) — which is NOT a record of changing the file. "changed" hits come first, then "mentioned", newest first inside each group. Pass expand (1-3) to append turns related by that many graph hops; those never touched the file, so their evidence is "linked" (with distance/via). Output is token-lean by default (evidence badge + gist per hit); pass full:true to expand the per-hit reference-snippet previews. The underlying results are always complete.`,
   context_pocket_graph: `Inspect the link graph derived from log.md, log-archive.md, decisions.md, requirements.md and code-map.md: turns, files, ADRs, requirements and tags as nodes; tagged / modifies / mentions / references / decided-in / supersedes / last-changed / opened-in / completed-in / implements as edges, each citing its source file and T-id, with weak evidence marked. Use it to answer "what is connected to what" beyond a single turn (recall withContext gives one turn's inbound slice; this shows the whole picture, filterable with type). Lite derives the graph at runtime on every call — no cache file, nothing is ever written; there is no rebuild/verify action here (those manage the full package's assets/graph.jsonl cache).`,
-  context_pocket_log_append: `Append a new T-block to log.md. Auto-assigns T-ID, updates index. Always use this instead of manually editing log.md. Lite has no write-time conflict gate (that engine lives in the full package); pass conflicts manually if you know of one. If a section was missed, use context_pocket_log_amend to fill it in later.`,
-  context_pocket_log_amend: `Fill missing sections of an existing T-block (e.g. add the User / Action that verify flags as an ERROR). Only fills sections that are absent; NEVER overwrites existing content — history is preserved verbatim. New sections are inserted in canonical order. when only fills or upgrades the WHEN line (never overwrites a precise recorded instant/range; start a T<n>-fix block to correct history).`,
+  context_pocket_log_append: `Append a new T-block to log.md. Auto-assigns T-ID, updates index. Always use this instead of manually editing log.md. Pass user as the user's original request and action as '<operation> <repo-relative file path> — <result>', naming every changed file. User and Action are required by verify; a missed section still appends with a runnable context_pocket_log_amend fix, which must be followed by context_pocket_verify. Omit when unless the user stated a different time; the default is the write clock. Lite has no write-time conflict gate (that engine lives in the full package); pass conflicts manually if you know of one.`,
+  context_pocket_log_amend: `Fill missing sections of an existing T-block (e.g. add the User / Action that verify flags as an ERROR). Only fills sections that are absent; NEVER overwrites existing content — history is preserved verbatim. New sections are inserted in canonical order. Action uses '<operation> <repo-relative file path> — <result>'. Run verify again after the repair. when only fills or upgrades the WHEN line (never overwrites a precise recorded instant/range; start a T<n>-fix block to correct history).`,
   context_pocket_diff: `Compare two turns and report what changed between them (exclusive of T-a, inclusive of T-b): requirements opened / completed / cancelled, ADRs added, and files added / removed / modified from the two Action sections. Archived turns are comparable too; either T-id missing is an error.`,
   context_pocket_handoff: `Derive handoff.md — a three-tier handoff view: "0 · Start here" (identity, state, 🔒 red lines, ❓ open questions, next steps and a STOP CONDITION that says when the agent may start), "1 · On demand" (sourced node chains, recent turns, current-only ADRs, capped code map), "2 · Pointers". Superseded ADRs are pruned; every section is capped and reports what was omitted. Also updates the handoff.md line in index.md. Pure derivation, safe to regenerate; the truth stays in the markdown sources. Marked STALE as soon as a newer T-block lands.`,
 };
@@ -368,6 +386,7 @@ module.exports = {
   HELP_OPTIONS,
   COMMAND_HELP,
   commandHelp,
+  firstUseSteps,
   SERVER_INSTRUCTIONS,
   TOOL_DESCRIPTIONS,
 };

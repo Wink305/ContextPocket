@@ -11,6 +11,7 @@ const {
   runCli,
   runCliJson,
   runMcp,
+  tmpProject,
   ROOT,
 } = require('./harness');
 
@@ -485,6 +486,94 @@ test('Lite token-lean output tier: search/why compact by default, --full restore
   assert.match(briefWindowMcp.calls[0].content[0].text, /brief/i);
 });
 
+test('Lite missing Action -> amend -> verify works in CLI and MCP', () => {
+  const { projectDir, pocketDir } = makeLitePocket('missing-action-repair-cli');
+  const appended = runCliJson(['log', 'append', '--gist', '漏记 Action', '--user', '把这一轮改完整', '--json'], projectDir);
+  assert.strictEqual(appended.json.ok, true, '缺 Action 不能吞掉 P0 历史');
+  assert.deepStrictEqual(appended.json.missingSections, ['Action']);
+  const broken = runCli(['verify'], projectDir);
+  assert.strictEqual(broken.status, 1, broken.stdout + broken.stderr);
+  assert.match(broken.stdout + broken.stderr, /T1 missing Action section/);
+
+  const action = '修改 app.js — 补齐 Lite 写入契约';
+  const amended = runCliJson(['log', 'amend', '1', '--action', action, '--json'], projectDir);
+  assert.strictEqual(amended.json.ok, true, JSON.stringify(amended.json));
+  const recalled = runCli(['recall', '1'], projectDir);
+  assert.strictEqual(recalled.status, 0, recalled.stderr);
+  assert.match(recalled.stdout, /T1 · 漏记 Action/);
+  assert.ok(recalled.stdout.includes(action), recalled.stdout);
+  const logBefore = readPocketFile(pocketDir, 'log.md');
+  runCli(['log', 'amend', '1', '--action', '覆盖 app.js — 不应发生', '--json'], projectDir);
+  assert.strictEqual(readPocketFile(pocketDir, 'log.md'), logBefore, 'amend 不得覆盖已有 Action');
+  const fixed = runCli(['verify'], projectDir);
+  assert.strictEqual(fixed.status, 0, fixed.stdout + fixed.stderr);
+  assert.match(fixed.stdout, /All checks passed/);
+
+  const { projectDir: mcpProject } = makeLitePocket('missing-action-repair-mcp');
+  const mcp = runMcp(mcpProject, [
+    { name: 'context_pocket_log_append', arguments: { gist: '漏记 Action', user: '把这一轮改完整' } },
+    { name: 'context_pocket_verify', arguments: {} },
+    { name: 'context_pocket_log_amend', arguments: { tId: 1, action } },
+    { name: 'context_pocket_recall', arguments: { tId: 1 } },
+    { name: 'context_pocket_verify', arguments: {} },
+  ]);
+  const text = (index) => mcp.calls[index].content[0].text;
+  assert.match(text(0), /missing Action/);
+  assert.match(text(0), /Verification found 1 error/);
+  assert.strictEqual(mcp.calls[1].isError, true);
+  assert.match(text(1), /T1 missing Action section/);
+  assert.match(text(2), /filled: Action/);
+  assert.match(text(3), /T1 · 漏记 Action/);
+  assert.ok(text(3).includes(action), text(3));
+  assert.ok(!mcp.calls[4].isError, text(4));
+  assert.match(text(4), /All checks passed/);
+});
+
+test('Lite first-use output closes bootstrap -> append -> recall in CLI and MCP', () => {
+  const projectDir = tmpProject('first-use-cli');
+  const boot = runCli(['bootstrap'], projectDir);
+  assert.strictEqual(boot.status, 0, boot.stderr);
+  assert.ok(boot.stdout.includes(path.join(projectDir, 'ContextPocket')), boot.stdout);
+  assert.match(boot.stdout, /context-pocket-xi log append --gist "What changed" --user "Who requested it" --action "Changed path\/to\/file"/);
+  assert.match(boot.stdout, /context-pocket-xi recall 1/);
+  assert.ok(!/\x1b\[/.test(boot.stdout), 'Lite 非 TTY bootstrap 不能输出 ANSI');
+
+  const empty = runCli(['status'], projectDir);
+  assert.strictEqual(empty.status, 0, empty.stderr);
+  assert.match(empty.stdout, /Get started:/);
+  assert.match(empty.stdout, /context-pocket-xi log append/);
+  assert.match(empty.stdout, /context-pocket-xi recall 1/);
+  assert.ok(!/\x1b\[/.test(empty.stdout), 'Lite 非 TTY status 不能输出 ANSI');
+
+  const appended = runCliJson(['log', 'append', '--gist', 'What changed', '--user', 'Who requested it', '--action', 'Changed path/to/file', '--json'], projectDir);
+  assert.strictEqual(appended.json.tId, 1);
+  const recalled = runCli(['recall', '1'], projectDir);
+  assert.strictEqual(recalled.status, 0, recalled.stderr);
+  assert.match(recalled.stdout, /T1 · What changed/);
+  assert.match(recalled.stdout, /Who requested it/);
+  assert.match(recalled.stdout, /Changed path\/to\/file/);
+  assert.strictEqual(runCli(['verify'], projectDir).status, 0);
+  assert.doesNotMatch(runCli(['status'], projectDir).stdout, /Get started:/);
+
+  const mcpProject = tmpProject('first-use-mcp');
+  const mcp = runMcp(mcpProject, [
+    { name: 'context_pocket_bootstrap', arguments: {} },
+    { name: 'context_pocket_status', arguments: {} },
+    { name: 'context_pocket_log_append', arguments: { gist: 'What changed', user: 'Who requested it', action: 'Changed path/to/file' } },
+    { name: 'context_pocket_recall', arguments: { tId: 1 } },
+    { name: 'context_pocket_status', arguments: {} },
+  ]);
+  const text = (index) => mcp.calls[index].content[0].text;
+  assert.ok(text(0).includes(path.join(mcpProject, 'ContextPocket')), text(0));
+  assert.match(text(0), /context_pocket_log_append/);
+  assert.match(text(0), /context_pocket_recall.*"tId": 1/);
+  assert.match(text(1), /\*\*Get started:\*\*/);
+  assert.match(text(3), /T1 · What changed/);
+  assert.match(text(3), /Who requested it/);
+  assert.match(text(3), /Changed path\/to\/file/);
+  assert.doesNotMatch(text(4), /\*\*Get started:\*\*/);
+});
+
 test('CLI help, MCP tool list, version, unknown commands, and command-specific help stay in contract', () => {
   const { projectDir } = makeLitePocket('surface');
   const help = runCliJson(['help', '--json'], projectDir).json;
@@ -494,6 +583,15 @@ test('CLI help, MCP tool list, version, unknown commands, and command-specific h
   assert.strictEqual(mcp.tools.length, 11);
   assert.strictEqual(mcp.initialize.serverInfo.name, 'context-pocket-xi');
   assert.strictEqual(mcp.initialize.protocolVersion, '2025-06-18');
+  const tools = Object.fromEntries(mcp.tools.map((tool) => [tool.name, tool]));
+  const appendSchema = tools.context_pocket_log_append.inputSchema;
+  assert.deepStrictEqual(appendSchema.required, ['gist'], '缺 User/Action 仍须先落盘，再 amend 修复');
+  assert.match(appendSchema.properties.user.description, /original request/);
+  assert.match(appendSchema.properties.action.description, /repo-relative file path/);
+  assert.match(appendSchema.properties.action.description, /name every changed file/);
+  assert.match(appendSchema.properties.when.description, /default is the write clock/);
+  assert.match(tools.context_pocket_log_amend.inputSchema.properties.action.description, /never overwrites/);
+  assert.match(tools.context_pocket_verify.description, /isError=true/);
 
   const version = runCli(['--version'], projectDir);
   assert.strictEqual(version.status, 0);
@@ -507,6 +605,12 @@ test('CLI help, MCP tool list, version, unknown commands, and command-specific h
   assert.strictEqual(commandHelp.status, 0);
   assert.match(commandHelp.stdout, /Usage: context-pocket-xi status/);
   assert.doesNotMatch(commandHelp.stdout, /No ContextPocket\/ directory found/i);
+  const aliasHelp = runCli(['help', 'log', 'append'], projectDir);
+  assert.strictEqual(aliasHelp.status, 0, aliasHelp.stderr);
+  assert.match(aliasHelp.stdout, /Usage: context-pocket-xi log append/);
+  const aliasJson = runCliJson(['help', 'status', '--json'], projectDir).json;
+  assert.strictEqual(aliasJson.command, 'status');
+  assert.match(aliasJson.text, /Usage: context-pocket-xi status/);
 });
 
 test('lite version copies stay aligned: package.json, lib/version.js, SKILL.md', () => {

@@ -1,8 +1,9 @@
 # ContextPocket 2.0 / 2.0 Lite 路线图
 
-> 状态：草案 v1 · 2026-11-08 · 基线版本 1.6.1（`e0c2a74`）
+> 状态：历史规划 + 当前进度 · 2026-11-27 更新
+> 原文草案始于 2026-11-08，基线版本 1.6.1（`e0c2a74`）。Phase 0–2、早期版本号和实测数字保留为历史记录，不代表当前命令行或发布计划。
+> 当前基线：3.2 家族（quan / xi / yuan 已正式发布，hai 仍为规划）；数据格式 v2。当前状态与下一步见 §13。
 > 本文是规划，不是承诺。每个阶段都有退出 gate：不值就停，不把复杂度硬堆上去。
-> 一个版本只解决一个问题（沿用 1.5.1 / 1.5.2 / 1.5.3 的做法）。
 
 ---
 
@@ -191,11 +192,11 @@ query → 倒排召回（现有 search，语义不变）
 
 | 阶段 | 内容 | 退出 gate（不达标就停） |
 |---|---|---|
-| **Phase 0** | 只读原型：`lib/links.js` 确定性派生 + `recall --with-context`（CLI/MCP 同步） | 零写盘；现有 292 用例全绿 + 新增用例；简单查询不退化；人工在真实口袋上确认「入向上下文」有用 |
-| **Phase 1** | Node schema v2 定稿、graph 缓存、migrate/repair、MIGRATION v2 章节 | 删掉缓存能逐字重建；v1 口袋零改动可读；跨平台 CI 绿 |
-| **Phase 2** | 2.0 Lite 独立轻量包：面向小项目与日常对话记忆，简化读写路径 | §5 六项量化指标全部下降；与完整 2.0 共用 schema 有回归锁 |
-| **Phase 3** | 完整 2.0 的图索引、多跳与时间有效性 | 多跳问题有可复现用例；延迟预算内；不引入 LLM 路径 |
-| **Phase 4** | 生态：npm 首发收尾、示例口袋、文档双语 | `npm view context-pocket` 不再是 404 |
+| **Phase 0** | 只读原型：`lib/links.js` 确定性派生 + `recall --with-context`（CLI/MCP 同步） | 已完成；当时的退出 gate 与数字见 §13 历史记录 |
+| **Phase 1** | Node schema v2 定稿、graph 缓存、migrate/repair、MIGRATION v2 章节 | 已完成；删缓存逐字重建、v1 可读、篡改检测与自愈均有回归 |
+| **Phase 2** | 2.0 Lite 独立轻量包：面向小项目与日常对话记忆，简化读写路径 | 已完成； Lite 已独立为 xi，仍保持 5 文件 / 11 命令 / 零缓存 |
+| **Phase 3** | 完整 2.0 的图索引、多跳与时间有效性 | 已完成并继续增强；当前 quan 图为 `graph/4`，yuan 支持跨口袋图与时间切片 |
+| **Phase 4** | 生态：npm 首发收尾、示例口袋、文档双语 | 部分完成；GitHub Release 与双语文档已落地，npm registry 仍未发布，示例口袋不再作为当前下一步 |
 
 Phase 0 是**验证价值**的阶段：如果入向上下文在实际使用里没人看，后面全部不做。
 
@@ -209,11 +210,11 @@ Phase 0 是**验证价值**的阶段：如果入向上下文在实际使用里�
 - `1.7.x`：Phase 1 schema + 缓存
 - `2.0-lite`：Phase 2 独立轻量包；`2.0`：Phase 3 完整节点式上下文能力（同源 schema，见 §12）
 
-**已确定（2026-11-08）**：对外版本号统一两位（`2.0`、`2.1`、`2.0-lite`），不再写 `2.0.0`。
-npm 的 `package.json` / dist-tag 仍必须是三位 semver（`2.0.0`，npm 不接受两位版本串），
-两位只用于 tag（`v2.0`）、CHANGELOG 标题、README 与帮助文本；六处版本号抄本锁相应
-把「对外两位、包内三位」一起钉死。发版仍走 `.trae/skills/context-pocket-release/SKILL.md`：
-抄本 → CHANGELOG 切节 → 四道门禁 → tag → 等 tag CI 绿 → Release。
+**历史决定（2026-11-08）**：当时对外版本号统一两位（`2.0`、`2.1`、`2.0-lite`），并计划让 npm 包内版本使用三位 semver。
+
+**当前实现（2026-11-27）**：四个 `package.json` 与 `edition.json` 的版本字面值均为 `3.2`；发布脚本要求 `--version`、包版本和 edition family 字面相等，并不再执行“包内自动补第三位”。当前发布渠道是 GitHub Release 归档，不经过 npm registry。若将来恢复 npm 发布，应先用目标 npm 验证版本串与 dist-tag，再单独授权，不能沿用历史三位规则。
+
+当前发版入口为 `scripts/release.js`：preflight → 五道门禁 → `npm pack` → ZIP → notes → `gh release create`。默认 dry-run，只有 `--yes` 才创建 Release。3.2 实际 tag 为 `ContextPocket-3.2-Quan` / `-Xi` / `-Yuan`；脚本默认 tag 格式为 `ContextPocket-<version>-<edition>`。
 
 **Hotfix 追加规则（2026-11-08，`2.0.1-hotfix1`）**：带 `-` 后缀的预发布/hotfix 版
 **对外显示完整串**（主包 `2.0.1-hotfix1`、Lite `2.0.1-Lite-hotfix1`）——后缀本身有语义，
@@ -228,7 +229,7 @@ npm 的 `package.json` / dist-tag 仍必须是三位 semver（`2.0.0`，npm 不�
 - 帮助文本单源（`tests/help.js`）继续钉死 CLI / MCP / initialize 三个入口。
 - 新增每条派生规则配「反证」用例：把源文本里那一行改掉，边必须消失——防止正则写成永远通过的摆设（1.5.3 的做法）。
 - 跨平台：所有涉及 mtime / 路径 / 换行的用例显式错开输入（1.5.2 的教训）。
-- 四道门禁 + `npm pack --dry-run` 每次定版必跑；CI 现在对 `[0-9]*`（新命名）与 `v*`（历史）tag 都会跑。
+- 五道门禁（lint、shared-core 一致性、tests、MCP smoke、真实 CLI smoke-live）+ `npm pack --dry-run` 每次定版必跑；CI 对 main、PR、`[0-9]*`、`v*` 与 `ContextPocket-*` tag 都会跑，Node 矩阵为 18 / 20 / 22。
 - 性能预算：图派生在大口袋（>800 行 log）下不得让 `recall` 变慢一个数量级。
 - 「简单查询不退化」锁：开图/关图两种模式的命中集合与顺序一致。
 
@@ -241,7 +242,7 @@ npm 的 `package.json` / dist-tag 仍必须是三位 semver（`2.0.0`，npm 不�
 - **LLM 成本**：每个 episode 多次 LLM 调用是 Graphiti/Cognee 的常态，会直接毁掉零依赖与离线可跑；已确定 2.0 与 Lite 都不带 LLM 路径。
 - **复杂度反噬**：17,995 行已经不小。Lite 若只是「再加一层抽象」而不是真减文件、真减命令，就是失败。
 - **schema 分裂**：两版格式不一致是最容易发生的架构事故。
-- **既有尾巴**：npm 包仍未发布（`npm adduser` + 2FA 必须维护者本人）；`v1.5.1` tag 已 force-move 到 `97d2b91`，已 clone 旧 tag 的人需 `git fetch --tags --force`；CI 有 Node 20 / Ubuntu 26 两条无害 warning。
+- **既有尾巴**：npm registry 仍未发布（登录与 2FA 必须维护者本人完成，且需单独授权）；`v1.5.1` tag 已 force-move 到 `97d2b91`，已 clone 旧 tag 的人需 `git fetch --tags --force`。当前 CI 使用 Node 18 / 20 / 22 与 `actions/checkout` / `setup-node` v5；本地另在 Node 24 验证通过。
 
 ---
 
@@ -346,7 +347,27 @@ npm 的 `package.json` / dist-tag 仍必须是三位 semver（`2.0.0`，npm 不�
   27 / 61），§5 表与 metrics.js 绝对值锁已同步；Phase 2 小节里的 96.7 / 398.4 是当时实测，
   作为历史记录保留。
 
+### 3.0–3.2 当前进度（2026-11-27）
+
+- **产品线**：quan / xi / yuan 已转正并发布 3.2；hai 仍为 private 规划骨架，没有可安装命令。四版数据格式均为 v2。
+- **3.2 能力**：quan 与 yuan 增加有来源链的 K 知识节点；quan 图缓存为 `graph/4`、搜索索引为 v8；yuan 工作区索引为 v2、工作区图为 v3。xi 保持 5 文件 / 11 命令 / 零缓存，不接入知识沉淀层。
+- **旧名移除**：3.2 起只保留 `context-pocket-quan*` 与 `context-pocket-xi*` 命令；`context-pocket*` 与 `context-pocket-lite*` 旧入口已移除。
+- **发布状态**：已核对 GitHub Release，`ContextPocket-3.2-Quan`、`ContextPocket-3.2-Xi`、`ContextPocket-3.2-Yuan` 均于 2026-11-27 正式发布；npm registry 未发布。
+- **共享核心**：`shared/` 为 29 个文件、66 份目标副本；CI 会逐字检查漂移。
+- **3.2 发版基线验证**：主套件 438 项、内嵌 Lite 套件 12 项全部通过；163 个 JS 文件语法检查、共享核心一致性、MCP 冒烟与 6 项真实 CLI 活测全部通过。3.3 工作树验证见下节。
+
+### 3.3 可用性收口（2026-11-29，工作树未提交）
+
+- **第 1 周已完成**：安装与初始化文档真实性收口。三版安装入口、旧别名移除、bootstrap 的 CLI/MCP 幂等与库层拒覆盖边界已对齐；`--no-hub` / `noHub` 明确只跳过本次 bootstrap 登记，后续写入仍可能补登记。包 bin、归档安装可用性、版本号与文档契约已有回归。
+- **第 2 周已完成**：首次使用闭环。quan / xi 的新 Pocket bootstrap 输出路径和首轮 `log append` / `recall 1` 示例；空 `status` 在没有真实 `nextSteps` 时给出同一组引导；MCP bootstrap / status 给对应工具调用示例。三版均支持 `help <command>`，CLI stdout 非 TTY 时默认无 ANSI。
+- **第 3 周已完成**：Agent 写入可靠性。MCP schema / initialize instructions 与 SKILL 明确 User 原话、Action 的 `<操作> <仓库相对路径> — <结果>`、`when` 默认写入时刻，以及 `state.md` Summary 默认整体替换、`appendSummary: true` 才追加；保留缺小节先落盘再 amend 的恢复路径。Quan MCP `verify` 与 Lite/CLI 对齐，体检错误返回 `isError: true`；Quan/Lite 均补“缺 Action → amend → recall → verify”端到端回归。
+- **当前验证**：主套件 429 项、内嵌 Lite 36 项全部通过；独立 Lite core / metrics / compat 为 23 / 1 / 12；163 个 JS 语法检查、共享核心 29 文件 / 66 副本一致、MCP 冒烟 29 工具、6 项真实 CLI 活测及 `git diff --check` 全部通过。Xi / Quan 包体基线回填为 139.1 / 499.4 kB，容差与轻量约束不变。
+- **边界**：不新增顶层命令 / MCP 工具，不改 v2 格式、Node 最低版本或 append/amend 参数形状；不实现 hai、不发布 npm、不提交或发 Release。
+
 ### 下一步
 
-- Phase 3：完整包 `search` / `why` 支持 1–3 跳图扩展与 `--as-of` 时间切片；图缓存 schema 升至 `graph/2`，边记录 `recordedAt` / `validFrom` / `validTo`。此版本按 `ContextPocket-2.3` / `ContextPocket-2.3-Lite` 命名，并准备 GitHub Release ZIP 资产。
-- Phase 4：以 `ContextPocket-2.3` / `ContextPocket-2.3-Lite` 为发布名称，完成示例口袋、双语文档与发布收尾。
+1. **第 4–5 周：真实 Pocket dogfooding**：选小型新项目、长期项目、双 Agent 同仓三类口袋，各连续记录 10 轮；每天 verify/sync，只修复前三个可复现断点。
+2. **确认 Node 最低版本**：当前包声明 Node ≥14，但 CI 只覆盖 18 / 20 / 22；选择补 Node 14 验证，或正式提高最低版本并同步声明。
+3. **保持发布文档同步**：交接记录、路线图与 CHANGELOG 只记录已核实状态；本地 tag 缺失不能用来判断远端 Release 是否发布。
+4. **hai 单独立项**：协作版仍处于规划；先明确共享、冲突、评审、RBAC 与审计的真实需求，再决定是否实现。
+5. **npm 发布保持搁置**：未经维护者重新要求并单独授权，不恢复 npm 登录、2FA 或 publish 流程。

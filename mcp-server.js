@@ -60,7 +60,7 @@ const { distill } = require('./lib/distill');
 const { importSession } = require('./lib/importer');
 const { sectionFields, turnFields, hasAnySection, textOption, toList, stateUpdateFields } = require('./lib/fields');
 const { afterWrite } = require('./lib/lifecycle');
-const { TOOL_DESCRIPTIONS, SERVER_INSTRUCTIONS } = require('./lib/help');
+const { TOOL_DESCRIPTIONS, SERVER_INSTRUCTIONS, firstUseSteps } = require('./lib/help');
 const {
   getHubDir,
   getHubFile,
@@ -123,7 +123,7 @@ const TOOLS = [
         },
         noHub: {
           type: 'boolean',
-          description: 'Do not register this project in the user hub (~/.contextpocket/hub.json). Default false = register it, which is what `hub list` and the MCP server\'s project resolution rely on.',
+          description: 'Do not register this project during this bootstrap call. Default false = register it. Later writes may still register or update the project\'s hub entry.',
           default: false,
         },
       },
@@ -418,11 +418,16 @@ const TOOLS = [
         },
         user: {
           type: 'string',
-          description: 'User\'s request text',
+          description: 'The user\'s original request, verbatim where possible (### User). Required by verify. '
+            + 'Omitting it still appends the turn so P0 history is not lost, but returns a missing User '
+            + 'warning; repair it immediately with context_pocket_log_amend.',
         },
         action: {
           type: 'string',
-          description: 'What was done (action type + file + description)',
+          description: 'What actually changed, as "<operation> <repo-relative file path> — <result>"; '
+            + 'name every changed file here (### Action). Required by verify. Omitting it still appends '
+            + 'with a warning and must be repaired with context_pocket_log_amend. There is no separate '
+            + 'files field: a path outside Action is only weak "mentioned" evidence for why/sync.',
         },
         decisions: {
           type: 'string',
@@ -502,11 +507,12 @@ const TOOLS = [
         },
         user: {
           type: 'string',
-          description: "The user's original request for that turn",
+          description: "The user's original request for that turn. Fills a missing ### User only; never overwrites an existing request.",
         },
         action: {
           type: 'string',
-          description: 'What was done in that turn',
+          description: 'What was done in that turn, using "<operation> <repo-relative file path> — <result>". '
+            + 'Fills a missing ### Action only; never overwrites an existing Action.',
         },
         commits: {
           type: 'string',
@@ -662,11 +668,13 @@ const TOOLS = [
       properties: {
         summary: {
           type: 'string',
-          description: 'Text to set/append to Summary section',
+          description: 'Current-state text that REPLACES the entire state.md Summary section by default. '
+            + 'Set appendSummary=true to keep existing Summary lines and append this one instead. '
+            + 'This does not rewrite any T-block or historical section.',
         },
         appendSummary: {
           type: 'boolean',
-          description: 'Append to Summary instead of replacing',
+          description: 'Append summary to state.md Summary instead of replacing it (default false)',
           default: false,
         },
         nextStep: {
@@ -1153,7 +1161,7 @@ function toolBootstrap(args) {
             `- **Path:** ${existingPocket}`,
             '- **Next:** read `index.md` + `state.md` to pick up where the last session left off.',
           ];
-          if (noHub) lines.push(`- **Hub:** skipped (noHub) — nothing was written to ${getHubFile()}`);
+          if (noHub) lines.push(`- **Hub:** skipped (noHub) during this bootstrap call — nothing was written to ${getHubFile()}`);
           else if (hubRegistered) lines.push(`- **Hub:** registered in ${getHubFile()}`);
           return lines.join('\n');
         })(),
@@ -1172,6 +1180,7 @@ function toolBootstrap(args) {
   const lines = [];
   lines.push('✅ **ContextPocket initialized!**');
   lines.push('');
+  lines.push(`- **Path:** ${result.pocketDir}`);
   lines.push(`- **Project type:** ${result.projectType}`);
   lines.push(`- **Mode:** ${result.mode}`);
   lines.push(`- **Language:** ${result.language}`);
@@ -1201,7 +1210,7 @@ function toolBootstrap(args) {
 
   // 注册到用户级 hub（best-effort，失败不影响 bootstrap）
   if (noHub) {
-    lines.push(`- **Hub:** skipped (noHub) — nothing was written to ${getHubFile()}`);
+    lines.push(`- **Hub:** skipped (noHub) during this bootstrap call — nothing was written to ${getHubFile()}`);
     lines.push('');
   } else {
     try {
@@ -1218,9 +1227,12 @@ function toolBootstrap(args) {
   }
 
   lines.push('**Next steps:**');
-  lines.push('1. Edit ContextPocket/readme.md with project info');
-  lines.push('2. Run context_pocket_verify to check health');
-  lines.push('3. Run context_pocket_install_hook to enable pre-commit checks');
+  lines.push(...firstUseSteps('context-pocket-quan', 'mcp'));
+  lines.push('Replace the example values with the real request, change and file path.');
+  lines.push('If this client is not running in the project directory, pass its absolute path as `dir` on follow-up calls.');
+  lines.push('3. Edit ContextPocket/readme.md with project info');
+  lines.push('4. Run context_pocket_verify to check health');
+  lines.push('5. Run context_pocket_install_hook to enable pre-commit checks');
 
   return {
     content: [{ type: 'text', text: lines.join('\n') }],
@@ -1260,6 +1272,10 @@ function toolStatus() {
     for (const step of nextSteps.slice(0, 5)) {
       lines.push(`- ${step}`);
     }
+  } else if (data.log.blocks.length === 0) {
+    lines.push('');
+    lines.push('**Get started:**');
+    lines.push(...firstUseSteps('context-pocket-quan', 'mcp').map((step) => `- ${step}`));
   }
 
   return {
@@ -1321,6 +1337,7 @@ function toolVerify(args) {
 
   return {
     content: [{ type: 'text', text: lines.join('\n') }],
+    isError: errorCount > 0,
   };
 }
 

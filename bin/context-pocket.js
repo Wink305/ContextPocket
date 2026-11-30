@@ -300,10 +300,25 @@ function filePathOption(options) {
 // ============================================================
 
 // 帮助文本单源在 lib/help.js（命令清单/选项表/各命令 --help），这里只做渲染。
-const { HELP_GROUPS, HELP_COL, HELP_OPTIONS, commandHelp } = require('../lib/help');
+const { HELP_GROUPS, HELP_COL, HELP_OPTIONS, commandHelp, firstUseSteps } = require('../lib/help');
 
-function cmdHelp(options) {
+function cmdHelp(options, positional = []) {
   const opts = options || {};
+  const key = positional.join(' ').trim();
+  if (key) {
+    let text;
+    try {
+      text = commandHelp(key);
+    } catch (e) {
+      failJson(opts, 'No help for command "' + key + '". Run "context-pocket-quan help" for available commands.');
+      console.error(colorize('\n  ❌ Error:', 'red') + ' No help for command "' + key + '"');
+      console.error('     Run "context-pocket-quan help" for available commands.\n');
+      process.exit(1);
+    }
+    if (opts.json) emitJson({ ok: true, command: key, text });
+    console.log(text);
+    return;
+  }
   if (opts.json) {
     emitJson({
       ok: true,
@@ -336,7 +351,7 @@ function cmdHelp(options) {
     lines.push(`    ${name.padEnd(HELP_COL)}${summary}`);
   }
   lines.push('');
-  lines.push('  Run "context-pocket-quan <command> --help" for command-specific help.');
+  lines.push('  Run "context-pocket-quan help <command>" or "context-pocket-quan <command> --help" for details.');
   lines.push('');
   console.log(lines.join('\n'));
 }
@@ -379,8 +394,7 @@ function cmdVersion(options) {
 
 function cmdBootstrap(options) {
   const projectDir = getProjectDir(options);
-  // --no-hub：把 bootstrap 唯一那个"写到你家目录里"的副作用关掉。
-  // 临时目录、脚本试跑、CI 里跑一遍都不该在用户的项目清单里留一行。
+  // --no-hub：跳过 bootstrap 这次登记；后续写入的生命周期不受它约束。
   const noHub = !!options['no-hub'];
 
   // 幂等：已经有 ContextPocket/ 不是"失败"，而是"早就在记了"。激活方式是全自动的
@@ -405,7 +419,7 @@ function cmdBootstrap(options) {
     // 这一行不能省：文档告诉用户"去掉 --no-hub 重跑就能补登记"，而 bootstrap 幂等分支
     // 原本一句话都不提 hub，重跑之后用户在屏幕上找不到任何登记发生了的证据。
     if (noHub) {
-      console.log(colorize(`     Hub: skipped (--no-hub) — nothing was written to ${getHubFile()}`, 'dim'));
+      console.log(colorize(`     Hub: skipped (--no-hub) during this bootstrap call — nothing was written to ${getHubFile()}`, 'dim'));
     } else if (hub) {
       console.log(`     Hub: registered in ${getHubFile()}`);
     }
@@ -453,6 +467,7 @@ function cmdBootstrap(options) {
 
     console.log('');
     console.log(colorize('  ✅ ContextPocket initialized!', 'green'));
+    console.log(`     Path: ${result.pocketDir}`);
     console.log(`     Project type: ${result.projectType}`);
     console.log(`     Mode: ${result.mode}`);
     console.log(`     Language: ${result.language}`);
@@ -480,7 +495,7 @@ function cmdBootstrap(options) {
 
     // 注册到用户级 hub（best-effort，失败不影响 bootstrap）
     if (noHub) {
-      console.log(colorize(`     Hub: skipped (--no-hub) — nothing was written to ${getHubFile()}`, 'dim'));
+      console.log(colorize(`     Hub: skipped (--no-hub) during this bootstrap call — nothing was written to ${getHubFile()}`, 'dim'));
       console.log(colorize('     Register it later by running the same command without --no-hub', 'dim'));
     } else {
       try {
@@ -498,9 +513,14 @@ function cmdBootstrap(options) {
 
     console.log('');
     console.log('  Next steps:');
-    console.log('    1. Edit ContextPocket/readme.md with project info');
-    console.log('    2. Run "context-pocket-quan verify" to check health');
-    console.log('    3. Run "context-pocket-quan install-hook" to enable pre-commit checks');
+    console.log(`     Working directory for these examples: ${projectDir}`);
+    for (const step of firstUseSteps('context-pocket-quan')) {
+      console.log(`     ${step}`);
+    }
+    console.log('     Replace the example text with what actually changed.');
+    console.log('     3. Edit ContextPocket/readme.md with project info');
+    console.log('     4. Run "context-pocket-quan verify" to check health');
+    console.log('     5. Run "context-pocket-quan install-hook" to enable pre-commit checks');
     console.log('');
   } catch (e) {
     failJson(options, e.message);
@@ -2932,7 +2952,7 @@ function main() {
 
   // help
   if (cmd === 'help' || cmd === '--help' || cmd === '-h') {
-    cmdHelp(args.options);
+    cmdHelp(args.options, args.positional);
     return;
   }
 

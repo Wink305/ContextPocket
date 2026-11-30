@@ -7,6 +7,7 @@
 
 const { SEVERITY, TBLOCK_SECTIONS } = require('./constants');
 const { stripPlaceholders } = require('./core');
+const { firstUseSteps } = require('./help');
 
 // ANSI 颜色
 const COLORS = {
@@ -23,7 +24,7 @@ const COLORS = {
 };
 
 function colorize(text, color) {
-  if (process.env.NO_COLOR) return text;
+  if (process.env.NO_COLOR || !process.stdout.isTTY) return text;
   if (!color || !COLORS[color]) return text;
   return COLORS[color] + text + COLORS.reset;
 }
@@ -186,6 +187,12 @@ function formatStatus(data, config) {
     lines.push(`  ${colorize('Next Steps:', 'bold')}`);
     for (const step of nextSteps.slice(0, 3)) {
       lines.push(`     → ${step}`);
+    }
+  } else if (log.blocks.length === 0) {
+    lines.push('');
+    lines.push(`  ${colorize('Get started:', 'bold')}`);
+    for (const step of firstUseSteps('context-pocket-xi')) {
+      lines.push(`     ${step}`);
     }
   }
 

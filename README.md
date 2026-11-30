@@ -99,7 +99,7 @@ npm link
 context-pocket-quan help
 ```
 
-`npm link` registers the canonical command plus its legacy aliases. The package has **never been published to the npm registry**; `npm install -g context-pocket-quan` is intentionally not available yet — use a clone or a Release archive.
+`npm link` registers only `context-pocket-quan` and `context-pocket-quan-mcp`; the legacy aliases were removed in 3.2. The package has **never been published to the npm registry**; `npm install -g context-pocket-quan` is intentionally not available yet — use a clone or a Release archive.
 
 **No install** — call the script directly:
 
@@ -136,7 +136,9 @@ In a project without a `ContextPocket/` folder, the configured agent offers to i
 context-pocket-quan bootstrap --dir /path/to/your/project
 ```
 
-`bootstrap` auto-detects the project type, scans the tree, copies templates, and pre-fills `code-map.md` / `state.md`. It is idempotent, so running it again re-registers the project without touching history.
+`bootstrap` auto-detects the project type, scans the tree, copies templates, and pre-fills `code-map.md` / `state.md`. The CLI and MCP entry points treat an existing Pocket as a successful no-op (exit 0): Pocket files and history are not overwritten. By default the project is still registered in the user hub; pass `--no-hub` (MCP: `noHub: true`) to skip registration for that bootstrap call. Later writes may still register or update the project's hub entry.
+
+A fresh bootstrap prints the Pocket path and copy-ready first `log append` / `recall 1` examples. An empty `status` repeats that getting-started path until a real next step or turn exists. Use `context-pocket-quan help <command>` or `context-pocket-quan <command> --help` for command details.
 
 ### 4. Work normally
 

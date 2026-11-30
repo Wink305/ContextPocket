@@ -167,7 +167,7 @@ T 编号从当前最新继续，每个导入的 T-block 都打 `[imported]` 标�
 
 **A**: 经验法则：
 
-- 小型项目（< 50 轮）：不需要。注意 `bootstrap` **不做体检**——它只按模板建目录，`ContextPocket/` 已存在时是无害 no-op（退 0，一个字节都不改）；漂移检查在 `verify` 里，且两项都要显式加 `--drift` 才跑（认知漂移 + "代码比记录新"）
+- 小型项目（< 50 轮）：不需要。注意 `bootstrap` **不做体检**——它只按模板建目录，`ContextPocket/` 已存在时是无害 no-op（退 0，Pocket 文件一个字节都不改；默认仍会更新用户 hub 登记）；漂移检查在 `verify` 里，且两项都要显式加 `--drift` 才跑（认知漂移 + "代码比记录新"）
 
 - 中型项目（50-200 轮）：每次交接（handoff）前
 
@@ -179,7 +179,7 @@ T 编号从当前最新继续，每个导入的 T-block 都打 `[imported]` 标�
 
 **A**:
 
-- `bootstrap`（`context-pocket-quan bootstrap`）— 初始化：按模板建 10 个核心文件（lite 模式 5 个）、扫目录预填 code-map、登记 hub（加 `--no-hub`，MCP 写 `noHub: true`，就只建 pocket，`CONTEXTPOCKET_HOME` 下一个字节都不写；之后去掉这个开关重跑一次即可补登记）。**不做体检**，`ContextPocket/` 已存在时是无害的 no-op（退 0，一个字节都不改）
+- `bootstrap`（`context-pocket-quan bootstrap`）— 初始化：按模板建 10 个核心文件（lite 模式 5 个）、扫目录预填 code-map、登记 hub（加 `--no-hub`，MCP 写 `noHub: true`，就只建 pocket，本次 bootstrap 不写 `CONTEXTPOCKET_HOME`；之后去掉这个开关重跑一次即可补登记。这个开关只作用于本次 bootstrap，后续 `log append` 等写入仍可能登记或更新 hub）。**不做体检**，`ContextPocket/` 已存在时是无害的 no-op（退 0，Pocket 文件一个字节都不改；默认仍会更新 hub 登记）
 
 - `context-pocket-quan verify` — 体检，默认 15 项：文件完整性（含 🔒 区 `absolute.md` 在不在）、编号连续性（T/R/ADR）、引用完整性、index 一致性、T-block 小节格式（缺 `### User` / `### Action` 是 ERROR；`log append` 当场就把缺的那一节说出来并给出 `log amend` 命令，不再让你只看到"追加成功"；还有一种 ERROR 专门照 1.1.0 写坏的时间行 `--- WHEN: undefined → undefined ---`，判据是"这一行没有 `stated: ` 前缀，工具不可能这样写原话"，所以用户逐字说过 "undefined" 不会被误拦在提交门外）、code-map 漂移、handoff 过期、标题行 T 一致、畸形编号、log 体积 vs `archive_at`、pocket 里的密钥 / PII 形状、**附件声明对不对得上磁盘**（`### Attachments` 写了 `assets/T04-x.png` 而文件不在 = ERROR，`log.md` 与 `log-archive.md` 都扫；模板占位 `<...>`、URL、绝对路径、含 `..` 的、以及已经按规范标了 `[missing: T<n> <file>]` 的那一条都不算，宁可不报也不误报。修法是补回文件，或按 `[missing: …]` 把这一条标注成缺失，然后重跑 `context-pocket-quan verify`）、**格式版本是否落后**（`lib/validator.js:74`；登记表里真有可走的一跳才报，而且是 WARNING，所以它既不刷屏也不拦提交）。加 `--drift` 才跑另两项扫目录的检查：认知漂移（最近 T-block 提到的路径 vs 工作树）与"代码比记录新"（mtime 晚于上次记录的文件，**不需要 git**）
 
@@ -366,7 +366,7 @@ T 编号从当前最新继续，每个导入的 T-block 都打 `[imported]` 标�
 
 1. 检查 Agent 是否真的加载了本 skill（看它怎么回应"读 SKILL.md"）
 2. 检查工作目录是否在项目根（不是子目录）
-3. 检查 ContextPocket/ 是否已存在（已存在时 `bootstrap` 是无害 no-op：退 0 并告诉你路径，接着改读 `index.md` + `state.md` 就能继续）
+3. 检查 ContextPocket/ 是否已存在（已存在时 `bootstrap` 是无害 no-op：退 0、保持 Pocket 文件不变并告诉你路径；默认仍会更新 hub 登记。接着读 `index.md` + `state.md` 就能继续）
 4. 触发一次状态查询（`context-pocket-quan status`）看是否识别
 
 ### Q: log.md 里出现重复内容？

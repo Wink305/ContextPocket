@@ -99,7 +99,7 @@ npm link
 context-pocket-quan help
 ```
 
-`npm link` 会注册正式命令和旧名别名。这个包**一次都没有发布到 npm registry**；`npm install -g context-pocket-quan` 现在还不可用，请使用 clone 或 Release 归档。
+`npm link` 只注册 `context-pocket-quan` 和 `context-pocket-quan-mcp`；旧名别名已在 3.2 移除。这个包**一次都没有发布到 npm registry**；`npm install -g context-pocket-quan` 现在还不可用，请使用 clone 或 Release 归档。
 
 **不安装** —— 直接调用脚本：
 
@@ -136,7 +136,9 @@ cp -r . ~/.cursor/skills/context-pocket-quan/
 context-pocket-quan bootstrap --dir /path/to/your/project
 ```
 
-`bootstrap` 会自动识别项目类型、扫描目录、复制模板，并预填 `code-map.md` / `state.md`。它是幂等的，重复执行只会重新注册，不会碰历史。
+`bootstrap` 会自动识别项目类型、扫描目录、复制模板，并预填 `code-map.md` / `state.md`。CLI 与 MCP 入口把已有 Pocket 当作成功的幂等跳过（退 0）：Pocket 文件与历史不会被覆盖。默认仍会更新项目在用户 hub 中的登记；加 `--no-hub`（MCP：`noHub: true`）只跳过这次 bootstrap 的登记。后续写入仍可能登记或更新项目的 hub 条目。
+
+首次 bootstrap 会打印 Pocket 路径和可直接照做的首轮 `log append` / `recall 1` 示例；空 `status` 在还没有真实下一步或轮次时会重复这组引导。命令详情可用 `context-pocket-quan help <command>` 或 `context-pocket-quan <command> --help` 查看。
 
 ### 4. 正常工作
 

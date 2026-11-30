@@ -23,7 +23,7 @@ const { deriveLinks, buildContext, formatContextLines } = require('./lib/links')
 const { turnFields, textOption, sectionFields, hasAnySection } = require('./lib/fields');
 const { describeWhen } = require('./lib/when');
 const { briefRecallLines } = require('./lib/formatter');
-const { TOOL_DESCRIPTIONS, SERVER_INSTRUCTIONS } = require('./lib/help');
+const { TOOL_DESCRIPTIONS, SERVER_INSTRUCTIONS, firstUseSteps } = require('./lib/help');
 
 // ============================================================
 // 版本
@@ -353,8 +353,17 @@ const TOOLS = [
           description: 'Tags for this turn',
         },
         author: { type: 'string', description: 'Who recorded this turn (multi-agent pockets)' },
-        user: { type: 'string', description: 'What the user asked (required by verify)' },
-        action: { type: 'string', description: 'What was done (required by verify)' },
+        user: {
+          type: 'string',
+          description: 'The user\'s original request, verbatim where possible (### User). Required by verify. '
+            + 'If omitted, the turn still appends with a warning; repair with context_pocket_log_amend.',
+        },
+        action: {
+          type: 'string',
+          description: 'What actually changed, as "<operation> <repo-relative file path> — <result>"; '
+            + 'name every changed file here (### Action). Required by verify. If omitted, the turn still appends '
+            + 'with a warning; repair with context_pocket_log_amend. No files field: paths outside Action are weak evidence only.',
+        },
         commits: {
           type: 'array',
           items: { type: 'string' },
@@ -368,7 +377,7 @@ const TOOLS = [
         uncertain: { type: 'string', description: 'Open questions' },
         when: {
           type: 'string',
-          description: 'When this turn happened: "2026-10-03 09:00 → 11:30", "2026-10-03", a date range, or free text (stored verbatim). Default: now.',
+          description: 'When this turn happened: "2026-10-03 09:00 → 11:30", "2026-10-03", a date range, or the user\'s verbatim words (stored as-is). Omit unless the user stated a different time; default is the write clock, never a time inferred from file mtimes.',
         },
         verify: {
           type: 'boolean',
@@ -387,8 +396,8 @@ const TOOLS = [
       properties: {
         tId: { type: 'integer', description: 'T-number of the block to amend (e.g. 7)' },
         author: { type: 'string', description: 'Fill a MISSING ### Author section (never overwrites an author already on that block)' },
-        user: { type: 'string', description: "The user's original request for that turn" },
-        action: { type: 'string', description: 'What was done in that turn' },
+        user: { type: 'string', description: "The user's original request for that turn. Fills a missing ### User only; never overwrites an existing request." },
+        action: { type: 'string', description: 'What was done in that turn, using "<operation> <repo-relative file path> — <result>". Fills a missing ### Action only; never overwrites an existing Action.' },
         commits: { type: 'string', description: 'Commit hashes from that turn (comma-separated)' },
         decisions: { type: 'string', description: 'Decisions or constraints from that turn' },
         pitfalls: { type: 'string', description: 'Pitfalls from that turn (alias: pitfall)' },
@@ -543,6 +552,7 @@ function toolBootstrap(args) {
   const lines = [];
   lines.push('✅ **ContextPocket initialized (lite)!**');
   lines.push('');
+  lines.push(`- **Path:** ${result.pocketDir}`);
   lines.push(`- **Project type:** ${result.projectType}`);
   lines.push(`- **Language:** ${result.language}`);
   lines.push(`- **Files created:** ${result.filesCopied.length}`);
@@ -570,8 +580,11 @@ function toolBootstrap(args) {
   }
 
   lines.push('**Next steps:**');
-  lines.push('1. Edit ContextPocket/readme.md with project info');
-  lines.push('2. Run context_pocket_verify to check health');
+  lines.push(...firstUseSteps('context-pocket-xi', 'mcp'));
+  lines.push('Replace the example values with the real request, change and file path.');
+  lines.push('If this client is not running in the project directory, pass its absolute path as `dir` on follow-up calls.');
+  lines.push('3. Edit ContextPocket/readme.md with project info');
+  lines.push('4. Run context_pocket_verify to check health');
 
   return {
     content: [{ type: 'text', text: lines.join('\n') }],
@@ -609,6 +622,10 @@ function toolStatus() {
     for (const step of nextSteps.slice(0, 5)) {
       lines.push(`- ${step}`);
     }
+  } else if (data.log.blocks.length === 0) {
+    lines.push('');
+    lines.push('**Get started:**');
+    lines.push(...firstUseSteps('context-pocket-xi', 'mcp').map((step) => `- ${step}`));
   }
 
   return {

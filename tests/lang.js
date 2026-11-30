@@ -60,6 +60,25 @@ function addTurn(pocketDir, gist, extra = {}) {
   }, extra));
 }
 
+test('yuan: help <command> prints and serializes the same command help', () => {
+  const workspace = tmpProject('yuan-help');
+  const human = runLang(['help', 'workspace'], workspace);
+  assert.strictEqual(human.code, 0, human.stderr);
+  assert.match(human.stdout, /Usage: context-pocket-yuan workspace <action>/);
+  const json = parseJson(runLang(['help', 'workspace', '--json'], workspace));
+  assert.strictEqual(json.command, 'workspace');
+  assert.match(json.text, /Usage: context-pocket-yuan workspace <action>/);
+
+  const missing = runLang(['help', 'no-such-command'], workspace);
+  assert.strictEqual(missing.code, 1);
+  assert.match(missing.stderr, /No help for command "no-such-command"/);
+  const missingJson = runLang(['help', 'no-such-command', '--json'], workspace);
+  assert.strictEqual(missingJson.code, 1);
+  const error = parseJson(missingJson);
+  assert.strictEqual(error.ok, false);
+  assert.match(error.error, /No help for command/);
+});
+
 test('yuan: workspace manifest registers pockets by relative path and qualified ids', () => {
   const workspace = tmpProject('yuan-ws');
   const api = makePocketIn(workspace, 'api');

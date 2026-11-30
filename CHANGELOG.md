@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased]
+
+### 3.3 可用性收口（第 1–3 周，工作树）
+
+- **安装与初始化文档真实性**：校正三版实际可用的安装入口、3.2 已移除的旧别名、bootstrap 的 CLI/MCP 幂等语义与库层拒覆盖边界；`--no-hub` / `noHub` 明确为只跳过本次 bootstrap 登记，后续写入仍可能补登记。
+- **首次使用闭环**：quan / xi 的新 Pocket bootstrap 输出路径、首轮 `log append` 与 `recall 1` 示例；空 `status` 在没有真实 `nextSteps` 时给出同一组引导。MCP bootstrap / status 使用对应的 `context_pocket_log_append` / `context_pocket_recall` 调用示例。
+- **帮助与终端输出**：quan / xi / yuan 支持 `help <command>`（含两段式命令与 `--json`），未知命令三版统一报错退 1；CLI 在 stdout 非 TTY 时默认不输出 ANSI，`NO_COLOR` 与 quan agent 模式继续生效。
+- **Agent 写入可靠性**：MCP schema / initialize instructions 与 SKILL 明确 User 原话、Action 的 `<操作> <仓库相对路径> — <结果>`、`when` 默认写入时刻，以及 `state.md` Summary 默认整体替换、`appendSummary: true` 才追加；保留缺小节先落盘再 amend 的恢复路径。Quan MCP `verify` 与 Lite/CLI 对齐，体检错误返回 `isError: true`。
+- **边界**：不新增顶层命令或 MCP 工具，不改 v2 数据格式、Node 最低版本或 append/amend 参数形状；不实现 hai、不提交、不推送、不打 tag、不发 Release、不写 npm registry。
+
 ## [3.2] - 2026-11-27
 
 ### ContextPocket 3.2：记忆沉淀 + 旧名移除

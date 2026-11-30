@@ -38,11 +38,22 @@ Download the [ContextPocket-3.2-Xi release archive](https://github.com/Wink305/C
 
 ## Install
 
+From the extracted archive's package directory:
+
 ```bash
-npm install -g context-pocket-xi
+npm link
+context-pocket-xi help
 ```
 
-Requires Node ≥ 14. Zero runtime dependencies.
+`npm link` registers `context-pocket-xi` and `context-pocket-xi-mcp`. This package has **never been published to the npm registry**, so `npm install -g context-pocket-xi` is not available. Requires Node ≥ 14. Zero runtime dependencies.
+
+Without linking, call the scripts directly:
+
+```bash
+node bin/context-pocket-lite.js status --dir /path/to/your/project
+```
+
+Point an MCP client at `node /absolute/path/to/mcp-server-lite.js`, or use the linked `context-pocket-xi-mcp` command.
 
 ## CLI usage
 
@@ -64,7 +75,7 @@ context-pocket-xi graph --type modifies
 context-pocket-xi handoff
 ```
 
-Every command supports `--json` (single JSON line, no colors) and `--dir <path>` for non-`cwd` pockets. `--help` on any command prints its full option list.
+Every command supports `--json` (single JSON line, no colors) and `--dir <path>` for non-`cwd` pockets. Use `context-pocket-xi help <command>` or `context-pocket-xi <command> --help` for full options. A fresh bootstrap and an empty `status` show the first `log append` / `recall 1` path. If `ContextPocket/` already exists, CLI/MCP `bootstrap` exits 0 without changing any Pocket file; the direct library call refuses to overwrite.
 
 ## MCP usage
 

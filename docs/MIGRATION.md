@@ -60,7 +60,7 @@ v1 是 ContextPocket 的首个正式数据格式，包含 10 个核心文件（`
 
 数据格式版本存在 `ContextPocket/readme.md` 的标题行里（新建的是 `# ContextPocket · format: v2`），由 `lib/migrate.js` 的 `detectFormatVersion(pocketDir)` 读取（正则 `/format:\s*(v\d+)/i`，`lib/migrate.js:134`）。新建项目的这一行来自 `templates/readme.md:1`，它是"新 pocket 出生时是什么格式"的唯一真相源。**已经存在的 v1 pocket 不会被任何写动作偷偷抬到 v2** —— 版本戳只由 `migrate` 盖。
 
-**检测发生在 `migrate`，不在 `bootstrap`**：`context-pocket-quan bootstrap --dir <root>` 只做幂等保护——已有 `ContextPocket/` 时什么都不写、退 0 并报出该路径（库层 `lib/bootstrap.js` 仍然是遇到已存在目录直接抛错、绝不覆盖），它不会去比对格式版本。要看当前项目的格式与可用迁移，用：
+**检测发生在 `migrate`，不在 `bootstrap`**：`context-pocket-quan bootstrap --dir <root>` 只做幂等保护——已有 `ContextPocket/` 时 CLI/MCP 退 0、报出该路径并保持 Pocket 文件不变（默认仍会更新用户 hub 登记；库层 `lib/bootstrap.js` 仍然是遇到已存在目录直接抛错、绝不覆盖），它不会去比对格式版本。要看当前项目的格式与可用迁移，用：
 
 ```bash
 context-pocket-quan migrate --dir <project-root> --list
