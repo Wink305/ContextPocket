@@ -7,7 +7,7 @@
  * 把「发版」从手工拼装收敛成一条固定流水线：
  *
  *   1. preflight  版本 / 包名 / 干净工作树 / tag 冲突 / edition 契约
- *   2. gates      lint → sync-core → tests → smoke → smoke-live（与 CI 完全一致）
+ *   2. gates      lint → sync-core → tests → memory-quality → evaluate → smoke → smoke-live（与 CI 完全一致）
  *   3. pack       npm pack（以 package.json 的 files 白名单为准）
  *   4. zip        解包后生成扁平 GitHub Release 资产 <tag>.zip，内含 <tag>/ 目录
  *   5. notes      从 CHANGELOG + edition.json 生成 release notes
@@ -70,6 +70,8 @@ const GATES = [
   ['npm', ['run', 'lint']],
   ['node', ['scripts/sync-core.js']],
   ['node', ['tests/run.js']],
+  ['npm', ['run', 'test-memory-quality']],
+  ['npm', ['run', 'evaluate-memory']],
   ['npm', ['run', 'smoke']],
   ['npm', ['run', 'smoke-live']],
 ];
@@ -351,7 +353,7 @@ function preflight(context) {
 }
 
 function runGates() {
-  log('\n[2/6] release gates (same five as CI)');
+  log('\n[2/6] release gates (same seven as CI)');
   for (const [command, args] of GATES) {
     const bin = command === 'npm' ? npmBin() : process.execPath;
     run(bin, args, { inherit: true });

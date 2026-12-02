@@ -11,6 +11,7 @@
  */
 
 const path = require('path');
+const fs = require('fs');
 const {
   HELP_GROUPS,
   HELP_OPTIONS,
@@ -41,6 +42,7 @@ const {
 } = require('../lib/workspace-knowledge');
 const { renderKnowledgeNote } = require('../lib/knowledge-core');
 const { auditWorkspace } = require('../lib/audit');
+const { reviewWorkspace } = require('../lib/memory-workspace');
 const { decayWorkspace } = require('../lib/decay');
 const { captureWorkspace } = require('../lib/capture');
 const { resolveMode } = require('../lib/modes');
@@ -542,6 +544,26 @@ function cmdAudit(options) {
   if (!result.ok) process.exitCode = 1;
 }
 
+function cmdReview(options) {
+  const root = workspaceRootFor(options);
+  let changeSet = null;
+  if (options.changeset) {
+    changeSet = JSON.parse(fs.readFileSync(path.resolve(String(options.changeset)), 'utf8'));
+  }
+  const result = reviewWorkspace(root, {
+    pocket: options.pocket,
+    pockets: options.pockets,
+    check: !!options.check,
+    diffBase: options['diff-base'],
+    changeSet,
+    apply: !!options.apply,
+    approvedIds: String(options.approve || '').split(',').map((id) => id.trim()).filter(Boolean),
+  });
+  if (options.json) { emitJson(result, result.ok ? 0 : 1); return; }
+  process.stdout.write('\n' + JSON.stringify(result, null, 2) + '\n');
+  if (!result.ok) process.exitCode = 1;
+}
+
 function cmdDecay(options) {
   const root = workspaceRootFor(options);
   const result = decayWorkspace(root, {
@@ -776,6 +798,7 @@ function main() {
     if (command === 'context') { cmdContext(options); return; }
     if (command === 'recap') { cmdRecap(options); return; }
     if (command === 'audit') { cmdAudit(options); return; }
+    if (command === 'review') { cmdReview(options); return; }
     if (command === 'decay') { cmdDecay(options); return; }
     if (command === 'forget') { cmdForget(options); return; }
     if (command === 'consolidate') { cmdConsolidate(options); return; }

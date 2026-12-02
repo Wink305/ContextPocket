@@ -23,6 +23,7 @@ const { indexWorkspace, searchWorkspaceIndexed } = require('./lib/workspace-inde
 const { buildContext, buildExplain } = require('./lib/context');
 const { buildRecap } = require('./lib/recap');
 const { auditWorkspace } = require('./lib/audit');
+const { reviewWorkspace } = require('./lib/memory-workspace');
 const { decayWorkspace } = require('./lib/decay');
 const { captureWorkspace } = require('./lib/capture');
 const { resolveMode } = require('./lib/modes');
@@ -180,6 +181,32 @@ const TOOLS = [
         from: { type: 'string', description: 'First date (YYYY-MM-DD)' },
         to: { type: 'string', description: 'Last date (YYYY-MM-DD)' },
         pockets: { type: 'string', description: 'Comma-separated pocket names' },
+      },
+    },
+  },
+  {
+    name: 'context_pocket_review',
+    description: TOOL_DESCRIPTIONS.context_pocket_review,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        pocket: { type: 'string', description: 'Target one pocket; required for a ChangeSet' },
+        pockets: { type: 'string', description: 'Comma-separated pocket names (default: all)' },
+        check: { type: 'boolean', description: 'Run deterministic memory quality checks', default: false },
+        diffBase: { type: 'string', description: 'Scope advisories to diffBase...HEAD' },
+        changeSet: {
+          type: 'object',
+          description: 'Proposal object. Without base hashes, the tool binds it to the current source snapshot and returns preparedChangeSet; send that exact object back for explicit approval.',
+          properties: {
+            id: { type: 'string' },
+            createdAt: { type: 'string' },
+            base: { type: 'object', additionalProperties: { type: 'string' } },
+            changes: { type: 'array', minItems: 1, items: { type: 'object' } },
+          },
+          required: ['changes'],
+        },
+        apply: { type: 'boolean', description: 'Apply only approvedIds from a prepared ChangeSet', default: false },
+        approvedIds: { type: 'array', items: { type: 'string' } },
       },
     },
   },
@@ -368,6 +395,18 @@ function toolAudit(args) {
   });
 }
 
+function toolReview(args) {
+  return reviewWorkspace(workspaceRoot(args), {
+    pocket: args.pocket,
+    pockets: args.pockets,
+    check: args.check === true,
+    diffBase: args.diffBase,
+    changeSet: args.changeSet,
+    apply: args.apply === true,
+    approvedIds: args.approvedIds,
+  });
+}
+
 function toolDecay(args) {
   return decayWorkspace(workspaceRoot(args), {
     maxAgeDays: args.maxAgeDays,
@@ -406,6 +445,7 @@ function callTool(name, args) {
     else if (name === 'context_pocket_consolidate') result = toolConsolidate(args || {});
     else if (name === 'context_pocket_merge') result = toolMerge(args || {});
     else if (name === 'context_pocket_audit') result = toolAudit(args || {});
+    else if (name === 'context_pocket_review') result = toolReview(args || {});
     else if (name === 'context_pocket_decay') result = toolDecay(args || {});
     else if (name === 'context_pocket_capture') result = toolCapture(args || {});
     else return { content: [{ type: 'text', text: 'Unknown tool: ' + name }], isError: true };

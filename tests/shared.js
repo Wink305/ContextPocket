@@ -61,7 +61,7 @@ test('shared core: the sync script stays wired to the same manifest', () => {
   assert.ok(script.includes('manifest.targets'), 'sync-core.js 必须按 manifest 同步，不能写死版本目录');
 });
 
-test('3.2 family: package names, version lines and installability are declared', () => {
+test('3.5 family: package names, version lines and installability are declared', () => {
   const editions = [
     ['package.json', 'context-pocket-quan', 'stable'],
     ['lite/package.json', 'context-pocket-xi', 'stable'],
@@ -72,7 +72,7 @@ test('3.2 family: package names, version lines and installability are declared',
   for (const [rel, name, state] of editions) {
     const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
     assert.strictEqual(pkg.name, name, rel + ' 的包名必须是 ' + name);
-    assert.strictEqual(pkg.version, '3.2', rel + ' 必须跟 3.2 家族版本线');
+    assert.strictEqual(pkg.version, '3.5', rel + ' 必须跟 3.5 家族版本线');
     if (state === 'stable') {
       assert.ok(pkg.bin && pkg.bin[name], rel + ' 必须暴露 ' + name + ' 命令');
       assert.ok(Object.keys(pkg.bin).length >= 2, rel + ' 必须同时暴露 CLI 与 MCP 入口');
@@ -97,11 +97,11 @@ test('3.2 family: package names, version lines and installability are declared',
       encoding: 'utf8', env: process.env,
     }));
     assert.strictEqual(info.edition, edition, bin + ' 的 version --json 必须带 edition=' + edition);
-    assert.strictEqual(info.display, '3.2-' + edition, bin + ' 的展示版本漂开');
+    assert.strictEqual(info.display, '3.5-' + edition, bin + ' 的展示版本漂开');
   }
 });
 
-test('3.2 family: install docs match the shipped bins and unpublished registry status', () => {
+test('3.5 family: install docs match the shipped bins and unpublished registry status', () => {
   const editions = [
     {
       pkg: 'package.json',
@@ -204,10 +204,10 @@ test('edition manifests match the commands, files and modes each package ships',
   assert.strictEqual(langVersion.EDITION, 'yuan');
 
   const stable = [
-    ['edition.json', 'package.json', 'bin/context-pocket.js', 'quan', constants.CORE_FILES.length, 29],
+    ['edition.json', 'package.json', 'bin/context-pocket.js', 'quan', constants.CORE_FILES.length, 31],
     ['lite/edition.json', 'lite/package.json', 'lite/bin/context-pocket-lite.js', 'xi', liteConstants.LITE_CORE_FILES.length, 11],
     // yuan 复用 shared/ 核心，没有自己的一套 constants 清单；coreFiles 传 null 表示跳过该断言
-    ['lang/edition.json', 'lang/package.json', 'lang/bin/context-pocket-yuan.js', 'yuan', null, 10],
+    ['lang/edition.json', 'lang/package.json', 'lang/bin/context-pocket-yuan.js', 'yuan', null, 11],
   ];
 
   for (const [editionRel, pkgRel, binRel, name, coreFiles, commands] of stable) {

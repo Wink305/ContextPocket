@@ -6,7 +6,7 @@ description: >
   a sourced knowledge base (K notes), budgeted context assembly, audit / recap / decay /
   forget / consolidate, and local PR/CI capture on top of the standard ContextPocket/
   Markdown format. Per-turn recording stays in quan / xi; yuan reads and organises.
-version: 3.2
+version: 3.5
 format: v1
 tags: [dev-tools, context, memory, workspace, repo-map, agent-handoff]
 ---
@@ -21,7 +21,7 @@ tags: [dev-tools, context, memory, workspace, repo-map, agent-handoff]
 > Yuan does **not** replace it. If you are recording a turn, use quan / xi.
 > This file tells you how to read, search and maintain **several pockets at once**.
 >
-> **Status**: 3.2 stable — 10 commands / 10 MCP tools, `edition.json` frozen.
+> **Status**: 3.5 family — 11 commands / 11 MCP tools, including workspace memory review and approved ChangeSets. The 3.5 release archive is not published yet.
 > Still not published to npm; install from a release archive or a git clone.
 
 ---
@@ -56,8 +56,8 @@ Yuan reads the files those commands produce.
 }
 ```
 
-Tools (10): `context_pocket_workspace`, `context_pocket_map`, `context_pocket_context`,
-`context_pocket_recap`, `context_pocket_audit`, `context_pocket_decay`,
+Tools (11): `context_pocket_workspace`, `context_pocket_map`, `context_pocket_context`,
+`context_pocket_recap`, `context_pocket_audit`, `context_pocket_review`, `context_pocket_decay`,
 `context_pocket_forget`, `context_pocket_consolidate`, `context_pocket_merge`,
 `context_pocket_capture`.
 
@@ -164,6 +164,8 @@ context-pocket-yuan workspace list
 | Explain the budget | `context explain` | per-section tokens + 2k/6k/12k simulation |
 | Period review | `recap --since T10 --until T30` | read-only; oldest turns dropped first |
 | Workspace health/activity/open items | `audit` | read-only; includes index + map drift |
+| Review claims / run memory quality gate | `review` / `review --check` | read-only; `--diff-base <ref>` scopes advisories |
+| Apply approved memory edits | `review --pocket api --changeset proposal.json --apply --approve <id>` | preview first; hash-bound, verified, audited |
 | Cold-turn retention | `decay` | report only by default |
 | Archive the cold prefix | `decay --apply` | same prefix semantics as `forget` |
 | Archive by explicit selector | `forget --before T10` / `--before-date` / `--keep-last` | plan by default; `--apply` writes |

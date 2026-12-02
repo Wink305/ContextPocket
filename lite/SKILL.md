@@ -6,7 +6,7 @@ description: >
   and everyday conversation memory: 11 commands / 11 MCP tools, zero caches, zero dependencies.
   Same pocket format as the full package — a Lite pocket can be handed to the full
   package at any time for archive / migrate / repair / index / hub.
-version: 3.2
+version: 3.5
 format: v2
 tags: [dev-tools, context, memory, productivity, agent-handoff, lite]
 ---

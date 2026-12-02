@@ -13,6 +13,7 @@
  *   context-pocket-quan recall --since <T> --until <T> [--from <date>] [--to <date>]
  *   context-pocket-quan diff <T-a> <T-b>
  *   context-pocket-quan search <keyword>
+ *   context-pocket-quan pack <task> [--max-chars <N>] [--limit <N>]
  *   context-pocket-quan why <file-path> [--limit <N>]
  *   context-pocket-quan check-conflicts
  *   context-pocket-quan log append --gist "..." --tags "a,b" --user "..." --action "..."
@@ -41,7 +42,7 @@
 
 const path = require('path');
 const fs = require('fs');
-const { findPocketDir, readConfig, stripPlaceholders, intOption, toTId } = require('../lib/core');
+const { findPocketDir, readConfig, stripPlaceholders, intOption, toTId, getProjectRoot } = require('../lib/core');
 const { POCKET_DIR_NAME } = require('../lib/constants');
 const { parseAll } = require('../lib/parser');
 const { verify } = require('../lib/validator');
@@ -60,6 +61,11 @@ const {
 const { formatVerifyResult, formatStatus, colorize, formatSearchHitLines } = require('../lib/formatter');
 const { bootstrap } = require('../lib/bootstrap');
 const { recall, recallWindow, diff, searchAny, why, checkConflicts, resolveRankMode } = require('../lib/query');
+const { buildContextPack } = require('../lib/context-pack');
+const { reviewMemory } = require('../lib/memory-ir');
+const { checkMemoryQuality } = require('../lib/memory-quality');
+const { previewChangeSet, applyChangeSet } = require('../lib/memory-changeset');
+const { listChangedFiles, listDiffFiles } = require('../lib/working-tree');
 const {
   buildContext,
   formatContextLines,
@@ -103,19 +109,19 @@ const {
 //   --gist -weird        → gist 的值是 "-weird"（旧实现把它当新 flag，值丢失）
 //   --key --value        → key 是布尔 true，不会被误喂下一个 flag
 const VALUE_OPTIONS = new Set([
-  'action', 'append-summary', 'attachments', 'author', 'commits', 'conflicts', 'consequences',
+  'action', 'append-summary', 'attachments', 'approve', 'author', 'changeset', 'commits', 'conflicts', 'consequences',
   'context', 'decision', 'decisions', 'dir', 'drift-last-n', 'f', 'file', 'file-path',
-  'from', 'gist', 'id', 'impl', 'key', 'keyword', 'keep-last', 'language', 'last-n', 'limit', 'max-tokens', 'edition-mode',
+  'expand',   'from', 'gist', 'id', 'impl', 'key', 'keyword', 'keep-last', 'language', 'last-n', 'limit', 'max-chars', 'max-tokens', 'diff-base', 'edition-mode',
   'mode', 'next-step', 'offset', 'options', 'pitfall', 'pitfalls', 'preferences', 'project-type', 'rank', 'recent-keep', 'source',
-  'since', 'status', 'summary', 'supersedes', 't', 't-a', 't-b', 't-id', 'tags', 'text', 'title', 'to', 'truncate', 'type', 'uncertain',
+  'since', 'status', 'summary', 'supersedes', 't', 't-a', 't-b', 't-id', 'tags', 'task', 'text', 'title', 'to', 'truncate', 'type', 'uncertain',
   'until', 'user', 'value', 'when', 'gitignore',
 ]);
 
 // 纯开关型选项：绝不吞掉后面的裸词（旧实现会把 `--quiet rebuild` 里的
 // "rebuild" 当成 quiet 的值，导致开关失效）
 const BOOL_OPTIONS = new Set([
-  'apply-refs', 'apply', 'auto', 'auto-suggest', 'diff', 'drift', 'dry-run', 'force', 'full', 'help', 'h', 'include-archive', 'interactive', 'json', 'list', 'list-only', 'no-conflict-check', 'no-hub', 'no-index',
-  'quiet', 'read', 'rebuild', 'verify', 'version', 'v', 'with-context',
+  'apply-refs', 'apply', 'auto', 'auto-suggest', 'diff', 'drift', 'dry-run', 'force', 'full', 'help', 'h', 'include-archive', 'interactive', 'json', 'list', 'list-only', 'no-conflict-check', 'no-hub', 'no-index', 'semantic',
+  'no-diff', 'quiet', 'read', 'rebuild', 'trust', 'check', 'audit', 'verify', 'version', 'v', 'with-context',
 ]);
 
 // 真实存在的两段式命令。只有落在这些组合里的第二个词才当子命令，
@@ -550,6 +556,71 @@ function cmdVerify(options) {
   if (result.errorCount > 0) {
     process.exit(1);
   }
+}
+
+function cmdReview(options) {
+  const pocketDir = ensurePocket(options);
+  if (options.changeset && options.check) {
+    throw new Error('--check cannot be combined with --changeset');
+  }
+  if (options.changeset) {
+    const changeSetPath = path.resolve(String(options.changeset));
+    const changeSet = JSON.parse(fs.readFileSync(changeSetPath, 'utf8'));
+    const preview = previewChangeSet(pocketDir, changeSet);
+    const approvedIds = String(options.approve || '').split(',').map((id) => id.trim()).filter(Boolean);
+    if (options.apply && !preview.ready) {
+      throw new Error(`ChangeSet cannot be applied: ${preview.problems.map((problem) => problem.message).join(' ')}`);
+    }
+    const applied = options.apply ? applyChangeSet(pocketDir, changeSet, approvedIds) : null;
+    const result = {
+      ok: options.apply ? true : preview.ready,
+      changeSet: preview,
+      applied,
+    };
+    if (options.json) {
+      emitJson(result, result.ok ? 0 : 1);
+      return;
+    }
+    console.log(JSON.stringify(result, null, 2));
+    if (!result.ok) process.exit(1);
+    return;
+  }
+  const report = reviewMemory(pocketDir);
+  let quality = null;
+  if (options.check) {
+    const changedFiles = options['diff-base']
+      ? listDiffFiles(getProjectRoot(pocketDir), String(options['diff-base']))
+      : null;
+    if (changedFiles && changedFiles.status !== 'available') {
+      throw new Error('--diff-base requires a Git repository');
+    }
+    quality = checkMemoryQuality(pocketDir, { changedFiles: changedFiles && changedFiles.files });
+  }
+  const limit = Math.max(1, Math.min(200, intOption(options.limit, 50)));
+  const findings = report.findings.slice(0, limit);
+  const result = Object.assign({}, report, {
+    findings,
+    omitted: Math.max(0, report.findings.length - findings.length),
+    quality,
+  });
+
+  if (options.json) {
+    emitJson(Object.assign({ ok: !quality || quality.ok }, result), quality && !quality.ok ? 1 : 0);
+    return;
+  }
+
+  console.log('');
+  console.log(colorize('  ContextPocket · Memory Review', 'bold'));
+  console.log(`  ${report.summary.findings} finding(s) · ${report.summary.explicit} explicit · ${report.summary.suggestive} suggestive · ${report.summary.declared} declared`);
+  if (quality) console.log(`  Quality gate: ${quality.ok ? 'PASS' : 'FAIL'} · ${quality.summary.blockers} blocking issue(s) · ${quality.summary.advisories} advisory signal(s)`);
+  for (const finding of findings) {
+    console.log(`  - ${finding.type} (${finding.certainty}) · ${finding.source}`);
+    console.log(`    ${finding.message}`);
+    if (finding.evidence) console.log(`    Evidence: ${finding.evidence}`);
+  }
+  if (result.omitted > 0) console.log(`  … ${result.omitted} more finding(s); increase --limit to show them.`);
+  console.log('');
+  if (quality && !quality.ok) process.exit(1);
 }
 
 // ============================================================
@@ -1124,6 +1195,54 @@ function cmdSearch(options, positional) {
   if (graphContext) {
     console.log(colorize(`  Graph context (up to ${graphContext.depth} hops${graphContext.asOf === null ? '' : ` as of T${graphContext.asOf}`})`, 'bold'));
     for (const line of formatExpansionLines(graphContext)) console.log('  ' + line);
+  }
+  console.log('');
+}
+
+// ============================================================
+// 命令：pack — 任务相关的只读上下文包
+// ============================================================
+
+function cmdPack(options, positional) {
+  const pocketDir = ensurePocket(options);
+  const task = textOption(options, 'task') || positional.join(' ').trim();
+
+  let pack;
+  try {
+    const workingTree = options['no-diff']
+      ? { status: 'disabled', files: [] }
+      : listChangedFiles(getProjectRoot(pocketDir));
+    pack = buildContextPack(pocketDir, task, {
+      maxItems: options.limit,
+      maxChars: options['max-chars'],
+      maxTokens: options['max-tokens'],
+      expand: options.expand,
+      trust: !!options.trust,
+      audit: !!options.audit,
+      semantic: !!options.semantic,
+      useIndex: !options['no-index'],
+      changedFiles: workingTree.files,
+      workingTree,
+    });
+  } catch (e) {
+    failJson(options, e.message);
+    console.error(colorize('\n  ❌ Error:', 'red') + ' ' + e.message);
+    console.error('');
+    process.exit(1);
+  }
+
+  if (options.json) {
+    emitJson(Object.assign({ ok: true }, pack));
+    return;
+  }
+  console.log('');
+  console.log(pack.text);
+  console.log(`\n${pack.included + pack.changedFileItems} direct item(s) · ${pack.relatedIncluded} related · ${pack.omitted} omitted · ${pack.budget.used}/${pack.budget.max} Unicode code points`);
+  if (pack.retrieval.mode === 'hybrid') {
+    console.log(`Retrieval: BM25 + semantic (${pack.retrieval.provider}; ${pack.retrieval.semanticCandidates} semantic candidate(s))`);
+  }
+  if (pack.budget.maxTokens !== null) {
+    console.log(`Estimated tokens: ${pack.budget.estimatedTokens}/${pack.budget.maxTokens} (provider-neutral heuristic)`);
   }
   console.log('');
 }
@@ -2995,6 +3114,15 @@ function main() {
     return;
   }
 
+  if (cmd === 'review') {
+    if (args.options.help || args.options.h) {
+      console.log(commandHelp('review'));
+      return;
+    }
+    cmdReview(args.options);
+    return;
+  }
+
   // sync
   if (cmd === 'sync') {
     if (args.options.help || args.options.h) {
@@ -3042,6 +3170,16 @@ function main() {
       return;
     }
     cmdSearch(args.options, args.positional);
+    return;
+  }
+
+  // pack — 生成带来源引用的任务上下文，不写回 Pocket
+  if (cmd === 'pack') {
+    if (args.options.help || args.options.h) {
+      console.log(commandHelp('pack'));
+      return;
+    }
+    cmdPack(args.options, args.positional);
     return;
   }
 

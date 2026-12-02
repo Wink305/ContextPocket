@@ -11,7 +11,7 @@
 
 | 名字 | 在哪 | 例 | 含义 |
 |---|---|---|---|
-| 包版本 | `package.json` 的 `version` | `3.2` | CLI / MCP 软件版本（对外展示 `3.2-quan` / `3.2-xi`） |
+| 包版本 | `package.json` 的 `version` | `3.5` | CLI / MCP 软件版本（对外展示 `3.5-quan` / `3.5-xi`） |
 | 数据格式版本 | 口袋 `readme.md` 的 `format:` | `v2` | 本规范描述的格式 |
 | SKILL 排版版本 | `SKILL.md` frontmatter 的 `format:` | `v1` | 那份文档的排版约定 |
 

@@ -941,4 +941,7 @@ module.exports = {
   tokenize,
   indexPath,
   loadIndex,
+  collectDocs,
+  docFields,
+  formatDocHit,
 };

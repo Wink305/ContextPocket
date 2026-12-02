@@ -485,12 +485,27 @@ function why(pocketDir, filePath, opts = {}) {
     return [];
   }
 
+  const key = filePath.toLowerCase().replace(/\\/g, '/');
+  return whyMany(pocketDir, [key], opts).get(key) || [];
+}
+
+/**
+ * Batch form of `why`: parse the history once when a context pack is seeded by
+ * several working-tree paths.
+ * @param {string} pocketDir
+ * @param {string[]} filePaths
+ * @param {object} [opts]
+ * @returns {Map<string, object[]>}
+ */
+function whyMany(pocketDir, filePaths, opts = {}) {
+  const needles = [...new Set((filePaths || [])
+    .filter((filePath) => typeof filePath === 'string' && filePath.trim())
+    .map((filePath) => filePath.toLowerCase().replace(/\\/g, '/')))];
+  const results = new Map(needles.map((needle) => [needle, { changed: [], mentioned: [] }]));
+  if (needles.length === 0) return new Map();
+
   const logData = parseLogAll(pocketDir);
   const limit = opts.limit || 10;
-  // 统一路径分隔符（Windows/Unix 兼容）
-  const needle = filePath.toLowerCase().replace(/\\/g, '/');
-  const changed = [];
-  const mentioned = [];
 
   // 文件引用在任何一节都可能出现：Action 改的文件、Attachments 挂的截图、
   // Uncertain 里待查的路径、Conflicts 里点名的模块……所以直接扫 constants 里那份
@@ -499,38 +514,40 @@ function why(pocketDir, filePath, opts = {}) {
   const SEARCHABLE = TBLOCK_SECTIONS;
 
   for (const block of logData.blocks) {
-    const references = [];
-
+    const referencesByNeedle = new Map(needles.map((needle) => [needle, []]));
     for (const section of SEARCHABLE) {
       const items = block.sections[section] || [];
       for (const item of items) {
         const lower = item.toLowerCase().replace(/\\/g, '/');
-        if (lower.includes(needle)) {
-          references.push({ section, text: item });
+        for (const needle of needles) {
+          if (lower.includes(needle)) referencesByNeedle.get(needle).push({ section, text: item });
         }
       }
     }
 
-    if (references.length === 0) continue;
-
-    // Action 里的引用排前面，读的人先看到"这轮改了什么"
-    references.sort((a, b) => (a.section === 'Action' ? -1 : 0) - (b.section === 'Action' ? -1 : 0));
-    const match = {
-      id: block.id,
-      gist: block.gist,
-      tags: block.tags,
-      archived: !!block.archived,
-      evidence: references.some((r) => r.section === 'Action') ? 'changed' : 'mentioned',
-      references: references.slice(0, 5),
-      refCount: references.length,
-    };
-    (match.evidence === 'changed' ? changed : mentioned).push(match);
+    for (const [needle, references] of referencesByNeedle) {
+      if (references.length === 0) continue;
+      references.sort((a, b) => (a.section === 'Action' ? -1 : 0) - (b.section === 'Action' ? -1 : 0));
+      const match = {
+        id: block.id,
+        gist: block.gist,
+        tags: block.tags,
+        archived: !!block.archived,
+        evidence: references.some((r) => r.section === 'Action') ? 'changed' : 'mentioned',
+        references: references.slice(0, 5),
+        refCount: references.length,
+      };
+      const bucket = results.get(needle);
+      (match.evidence === 'changed' ? bucket.changed : bucket.mentioned).push(match);
+    }
   }
 
-  // 组内倒序（最近的在前面），strong 组整体优先，最后截断到 limit
-  changed.reverse();
-  mentioned.reverse();
-  return changed.concat(mentioned).slice(0, limit);
+  for (const [needle, bucket] of results) {
+    bucket.changed.reverse();
+    bucket.mentioned.reverse();
+    results.set(needle, bucket.changed.concat(bucket.mentioned).slice(0, limit));
+  }
+  return results;
 }
 
 // ============================================================
@@ -1084,6 +1101,7 @@ module.exports = {
   searchAny,
   resolveRankMode,
   why,
+  whyMany,
   checkConflicts,
   // 写时冲突闸用：runConflictChecks 是六维规则的单一出处，
   // conflictsIntroducedBy 在它之上做一次"假如这一轮已经写进去"的差分

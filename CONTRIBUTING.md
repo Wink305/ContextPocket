@@ -178,7 +178,7 @@ context-pocket/
 │   ├── lifecycle.js  merge.js      migrate.js   parser.js   query.js    repair.js
 │   ├── secrets.js    sync.js       userhub.js   validator.js writer.js
 │   └── when.js        # v2 时间行的唯一解析/渲染处：parseWhen / whenLine / describeWhen / formatSupportsWhen
-├── mcp-server.js          # MCP stdio 入口（换行分隔 JSON-RPC，29 个工具）
+├── mcp-server.js          # MCP stdio 入口（换行分隔 JSON-RPC，31 个工具）
 ├── mcp-smoke.js           # 真实 stdio 冒烟测试（npm run smoke）
 ├── tests/
 │   ├── run.js             # 零依赖跑批（可按文件前缀只跑一个）

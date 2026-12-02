@@ -18,6 +18,9 @@
     "mcp-runtime.js",
     "merge-review.js",
     "merge.js",
+    "memory-changeset.js",
+    "memory-ir.js",
+    "memory-quality.js",
     "migrate.js",
     "parser.js",
     "query.js",
@@ -28,6 +31,7 @@
     "validator.js",
     "version.js",
     "when.js",
+    "working-tree.js",
     "writer.js"
   ],
   "targets": [
@@ -89,6 +93,18 @@
       "lib",
       "lang/lib"
     ],
+    "memory-changeset.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "memory-ir.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "memory-quality.js": [
+      "lib",
+      "lang/lib"
+    ],
     "migrate.js": [
       "lib",
       "lang/lib"
@@ -114,6 +130,10 @@
       "lang/lib"
     ],
     "version.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "working-tree.js": [
       "lib",
       "lang/lib"
     ],

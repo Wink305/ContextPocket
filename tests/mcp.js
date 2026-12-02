@@ -1024,6 +1024,226 @@ test('mcp: tools/list advertises withContext on recall', async () => {
   assert.strictEqual(listed.inputSchema.properties.withContext.type, 'boolean');
 });
 
+test('mcp: context_pocket_pack returns bounded, source-cited evidence', async () => {
+  const { projectDir } = makeLinkedPocket('mcp-context-pack');
+  const srv = startServer(projectDir);
+  srv.send({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
+  srv.send({
+    jsonrpc: '2.0',
+    id: 2,
+    method: 'tools/call',
+    params: {
+      name: 'context_pocket_pack',
+      arguments: { task: '闭区间', maxChars: 1000, maxTokens: 512, noIndex: true, noDiff: true, audit: true },
+    },
+  });
+
+  await srv.waitFor(2);
+  const listed = srv.messages.find((message) => message.id === 1);
+  const tool = listed.result.tools.find((entry) => entry.name === 'context_pocket_pack');
+  assert.ok(tool, 'tools/list 应公开 context_pocket_pack');
+  assert.deepStrictEqual(tool.inputSchema.required, ['task']);
+
+  const result = srv.messages.find((message) => message.id === 2);
+  assert.ok(!result.result.isError, JSON.stringify(result));
+  const text = result.result.content.map((item) => item.text).join('\n');
+  assert.ok(text.includes('log.md#T2'), text);
+  assert.ok(text.includes('T2'), text);
+  assert.ok(result.result.structuredContent.budget.estimatedTokens <= 512, JSON.stringify(result.result.structuredContent));
+  assert.strictEqual(result.result.structuredContent.workingTree.status, 'disabled');
+  assert.ok(result.result.structuredContent.audit.sourceCoverage.length > 0);
+  srv.child.kill();
+});
+
+test('mcp: context_pocket_pack accepts an explicitly configured local semantic provider', async () => {
+  const { projectDir, pocketDir } = makePocket('mcp-context-pack-semantic');
+  require(path.join(ROOT, 'lib', 'writer')).appendLogBlock(pocketDir, {
+    gist: 'Nebula credential rotation',
+    user: ['Rotate credentials without interrupting sessions'],
+    action: ['Updated src/nebula-auth.js'],
+    conflictCheck: false,
+  });
+  const providerPath = path.join(tmpProject('mcp-semantic-provider'), 'provider.js');
+  fs.writeFileSync(providerPath, [
+    'module.exports = {',
+    '  id: "mcp-fixture-v1",',
+    '  localOnly: true,',
+    '  embed: function(texts) { return texts.map(function(text) {',
+    '    return /quartz semaphore/i.test(text) ? [1, 0] : /nebula credential/i.test(text) ? [0.98, 0.2] : [0, 1];',
+    '  }); }',
+    '};',
+  ].join('\n'), 'utf8');
+
+  const previous = process.env.CONTEXTPOCKET_SEMANTIC_PROVIDER;
+  process.env.CONTEXTPOCKET_SEMANTIC_PROVIDER = providerPath;
+  const srv = startServer(projectDir);
+  srv.send({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
+  srv.send({
+    jsonrpc: '2.0',
+    id: 2,
+    method: 'tools/call',
+    params: {
+      name: 'context_pocket_pack',
+      arguments: { task: 'quartz semaphore', semantic: true, noDiff: true },
+    },
+  });
+  try {
+    await srv.waitFor(2);
+    const listed = srv.messages.find((message) => message.id === 1).result.tools
+      .find((entry) => entry.name === 'context_pocket_pack');
+    assert.strictEqual(listed.inputSchema.properties.semantic.type, 'boolean');
+    const result = srv.messages.find((message) => message.id === 2).result;
+    assert.ok(!result.isError, JSON.stringify(result));
+    assert.strictEqual(result.structuredContent.retrieval.mode, 'hybrid');
+    assert.strictEqual(result.structuredContent.retrieval.provider, 'mcp-fixture-v1');
+    assert.ok(result.content[0].text.includes('Nebula credential rotation'), result.content[0].text);
+  } finally {
+    srv.child.kill();
+    if (previous === undefined) delete process.env.CONTEXTPOCKET_SEMANTIC_PROVIDER;
+    else process.env.CONTEXTPOCKET_SEMANTIC_PROVIDER = previous;
+  }
+});
+
+test('mcp: context_pocket_pack can include sourced graph neighbors', async () => {
+  const { projectDir } = makeLinkedPocket('mcp-context-pack-graph');
+  const srv = startServer(projectDir);
+  srv.send({
+    jsonrpc: '2.0',
+    id: 1,
+    method: 'tools/call',
+    params: {
+      name: 'context_pocket_pack',
+      arguments: { task: '初版索引', expand: 1, noIndex: true },
+    },
+  });
+  await srv.waitFor(1);
+  const result = srv.messages.find((message) => message.id === 1);
+  assert.ok(!result.result.isError, JSON.stringify(result));
+  const text = result.result.content.map((item) => item.text).join('\n');
+  assert.ok(text.includes('file:src/a.ts'), text);
+  assert.ok(text.includes('log.md#T1'), text);
+  srv.child.kill();
+});
+
+test('mcp: context_pocket_pack trust annotations cite explicit corrections', async () => {
+  const { projectDir } = makeLinkedPocket('mcp-context-pack-trust');
+  const srv = startServer(projectDir);
+  srv.send({
+    jsonrpc: '2.0',
+    id: 1,
+    method: 'tools/call',
+    params: {
+      name: 'context_pocket_pack',
+      arguments: { task: '初版索引', trust: true, noIndex: true },
+    },
+  });
+  await srv.waitFor(1);
+  const result = srv.messages.find((message) => message.id === 1);
+  assert.ok(!result.result.isError, JSON.stringify(result));
+  const text = result.result.content.map((item) => item.text).join('\n');
+  assert.ok(text.includes('memory trust: explicitly_corrected'), text);
+  assert.ok(text.includes('log.md#T2'), text);
+  srv.child.kill();
+});
+
+test('mcp: context_pocket_review exposes cited read-only findings', async () => {
+  const { projectDir } = makeLinkedPocket('mcp-memory-review');
+  const srv = startServer(projectDir);
+  srv.send({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
+  srv.send({
+    jsonrpc: '2.0',
+    id: 2,
+    method: 'tools/call',
+    params: { name: 'context_pocket_review', arguments: { limit: 3, check: true } },
+  });
+  await srv.waitFor(2);
+  const listed = srv.messages.find((message) => message.id === 1).result.tools
+    .find((tool) => tool.name === 'context_pocket_review');
+  assert.ok(listed, 'tools/list must advertise the review tool');
+  assert.strictEqual(listed.inputSchema.properties.limit.maximum, 200);
+  assert.ok(listed.inputSchema.properties.changeSet);
+  const result = srv.messages.find((message) => message.id === 2).result;
+  assert.ok(!result.isError, JSON.stringify(result));
+  const text = result.content.map((item) => item.text).join('\n');
+  assert.ok(text.includes('explicit_correction'), text);
+  assert.ok(text.includes('log.md#T1'), text);
+  assert.strictEqual(result.structuredContent.quality.ok, true);
+
+  const pocketDir = path.join(projectDir, 'ContextPocket');
+  writePocketFile(pocketDir, 'knowledge.md', [
+    '# Knowledge · K1',
+    '',
+    '## K1 · Unsupported assertion',
+    '- Topic: test/unsupported',
+    '- Kind: fact',
+    '- Status: active',
+    '- Confidence: inferred',
+    '- Sources:',
+    '- Updated: 2026-11-03',
+    '',
+    '### Facts',
+    '- This claim has no evidence.',
+    '',
+  ].join('\n'));
+  srv.send({
+    jsonrpc: '2.0',
+    id: 3,
+    method: 'tools/call',
+    params: { name: 'context_pocket_review', arguments: { check: true } },
+  });
+  await srv.waitFor(3);
+  const failedGate = srv.messages.find((message) => message.id === 3).result;
+  assert.strictEqual(failedGate.isError, true);
+  assert.strictEqual(failedGate.structuredContent.quality.ok, false);
+
+  const state = readPocketFile(path.join(projectDir, 'ContextPocket'), 'state.md');
+  const target = state.split(/\r?\n/).find((line) => line.startsWith('- <'));
+  srv.send({
+    jsonrpc: '2.0',
+    id: 4,
+    method: 'tools/call',
+    params: {
+      name: 'context_pocket_review',
+      arguments: {
+        changeSet: {
+          changes: [{
+            id: 'state-summary',
+            file: 'state.md',
+            before: target,
+            after: target + ' approved',
+            rationale: 'Make the reviewed status explicit.',
+            evidence: ['log.md#T2'],
+          }],
+        },
+      },
+    },
+  });
+  await srv.waitFor(4);
+  const prepared = srv.messages.find((message) => message.id === 4).result;
+  assert.ok(!prepared.isError, JSON.stringify(prepared));
+  assert.ok(prepared.structuredContent.preparedChangeSet.base['state.md']);
+  assert.strictEqual(readPocketFile(path.join(projectDir, 'ContextPocket'), 'state.md'), state);
+  srv.send({
+    jsonrpc: '2.0',
+    id: 5,
+    method: 'tools/call',
+    params: {
+      name: 'context_pocket_review',
+      arguments: {
+        changeSet: prepared.structuredContent.preparedChangeSet,
+        apply: true,
+        approvedIds: ['state-summary'],
+      },
+    },
+  });
+  await srv.waitFor(5);
+  const applied = srv.messages.find((message) => message.id === 5).result;
+  assert.ok(!applied.isError, JSON.stringify(applied));
+  assert.deepStrictEqual(applied.structuredContent.applied.appliedIds, ['state-summary']);
+  assert.ok(readPocketFile(path.join(projectDir, 'ContextPocket'), 'state.md').includes(target + ' approved'));
+  srv.child.kill();
+});
+
 
 // ------------------------------------------------------------
 // Phase 1：context_pocket_graph（与 CLI graph 同一份派生与缓存）

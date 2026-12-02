@@ -17,9 +17,14 @@
 
 const path = require('path');
 const fs = require('fs');
-const { findPocketDir, readConfig, stripPlaceholders, toTId, intOption } = require('./lib/core');
+const { findPocketDir, readConfig, stripPlaceholders, toTId, intOption, getProjectRoot } = require('./lib/core');
 const { POCKET_DIR_NAME } = require('./lib/constants');
 const { parseAll } = require('./lib/parser');
+const { buildContextPack } = require('./lib/context-pack');
+const { reviewMemory } = require('./lib/memory-ir');
+const { checkMemoryQuality } = require('./lib/memory-quality');
+const { prepareChangeSet, previewChangeSet, applyChangeSet } = require('./lib/memory-changeset');
+const { listChangedFiles, listDiffFiles } = require('./lib/working-tree');
 
 // MCP 是常驻进程：同一个口袋的 parseAll 结果按源文件签名缓存，减少大口袋重复解析。
 // CLI 不加这行，短命进程不做额外工作。
@@ -294,6 +299,134 @@ const TOOLS = [
         rank: {
           type: ['boolean', 'string'],
           description: 'Default: field-weight order (unchanged). "bm25" orders the matches by BM25. true / "graph" orders expanded graph context by relevance and requires expand (CLI equivalent: --rank [bm25|graph]).',
+          default: false,
+        },
+      },
+    },
+  },
+  {
+    name: 'context_pocket_review',
+    description: TOOL_DESCRIPTIONS.context_pocket_review,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        limit: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 200,
+          description: 'Maximum findings to return (default 50)',
+          default: 50,
+        },
+        pocket: { type: 'string', description: 'Target one pocket; required for a ChangeSet' },
+        check: {
+          type: 'boolean',
+          description: 'Apply the deterministic memory-quality gate; heuristic conflicts remain advisory.',
+          default: false,
+        },
+        diffBase: {
+          type: 'string',
+          description: 'Optional Git branch, tag or commit; scope advisory findings to files changed in diffBase...HEAD.',
+        },
+        changeSet: {
+          type: 'object',
+          description: 'Propose exact source-text replacements for preview. When base hashes are absent, the server binds the proposal to the current source snapshot and returns a prepared ChangeSet; send that exact object back with apply=true and approvedIds after explicit approval.',
+          properties: {
+            schema: { type: 'string' },
+            id: { type: 'string' },
+            createdAt: { type: 'string' },
+            base: { type: 'object', additionalProperties: { type: 'string' } },
+            changes: {
+              type: 'array',
+              minItems: 1,
+              items: {
+                type: 'object',
+                properties: {
+                  id: { type: 'string' },
+                  file: { type: 'string' },
+                  before: { type: 'string' },
+                  after: { type: 'string' },
+                  rationale: { type: 'string' },
+                  evidence: { type: 'array', items: { type: 'string' } },
+                },
+                required: ['file', 'before', 'after', 'rationale', 'evidence'],
+              },
+            },
+          },
+          required: ['changes'],
+        },
+        apply: {
+          type: 'boolean',
+          description: 'Apply only the ids in approvedIds. Requires a prepared ChangeSet and explicit approvals.',
+          default: false,
+        },
+        approvedIds: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Per-change ids explicitly approved for application.',
+        },
+      },
+    },
+  },
+  {
+    name: 'context_pocket_pack',
+    description: TOOL_DESCRIPTIONS.context_pocket_pack,
+    inputSchema: {
+      type: 'object',
+      required: ['task'],
+      properties: {
+        task: {
+          type: 'string',
+          description: 'Task description or search phrase used to retrieve relevant memory evidence',
+        },
+        limit: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 100,
+          description: 'Maximum matching items to consider (default 12)',
+          default: 12,
+        },
+        maxChars: {
+          type: 'integer',
+          minimum: 256,
+          maximum: 100000,
+          description: 'Maximum rendered context pack size in Unicode code points, not model tokens (default 6000)',
+          default: 6000,
+        },
+        maxTokens: {
+          type: 'integer',
+          minimum: 64,
+          maximum: 200000,
+          description: 'Optional provider-neutral estimated token ceiling; not an exact model tokenizer count',
+        },
+        expand: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 3,
+          description: 'Optionally add graph neighbors up to 1–3 hops, with sourced evidence paths',
+        },
+        trust: {
+          type: 'boolean',
+          description: 'Include source-backed trust signals. Later edits to related files are review suggestions, not proof that a memory is stale.',
+          default: false,
+        },
+        audit: {
+          type: 'boolean',
+          description: 'Return source coverage, inclusion/exclusion rationales, budget costs and leave-one-out replacement estimates.',
+          default: false,
+        },
+        semantic: {
+          type: 'boolean',
+          description: 'Opt into hybrid BM25 + local semantic retrieval; requires a trusted local provider configured on the server process.',
+          default: false,
+        },
+        noIndex: {
+          type: 'boolean',
+          description: 'Search Markdown directly instead of using the derived index',
+          default: false,
+        },
+        noDiff: {
+          type: 'boolean',
+          description: 'Do not inspect current Git working-tree changes for historical file context',
           default: false,
         },
       },
@@ -1012,6 +1145,9 @@ function handleToolCall(name, args) {
       case 'context_pocket_verify':
         result = toolVerify(args || {});
         break;
+      case 'context_pocket_review':
+        result = toolReview(args || {});
+        break;
       case 'context_pocket_recall':
         result = toolRecall(args || {});
         break;
@@ -1020,6 +1156,9 @@ function handleToolCall(name, args) {
         break;
       case 'context_pocket_search':
         result = toolSearch(args || {});
+        break;
+      case 'context_pocket_pack':
+        result = toolPack(args || {});
         break;
       case 'context_pocket_why':
         result = toolWhy(args || {});
@@ -1647,6 +1786,127 @@ function toolSearch(args) {
 
   return {
     content: [{ type: 'text', text: lines.join('\n') }],
+  };
+}
+
+function toolPack(args) {
+  const pocketDir = getPocketDir();
+  try {
+    const workingTree = args.noDiff === true
+      ? { status: 'disabled', files: [] }
+      : listChangedFiles(getProjectRoot(pocketDir));
+    const pack = buildContextPack(pocketDir, args.task, {
+      maxItems: args.limit,
+      maxChars: args.maxChars,
+      maxTokens: args.maxTokens,
+      expand: args.expand,
+      trust: args.trust === true,
+      audit: args.audit === true,
+      semantic: args.semantic === true,
+      useIndex: args.noIndex !== true,
+      changedFiles: workingTree.files,
+      workingTree,
+    });
+    return {
+      content: [{ type: 'text', text: pack.text }],
+      structuredContent: {
+        budget: pack.budget,
+        workingTree: pack.workingTree,
+        included: pack.included,
+        changedFileItems: pack.changedFileItems,
+        relatedIncluded: pack.relatedIncluded,
+        omitted: pack.omitted,
+        audit: pack.audit,
+        retrieval: pack.retrieval,
+      },
+    };
+  } catch (e) {
+    return {
+      content: [{ type: 'text', text: `❌ Error: ${e.message}` }],
+      isError: true,
+    };
+  }
+}
+
+function toolReview(args) {
+  const pocketDir = getPocketDir();
+  const report = reviewMemory(pocketDir);
+  let quality = null;
+  if (args.check) {
+    const diff = args.diffBase
+      ? listDiffFiles(getProjectRoot(pocketDir), args.diffBase)
+      : null;
+    if (diff && diff.status !== 'available') {
+      return { content: [{ type: 'text', text: '❌ Error: diffBase requires a Git repository' }], isError: true };
+    }
+    quality = checkMemoryQuality(pocketDir, { changedFiles: diff && diff.files });
+  }
+  const limit = Math.max(1, Math.min(200, intOption(args.limit, 50)));
+  const findings = report.findings.slice(0, limit);
+  const lines = [
+    `Memory review: ${report.summary.findings} finding(s) · ${report.summary.explicit} explicit · ${report.summary.suggestive} suggestive · ${report.summary.declared} declared`,
+  ];
+  for (const finding of findings) {
+    lines.push(`- ${finding.type} (${finding.certainty}) · ${finding.source}: ${finding.message}`);
+    if (finding.evidence) lines.push(`  Evidence: ${finding.evidence}`);
+  }
+  const omitted = report.findings.length - findings.length;
+  if (omitted > 0) lines.push(`- ${omitted} more finding(s) omitted; increase limit to return them.`);
+  if (quality) {
+    lines.push(`Quality gate: ${quality.ok ? 'PASS' : 'FAIL'} · ${quality.summary.blockers} blocking issue(s) · ${quality.summary.advisories} advisory signal(s)`);
+  }
+  let changeSetResult = null;
+  let preparedChangeSet = null;
+  let applied = null;
+  if (args.changeSet) {
+    if (args.check) {
+      return { content: [{ type: 'text', text: '❌ Error: check cannot be combined with a ChangeSet' }], isError: true };
+    }
+    let changeSet = args.changeSet;
+    if (args.apply && !changeSet.base) {
+      return {
+        content: [{ type: 'text', text: '❌ Error: prepare and review the ChangeSet first; applying requires its returned base hashes' }],
+        isError: true,
+      };
+    }
+    if (!changeSet.base) {
+      try {
+        changeSet = prepareChangeSet(pocketDir, changeSet.changes, {
+          id: changeSet.id,
+          createdAt: changeSet.createdAt,
+        });
+        preparedChangeSet = changeSet;
+      } catch (error) {
+        return { content: [{ type: 'text', text: `❌ Error: ${error.message}` }], isError: true };
+      }
+    }
+    try {
+      changeSetResult = previewChangeSet(pocketDir, changeSet);
+      if (args.apply) {
+        if (!changeSetResult.ready) throw new Error('ChangeSet base is stale or one or more replacements are ambiguous');
+        applied = applyChangeSet(pocketDir, changeSet, args.approvedIds);
+      }
+      lines.push(`ChangeSet ${changeSet.id || '(unlabeled)'}: ${args.apply ? 'applied' : 'preview'} · ${changeSetResult.statuses.filter((item) => item.status === 'ready').length} ready`);
+    } catch (error) {
+      return {
+        content: [{ type: 'text', text: `❌ Error: ${error.message}` }],
+        structuredContent: { changeSet: changeSetResult },
+        isError: true,
+      };
+    }
+  } else if (args.apply || args.approvedIds) {
+    return { content: [{ type: 'text', text: '❌ Error: apply and approvedIds require changeSet' }], isError: true };
+  }
+  return {
+    content: [{ type: 'text', text: lines.join('\n') }],
+    structuredContent: Object.assign(
+      { findings: report.summary.findings },
+      quality ? { quality } : {},
+      changeSetResult ? { changeSet: changeSetResult } : {},
+      preparedChangeSet ? { preparedChangeSet } : {},
+      applied ? { applied } : {},
+    ),
+    isError: !!(quality && !quality.ok),
   };
 }
 

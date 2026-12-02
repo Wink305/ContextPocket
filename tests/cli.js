@@ -622,7 +622,7 @@ test('cli: status --json reports the archive threshold it reads', () => {
 test('cli: help --json lists every command, and the docs list them too', () => {
   const json = parseJsonLine(runCli(['help', '--json']));
   const commands = json.groups.reduce((acc, g) => acc.concat(g.commands.map((c) => c.command)), []);
-  assert.strictEqual(commands.length, 29, 'help 与 main() 分发的命令数必须一致：\n' + commands.join(', '));
+  assert.strictEqual(commands.length, 31, 'help 与 main() 分发的命令数必须一致：\n' + commands.join(', '));
   assert.ok(!commands.some((c) => c === 'help'), 'help 自己不进清单');
 
   // 人类版与 JSON 版由同一张表渲染，两者不能漂移
@@ -1287,6 +1287,166 @@ test('cli: search --rank requires --expand and ranks the expanded graph context'
   for (let i = 1; i < ranked.graphContext.results.length; i++) {
     assert.ok(ranked.graphContext.results[i - 1].rank >= ranked.graphContext.results[i].rank, 'graphContext 按分值降序');
   }
+});
+
+test('cli: pack emits a bounded context pack with citations', () => {
+  const { pocketDir } = makeLinkedPocket('cli-context-pack');
+  const pack = parseJsonLine(runCli(['pack', '闭区间', '--no-index', '--json'], pocketDir));
+  assert.strictEqual(pack.ok, true);
+  assert.ok(pack.items.length > 0);
+  assert.ok(pack.items.some((item) => item.source === 'log.md#T2'));
+  assert.ok(pack.budget.used <= pack.budget.max);
+  assert.strictEqual(pack.budget.used, Array.from(pack.text).length);
+});
+
+test('cli: pack --semantic loads only an explicitly configured local provider', () => {
+  const { pocketDir } = makePocket('cli-context-pack-semantic');
+  const writer = require(path.join(ROOT, 'lib', 'writer'));
+  writer.appendLogBlock(pocketDir, {
+    gist: 'Nebula credential rotation',
+    user: ['Rotate credentials without interrupting sessions'],
+    action: ['Updated src/nebula-auth.js — preserve active sessions'],
+    conflictCheck: false,
+  });
+  const providerPath = path.join(tmpProject('semantic-provider'), 'provider.js');
+  fs.writeFileSync(providerPath, [
+    'module.exports = {',
+    '  id: "cli-fixture-v1",',
+    '  localOnly: true,',
+    '  embed: function(texts) { return texts.map(function(text) {',
+    '    return /quartz semaphore/i.test(text) ? [1, 0] : /nebula credential/i.test(text) ? [0.98, 0.2] : [0, 1];',
+    '  }); }',
+    '};',
+  ].join('\n'), 'utf8');
+
+  const previous = process.env.CONTEXTPOCKET_SEMANTIC_PROVIDER;
+  process.env.CONTEXTPOCKET_SEMANTIC_PROVIDER = providerPath;
+  try {
+    const pack = parseJsonLine(runCli(['pack', 'quartz semaphore', '--semantic', '--no-diff', '--json'], pocketDir));
+    assert.strictEqual(pack.ok, true, JSON.stringify(pack));
+    assert.strictEqual(pack.retrieval.mode, 'hybrid');
+    assert.strictEqual(pack.retrieval.provider, 'cli-fixture-v1');
+    assert.ok(pack.items.some((item) => item.title === 'Nebula credential rotation'));
+  } finally {
+    if (previous === undefined) delete process.env.CONTEXTPOCKET_SEMANTIC_PROVIDER;
+    else process.env.CONTEXTPOCKET_SEMANTIC_PROVIDER = previous;
+  }
+});
+
+test('cli: pack can include sourced graph neighbors', () => {
+  const { pocketDir } = makeLinkedPocket('cli-context-pack-graph');
+  const pack = parseJsonLine(runCli(['pack', '初版索引', '--expand', '1', '--no-index', '--json'], pocketDir));
+  assert.strictEqual(pack.ok, true);
+  assert.ok(pack.related.some((item) => item.ref === 'file:src/a.ts'));
+  assert.ok(pack.text.includes('why included: connected by modifies'));
+  assert.ok(pack.budget.used <= pack.budget.max);
+});
+
+test('cli: pack --trust exposes source-backed review signals', () => {
+  const { pocketDir } = makeLinkedPocket('cli-context-pack-trust');
+  const pack = parseJsonLine(runCli(['pack', '初版索引', '--trust', '--no-index', '--json'], pocketDir));
+  assert.strictEqual(pack.ok, true);
+  const oldTurn = pack.items.find((item) => item.ref === 'T1');
+  assert.strictEqual(oldTurn.trust.status, 'explicitly_corrected');
+  assert.ok(pack.text.includes('log.md#T2'));
+});
+
+test('cli: pack applies the optional token estimate and supports disabling Git context', () => {
+  const { pocketDir } = makeLinkedPocket('cli-context-pack-token-budget');
+  const pack = parseJsonLine(runCli([
+    'pack', '初版索引', '--max-tokens', '512', '--no-diff', '--no-index', '--audit', '--json',
+  ], pocketDir));
+
+  assert.strictEqual(pack.budget.maxTokens, 512);
+  assert.ok(pack.budget.estimatedTokens <= 512);
+  assert.strictEqual(pack.workingTree.status, 'disabled');
+  assert.ok(pack.audit.sourceCoverage.length > 0);
+});
+
+test('cli: review emits bounded JSON findings and leaves the pocket unchanged', () => {
+  const { pocketDir } = makeLinkedPocket('cli-memory-review');
+  const filesBefore = fs.readdirSync(path.join(pocketDir, 'assets')).sort();
+  const report = parseJsonLine(runCli(['review', '--limit', '2', '--json'], pocketDir));
+
+  assert.strictEqual(report.ok, true);
+  assert.strictEqual(report.findings.length, 2);
+  assert.ok(report.omitted > 0);
+  assert.ok(report.findings.every((finding) => finding.source && finding.certainty));
+  assert.deepStrictEqual(fs.readdirSync(path.join(pocketDir, 'assets')).sort(), filesBefore,
+    'review must not refresh derived caches');
+  const help = runCli(['review', '--help'], pocketDir);
+  assert.strictEqual(help.code, 0, help.stderr);
+  assert.match(help.stdout, /read-only/);
+
+  const checked = parseJsonLine(runCli(['review', '--check', '--json'], pocketDir));
+  assert.strictEqual(checked.ok, true);
+  assert.strictEqual(checked.quality.ok, true);
+
+  writePocketFile(pocketDir, 'knowledge.md', [
+    '# Knowledge · K1',
+    '',
+    '## K1 · Unsupported assertion',
+    '- Topic: test/unsupported',
+    '- Kind: fact',
+    '- Status: active',
+    '- Confidence: inferred',
+    '- Sources:',
+    '- Updated: 2026-11-03',
+    '',
+    '### Facts',
+    '- This claim has no evidence.',
+    '',
+  ].join('\n'));
+  const blocked = runCli(['review', '--check', '--json'], pocketDir);
+  assert.strictEqual(blocked.code, 1);
+  assert.strictEqual(parseJsonLine(blocked).ok, false);
+});
+
+test('cli: ChangeSet review previews without writes, then applies only explicitly approved ids', () => {
+  const { pocketDir } = makeLinkedPocket('cli-memory-changeset');
+  const state = readPocketFile(pocketDir, 'state.md');
+  const target = state.split(/\r?\n/).find((line) => line.startsWith('- <'));
+  const changeSet = require(path.join(ROOT, 'lib', 'memory-changeset')).prepareChangeSet(pocketDir, [{
+    id: 'state-summary',
+    file: 'state.md',
+    before: target,
+    after: target + ' approved',
+    rationale: 'Make the reviewed status explicit.',
+    evidence: ['log.md#T2'],
+  }]);
+  const changeSetPath = path.join(pocketDir, 'candidate-changeset.json');
+  fs.writeFileSync(changeSetPath, JSON.stringify(changeSet), 'utf8');
+
+  const preview = parseJsonLine(runCli(['review', '--changeset', changeSetPath, '--json'], pocketDir));
+  assert.strictEqual(preview.ok, true);
+  assert.strictEqual(readPocketFile(pocketDir, 'state.md'), state);
+  const applied = parseJsonLine(runCli([
+    'review', '--changeset', changeSetPath, '--apply', '--approve', 'state-summary', '--json',
+  ], pocketDir));
+  assert.deepStrictEqual(applied.applied.appliedIds, ['state-summary']);
+  assert.ok(readPocketFile(pocketDir, 'state.md').includes(target + ' approved'));
+});
+
+test('cli: diff-scoped memory review reports changed files linked to remembered evidence', () => {
+  const { projectDir, pocketDir } = makeLinkedPocket('cli-memory-diff-review');
+  execFileSync('git', ['-c', 'core.autocrlf=false', 'init', '-q'], { cwd: projectDir });
+  execFileSync('git', ['-c', 'core.autocrlf=false', 'add', '-A'], { cwd: projectDir });
+  execFileSync('git', ['-c', 'user.name=ContextPocket Test', '-c', 'user.email=test@example.invalid',
+    'commit', '-q', '-m', 'fixture'], { cwd: projectDir });
+  fs.mkdirSync(path.join(projectDir, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(projectDir, 'src', 'a.ts'), 'changed\n', 'utf8');
+  execFileSync('git', ['-c', 'core.autocrlf=false', 'add', 'src/a.ts'], { cwd: projectDir });
+  execFileSync('git', ['-c', 'user.name=ContextPocket Test', '-c', 'user.email=test@example.invalid',
+    'commit', '-q', '-m', 'change linked source'], { cwd: projectDir });
+
+  const report = parseJsonLine(runCli([
+    'review', '--check', '--diff-base', 'HEAD~1', '--json',
+  ], pocketDir));
+  assert.strictEqual(report.ok, true);
+  assert.strictEqual(report.quality.scope.type, 'incremental');
+  assert.ok(report.quality.advisories.some((finding) =>
+    finding.type === 'changed_code_file_linked_to_memory' && finding.evidence === 'src/a.ts'
+  ), JSON.stringify(report.quality.advisories));
 });
 
 test('cli: why --rank requires --expand and ranks the expanded graph context', () => {

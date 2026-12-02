@@ -35,5 +35,7 @@ jobs:
       - run: npm run lint
       - run: node scripts/sync-core.js
       - run: node tests/run.js
+      - run: npm run test-memory-quality
+      - run: npm run evaluate-memory
       - run: npm run smoke
       - run: npm run smoke-live

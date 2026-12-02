@@ -134,16 +134,16 @@ test('Lite metrics stay below the full package and exact T-id search skips unrel
 
   const measured = [
     ['core files', liteCoreFiles, mainCoreFiles, 5, 10],
-    ['CLI commands', liteCommands, mainCommands, 11, 29],
-    ['MCP tools', liteMcpTools, mainMcpTools, 11, 29],
-    ['package files', litePack.files, mainPack.files, 33, 84],
+    ['CLI commands', liteCommands, mainCommands, 11, 31],
+    ['MCP tools', liteMcpTools, mainMcpTools, 11, 31],
+    ['package files', litePack.files, mainPack.files, 33, 91],
     ['cold-start module count', liteModules, mainModules, 19, null],
     // 475.4 / 82：README 收缩后是 453.9 / 77；新增 scripts/release.js（发版自动化）、
     // 3.0 转正文档、benchmark 脚本、shared/rank.js、shared/mcp-runtime.js、
     // shared/graph-core.js 与记忆沉淀的 lib/knowledge*.js 后按实测回填。
     // 3.3 加入首用引导和 Agent 写入契约后按 npm pack --dry-run 实测回填：
-    // Xi 139068 B / Quan 499391 B，命令、文件、模块与零依赖边界不变。
-    ['package size kB', litePack.sizeKb, mainPack.sizeKb, 139.1, 499.4],
+    // Archive sizes follow the rewritten 3.5 edition docs and current context-runtime features.
+    ['package size kB', litePack.sizeKb, mainPack.sizeKb, 130.6, 496.4],
   ];
   for (const [label, liteValue, mainValue, expectedLite, expectedMain] of measured) {
     assert.ok(liteValue < mainValue, `${label}: Lite ${liteValue} must be below full ${mainValue}`);

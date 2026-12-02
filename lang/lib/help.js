@@ -22,6 +22,7 @@ const HELP_GROUPS = [
       ['context', 'Assemble or explain a budgeted context view (build/explain)'],
       ['recap', 'Read-only recap for a T or date range across pockets'],
       ['audit', 'Workspace audit: health, activity and open items'],
+      ['review', 'Review sourced memory across pockets; preview or apply approved ChangeSets'],
     ],
   },
   {
@@ -199,6 +200,30 @@ const COMMAND_HELP = {
     --dir <path>        Workspace root
     --json              One JSON line on stdout
 `,
+  review: `
+  Usage: context-pocket-yuan review [options]
+
+  Review source-backed claim corrections, supersession, uncertainty, evidence
+  health and Git-diff-linked memory across the selected workspace pockets.
+  Pass --check to enable the deterministic quality gate. Advisories never fail
+  the gate; broken source integrity does.
+
+  ChangeSets are preview-only by default. MCP review returns a prepared,
+  source-hash-bound ChangeSet; send it back with apply=true and approvedIds
+  after approval. Applied writes are verified, rolled back on new errors, and
+  recorded in each pocket's hash-chained review-ledger.jsonl.
+
+  Options:
+    --pocket <name>       Target one pocket (required for a ChangeSet)
+    --pockets <a,b>       Select pockets (default: all)
+    --check               Apply the deterministic memory-quality gate
+    --diff-base <ref>     Scope advisory findings to <ref>...HEAD
+    --changeset <file>    Load a prepared ChangeSet JSON file
+    --apply               Apply only ids named by --approve
+    --approve <id,id>     Explicit per-change approvals
+    --dir <path>          Workspace root
+    --json                One JSON line on stdout
+`,
   decay: `
   Usage: context-pocket-yuan decay [options]
 
@@ -271,11 +296,12 @@ const TOOL_DESCRIPTIONS = {
   context_pocket_consolidate: 'Find duplicate records per pocket and across pockets: ADRs by title (conflicting decisions flagged), requirements by text, preferences by key. Cross-pocket groups are reported when the same record appears in two or more pockets. apply=true removes only exact duplicate preference lines inside one pocket and refreshes the index count; ADRs, requirements and cross-pocket findings are always reported for manual merging.',
   context_pocket_merge: 'Merge one workspace pocket into another by name. Source turns are renumbered, duplicates are skipped, and conflicts go to merge-<date>.md. dry-run by default; apply=true writes.',
   context_pocket_audit: 'Read-only workspace audit: verify --deep health, repo map drift, index and workspace graph freshness, pending merge reviews, activity in a T/date range, and current open items (requirements, ❓ items, conflicts, reviews). The graph cache is only inspected, never rebuilt.',
+  context_pocket_review: 'Review source-backed memory across selected pockets. check=true applies deterministic blocking checks; diffBase scopes advisory findings to Git paths changed since diffBase...HEAD. Pass changeSet to prepare and preview exact source replacements; send its returned hash-bound object back with apply=true and approvedIds to write. Each change must cite an existing T/ADR/R/K source. Approved writes are verified, rolled back on new errors, and recorded in a hash-chained review-ledger.jsonl. Markdown remains the source of truth.',
   context_pocket_decay: 'Retention report: cold turns outside the newest N (by maxAgeDays), a prefix-safe forget suggestion, and cold open requirements / ❓ items / ADRs. Turns without WHEN dates are reported as undated, never aged by file mtime. apply=true archives exactly the reported prefix candidates (same prefix semantics as forget); the default only reports.',
   context_pocket_capture: 'Capture a PR / CI summary as a standard T-block in one workspace pocket. Sources: a local summary file, a GitHub PR via local gh pr view (pr), or a GitHub Actions run via gh run view plus failed logs (run). Only the title, up to 5 bullets and the first link are captured; credentials in the captured text refuse the write. dry-run by default; apply=true writes.',
 };
 
-const SERVER_INSTRUCTIONS = 'ContextPocket Yuan workspace memory. Use context_pocket_workspace with action=status to see pockets plus index / repo-map health, action=verify (deep=true) to check cross-pocket refs and caches, action=search to find turns, action=index to build the BM25 cache, context_pocket_context to assemble a budgeted handoff (every fact names its pocket; expand=1|2 adds cross-pocket graph neighbors from explicit pocket:Tn refs, asOf filters by date, graphEdges opts into duplicate/shared-file/tag/near derived edges), context_pocket_recap for a read-only period summary, context_pocket_audit for a workspace health/activity/open-items view, context_pocket_decay for cold-turn retention candidates (apply=true archives them), context_pocket_capture to record a file / gh PR / CI run summary, context_pocket_forget to plan (or apply) archiving the oldest turns, context_pocket_consolidate to find duplicate records per pocket and across pockets, and context_pocket_merge to merge one pocket into another (dry run by default). Cross-pocket ids are pocket:Tn.';
+const SERVER_INSTRUCTIONS = 'ContextPocket Yuan workspace memory. Use context_pocket_workspace with action=status to see pockets plus index / repo-map health, action=verify (deep=true) to check cross-pocket refs and caches, action=search to find turns, action=index to build the BM25 cache, context_pocket_context to assemble a budgeted handoff (every fact names its pocket; expand=1|2 adds cross-pocket graph neighbors from explicit pocket:Tn refs, asOf filters by date, graphEdges opts into duplicate/shared-file/tag/near derived edges), context_pocket_recap for a read-only period summary, context_pocket_audit for a workspace health/activity/open-items view, context_pocket_review for sourced claim review, deterministic quality checks, Git-diff-scoped advisories and explicitly approved hash-bound ChangeSets, context_pocket_decay for cold-turn retention candidates (apply=true archives them), context_pocket_capture to record a file / gh PR / CI run summary, context_pocket_forget to plan (or apply) archiving the oldest turns, context_pocket_consolidate to find duplicate records per pocket and across pockets, and context_pocket_merge to merge one pocket into another (dry run by default). Cross-pocket ids are pocket:Tn.';
 
 module.exports = {
   HELP_GROUPS,

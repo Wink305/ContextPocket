@@ -1,11 +1,11 @@
 {
   "edition": "yuan",
   "package": "context-pocket-yuan",
-  "family": "3.2",
+  "family": "3.5",
   "status": "stable",
   "dataFormat": "v2",
-  "commands": 10,
-  "tools": 10,
+  "commands": 11,
+  "tools": 11,
   "modes": [
     "focus",
     "audit",

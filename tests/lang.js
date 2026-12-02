@@ -87,8 +87,8 @@ test('yuan: workspace manifest registers pockets by relative path and qualified 
   addTurn(web.pocketDir, 'web layout');
 
   const version = parseJson(runLang(['version', '--json'], workspace));
-  assert.strictEqual(version.version, '3.2');
-  assert.strictEqual(version.display, '3.2-yuan');
+  assert.strictEqual(version.version, '3.5');
+  assert.strictEqual(version.display, '3.5-yuan');
   assert.strictEqual(version.edition, 'yuan');
 
   assert.strictEqual(parseJson(runLang(['workspace', 'init', '--name', 'payments', '--json'], workspace)).name, 'payments');
@@ -516,6 +516,100 @@ test('yuan: audit reports health, activity window and open items', () => {
   assert.deepStrictEqual(onlyApi.pockets.map((p) => p.name), ['api']);
 });
 
+test('yuan: workspace memory review gates quality and applies hash-bound approved ChangeSets', () => {
+  const workspace = tmpProject('yuan-memory-review');
+  const api = makePocketIn(workspace, 'api');
+  addTurn(api.pocketDir, 'memory review seed', { action: ['Changed src/auth.js — updated the auth contract'] });
+  parseJson(runLang(['workspace', 'init', '--name', 'reviewws', '--json'], workspace));
+  parseJson(runLang(['workspace', 'add', 'api', api.projectDir, '--json'], workspace));
+
+  const checked = parseJson(runLang(['review', '--check', '--pocket', 'api', '--json'], workspace));
+  assert.strictEqual(checked.ok, true, JSON.stringify(checked));
+  assert.strictEqual(checked.pockets[0].quality.ok, true);
+  assert.strictEqual(checked.pockets[0].review.schema, 'memory-ir/2');
+
+  const state = fs.readFileSync(path.join(api.pocketDir, 'state.md'), 'utf8');
+  const target = state.split(/\r?\n/).find((line) => line.startsWith('- <'));
+  const changeSet = require(path.join(ROOT, 'lib', 'memory-changeset')).prepareChangeSet(api.pocketDir, [{
+    id: 'state-update',
+    file: 'state.md',
+    before: target,
+    after: target + ' approved',
+    rationale: 'Record a user-approved status refinement.',
+    evidence: ['log.md#T1'],
+  }]);
+  const file = path.join(workspace, 'proposal.json');
+  fs.writeFileSync(file, JSON.stringify(changeSet), 'utf8');
+  const preview = parseJson(runLang(['review', '--pocket', 'api', '--changeset', file, '--json'], workspace));
+  assert.strictEqual(preview.pockets[0].changeSet.ready, true);
+  assert.strictEqual(fs.readFileSync(path.join(api.pocketDir, 'state.md'), 'utf8'), state);
+  const unapproved = runLang([
+    'review', '--pocket', 'api', '--changeset', file, '--apply', '--approve', 'not-approved', '--json',
+  ], workspace);
+  assert.strictEqual(unapproved.code, 1);
+  assert.match(parseJson(unapproved).error, /Unknown approved change id/);
+  assert.strictEqual(fs.readFileSync(path.join(api.pocketDir, 'state.md'), 'utf8'), state);
+  const applied = parseJson(runLang([
+    'review', '--pocket', 'api', '--changeset', file, '--apply', '--approve', 'state-update', '--json',
+  ], workspace));
+  assert.deepStrictEqual(applied.pockets[0].applied.appliedIds, ['state-update']);
+  assert.ok(fs.existsSync(path.join(api.pocketDir, 'review-ledger.jsonl')));
+
+  const updatedState = fs.readFileSync(path.join(api.pocketDir, 'state.md'), 'utf8');
+  const updatedTarget = updatedState.split(/\r?\n/).find((line) => line.startsWith('- <'));
+  const staleChangeSet = require(path.join(ROOT, 'lib', 'memory-changeset')).prepareChangeSet(api.pocketDir, [{
+    id: 'stale-update',
+    file: 'state.md',
+    before: updatedTarget,
+    after: updatedTarget + ' stale',
+    rationale: 'Exercise stale-base refusal.',
+    evidence: ['log.md#T1'],
+  }]);
+  const staleFile = path.join(workspace, 'stale-proposal.json');
+  fs.writeFileSync(staleFile, JSON.stringify(staleChangeSet), 'utf8');
+  fs.appendFileSync(path.join(api.pocketDir, 'state.md'), '\n<!-- newer edit -->\n', 'utf8');
+  const stalePreview = parseJson(runLang([
+    'review', '--pocket', 'api', '--changeset', staleFile, '--json',
+  ], workspace));
+  assert.strictEqual(stalePreview.pockets[0].changeSet.ready, false);
+  assert.strictEqual(stalePreview.pockets[0].changeSet.problems[0].reason, 'stale_base');
+  const stale = runLang([
+    'review', '--pocket', 'api', '--changeset', staleFile, '--apply', '--approve', 'stale-update', '--json',
+  ], workspace);
+  assert.strictEqual(stale.code, 1);
+  assert.match(parseJson(stale).error, /ChangeSet.*blocked/);
+});
+
+test('yuan: diff-base scopes advisory findings to Git paths changed since the base', () => {
+  const workspace = tmpProject('yuan-memory-diff-review');
+  const api = makePocketIn(workspace, 'api');
+  addTurn(api.pocketDir, 'auth source', { action: ['Changed src/auth.js — updated the auth contract'] });
+  parseJson(runLang(['workspace', 'init', '--name', 'diffws', '--json'], workspace));
+  parseJson(runLang(['workspace', 'add', 'api', api.projectDir, '--json'], workspace));
+  const git = (args) => execFileSync('git', args, { cwd: workspace, stdio: 'ignore' });
+  git(['-c', 'core.autocrlf=false', 'init', '-q']);
+  git(['-c', 'user.name=ContextPocket Test', '-c', 'user.email=test@example.invalid',
+    'add', '-A']);
+  git(['-c', 'user.name=ContextPocket Test', '-c', 'user.email=test@example.invalid',
+    'commit', '-q', '-m', 'fixture']);
+  const baseRef = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: workspace, encoding: 'utf8' }).trim();
+  fs.mkdirSync(path.join(workspace, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(workspace, 'src', 'auth.js'), 'updated\n', 'utf8');
+  git(['-c', 'user.name=ContextPocket Test', '-c', 'user.email=test@example.invalid',
+    'add', 'src/auth.js']);
+  git(['-c', 'user.name=ContextPocket Test', '-c', 'user.email=test@example.invalid',
+    'commit', '-q', '-m', 'change linked source']);
+
+  const report = parseJson(runLang(['review', '--check', '--diff-base', baseRef, '--json'], workspace));
+  assert.ok(Array.isArray(report.pockets), JSON.stringify(report));
+  assert.strictEqual(report.pockets[0].quality.scope.type, 'incremental', JSON.stringify(report));
+  assert.deepStrictEqual(report.pockets[0].quality.scope.changedFiles, ['src/auth.js']);
+  assert.ok(report.pockets[0].quality.advisories.some((finding) =>
+    finding.type === 'changed_code_file_linked_to_memory' && finding.evidence === 'src/auth.js'
+  ), JSON.stringify(report.pockets[0].quality.advisories));
+  assert.strictEqual(report.ok, true, 'diff advisories must not become quality blockers');
+});
+
 test('yuan: decay reports cold turns and a prefix-safe forget recommendation', () => {
   const workspace = tmpProject('yuan-decay');
   const api = makePocketIn(workspace, 'api');
@@ -848,6 +942,7 @@ test('yuan: MCP exposes the workspace tools and serves status over stdio', () =>
     { jsonrpc: '2.0', id: 2, method: 'tools/list' },
     { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'context_pocket_workspace', arguments: { action: 'status' } } },
     { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'context_pocket_workspace', arguments: { action: 'index' } } },
+    { jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'context_pocket_review', arguments: { check: true, pockets: 'api' } } },
   ];
   const child = spawnSync(process.execPath, [MCP], {
     cwd: workspace,
@@ -869,6 +964,7 @@ test('yuan: MCP exposes the workspace tools and serves status over stdio', () =>
     'context_pocket_map',
     'context_pocket_merge',
     'context_pocket_recap',
+    'context_pocket_review',
     'context_pocket_workspace',
   ]);
   const status = JSON.parse(messages[2].result.content[0].text);
@@ -877,6 +973,9 @@ test('yuan: MCP exposes the workspace tools and serves status over stdio', () =>
   assert.strictEqual(status.health.repoMap.present, false, JSON.stringify(status.health));
   const index = JSON.parse(messages[3].result.content[0].text);
   assert.ok(index.docsCount >= 1, 'MCP action=index 应返回索引计数：' + JSON.stringify(index));
+  const review = JSON.parse(messages[4].result.content[0].text);
+  assert.strictEqual(review.ok, true, JSON.stringify(review));
+  assert.strictEqual(review.pockets[0].quality.ok, true);
 });
 
 test('yuan: context --expand follows cross-pocket x-refs and caches the workspace graph', () => {

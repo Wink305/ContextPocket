@@ -43,7 +43,7 @@ ContextPocket 设计为 **Agent-agnostic**——所有文件是纯文本 Markdow
 
 ### MCP 模式
 
-支持 MCP 的 Agent 不用 shell,直接调工具即可——CLI 子命令与 MCP 工具一一对应,共 29 个,工具名是子命令名加 `context_pocket_` 前缀(如 `context_pocket_log_amend`、`context_pocket_absolute_add`、`context_pocket_repair`)。检索索引的开关是 `context_pocket_search` 的 `noIndex` 参数,不是单独一个工具;关联图的查看/重建/校验是 `context_pocket_graph` 的 `action` 参数(view/rebuild/verify),同样不拆成三个工具。这条对应关系不是文档承诺,而是断言:`context-pocket-quan help --json` 给出命令全集,`tests/mcp.js` 拿它逐个核对 `tools/list` 去掉前缀后的工具名,少一个测试就红。
+支持 MCP 的 Agent 不用 shell,直接调工具即可——CLI 子命令与 MCP 工具一一对应,共 31 个,工具名是子命令名加 `context_pocket_` 前缀(如 `context_pocket_log_amend`、`context_pocket_absolute_add`、`context_pocket_repair`)。检索索引的开关是 `context_pocket_search` 的 `noIndex` 参数,不是单独一个工具;任务上下文包由 `context_pocket_pack` 提供，可用 `expand` 加入带来源路径的关联图邻居; `context_pocket_review` 提供只读、带来源的记忆复核;关联图的查看/重建/校验是 `context_pocket_graph` 的 `action` 参数(view/rebuild/verify),同样不拆成三个工具。这条对应关系不是文档承诺,而是断言:`context-pocket-quan help --json` 给出命令全集,`tests/mcp.js` 拿它逐个核对 `tools/list` 去掉前缀后的工具名,少一个测试就红。
 
 ## 不兼容 / 有限支持
 
@@ -96,4 +96,4 @@ read: [CONVENTIONS.md]  # 创建一个 CONVENTIONS.md,内容写"用大白话提�
 
 ---
 
-最后更新:2026（对应 skill 3.2 + workspace 时间图 + merge + BM25 可选排序 + 记忆沉淀 K；CLI 子命令与 MCP 工具各 29 个）
+最后更新:2026（对应 skill 3.5 + ContextPack 编译 / 可选语义检索 + 时间化主张 IR + 记忆质量门禁与 ChangeSet；CLI 子命令与 MCP 工具各 31 个）

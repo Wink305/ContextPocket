@@ -14,7 +14,7 @@
 const path = require('path');
 const { runAll, cleanup } = require('./harness');
 
-const SUITES = ['shared.js', 'unit.js', 'pocket.js', 'hooks.js', 'importer.js', 'migrate.js', 'repair.js', 'cli.js', 'help.js', 'mcp.js', 'lang.js', 'lite.js'];
+const SUITES = ['shared.js', 'unit.js', 'pocket.js', 'context-pack.js', 'memory-ir.js', 'memory-changeset.js', 'memory-quality.js', 'context-evaluation.js', 'hooks.js', 'importer.js', 'migrate.js', 'repair.js', 'cli.js', 'help.js', 'mcp.js', 'lang.js', 'lite.js'];
 
 const filter = process.argv[2];
 const selected = SUITES.filter((f) => !filter || f.startsWith(filter));

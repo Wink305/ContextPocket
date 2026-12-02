@@ -5,7 +5,7 @@ description: >
   can restore full understanding. Auto-records requirements, code changes, decisions, pitfalls,
   and preferences — activates on its own, with no commands for the user to type or remember.
   Supports cross-agent handoff, model switches, and long-running projects.
-version: 3.2
+version: 3.5
 format: v1
 tags: [dev-tools, context, memory, productivity, agent-handoff]
 ---
@@ -44,13 +44,14 @@ The Skill auto-detects which mode is available and falls back gracefully. Always
 ### Mode 1: MCP mode (best reliability)
 - Configure your agent to load `mcp-server.js` from the Skill directory.
 - All writes go through MCP tools (`context_pocket_*`). Never manually edit markdown files.
-- Tools cover: `bootstrap`, `status`, `verify`, `sync`, `log_append`, `log_amend`, `absolute_add`, `recall`, `diff`, `search`, `why`, `graph`, `check_conflicts`, `state_update`, `preferences_update`, `code_map_update`, `req_add`, `decision_add`, `handoff`, `archive`, `migrate`, `repair`, `install_hook`, `uninstall_hook`, `index`, `distill`, `import`, `merge`, `hub` (29 tools).
+- Tools cover: `bootstrap`, `status`, `verify`, `review`, `sync`, `log_append`, `log_amend`, `absolute_add`, `recall`, `diff`, `search`, `pack`, `why`, `graph`, `check_conflicts`, `state_update`, `preferences_update`, `code_map_update`, `req_add`, `decision_add`, `handoff`, `archive`, `migrate`, `repair`, `install_hook`, `uninstall_hook`, `index`, `distill`, `import`, `merge`, `hub` (31 tools).
+- Use `context_pocket_pack` for task-specific, BM25-ranked excerpts with citations; current Git changes seed historical file evidence, `expand` adds graph neighbors, and `trust` adds sourced review signals. `semantic: true` opts into hybrid retrieval and requires a trusted local provider configured on the MCP server. `maxChars` is an exact Unicode code-point limit; `maxTokens` is a provider-neutral estimate, not an exact tokenizer. Later related file changes are not proof that a memory is stale. Use `context_pocket_review` for the deterministic, read-only claim/evidence review.
 - `search` takes a `noIndex` boolean — there is **no** separate `search_no_index` tool. `graph` views the derived link graph (turns ↔ files ↔ ADRs ↔ tags ↔ requirements) and takes `action` (view / rebuild / verify), `type`, `limit`.
 
 ### Mode 2: CLI mode (good reliability)
 - Script path: `<skill-dir>/bin/context-pocket.js`
 - Invoke: `node <skill-dir>/bin/context-pocket.js <command> --dir <project-root>`
-- All commands are subcommands (`log append`, `state update`, etc.). Use `--json` for machine-readable output — including `help --json`, which returns the whole command table as `{groups:[{group,commands:[{command,summary}]}]}` (that list is the same 29 the MCP server registers). Use `--no-index` on `search` to skip the index cache.
+- All commands are subcommands (`log append`, `state update`, etc.). Use `--json` for machine-readable output — including `help --json`, which returns the whole command table as `{groups:[{group,commands:[{command,summary}]}]}` (that list is the same 31 the MCP server registers). Use `review` for source-backed, read-only memory signals; later related file changes are suggestions, not proof of stale facts. Use `--no-index` on `search` or `pack` to scan Markdown instead of using the derived index.
 
 ### Mode 3: Pure skill mode (compatibility fallback)
 - Manually write the markdown files following the rules in **Per-turn rules** + **Pre-reply safety hook**.

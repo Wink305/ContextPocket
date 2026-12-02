@@ -1,119 +1,60 @@
-# ContextPocket
+# ContextPocket 3.5
 
-> **给 AI 编码 Agent 的项目级持久记忆。** ContextPocket 把一次开发里“明天仍然有用”的部分，以纯 Markdown 写回你的仓库；下一次会话、换一个模型，或换一个 Agent，都能从同一条时间线继续。
+> **属于项目的 AI 编码记忆。** 把重要决策、证据和工作上下文留在仓库中，让不同会话、模型和工具都能接着做。
 
-**[English](README.md)** · [文档](docs/) · [更新日志](CHANGELOG.md) · [安全](SECURITY.md)
+[English](README.md) · [文档](docs/) · [更新日志](CHANGELOG.md) · [安全政策](SECURITY.md)
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Version: 3.2 family](https://img.shields.io/badge/version-3.2%20family-blueviolet.svg)](CHANGELOG.md)
-[![Pocket format: v2](https://img.shields.io/badge/format-v2-blue.svg)](docs/format-spec.md)
-[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
+[![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](LICENSE)
+[![Version: 3.5 family](https://img.shields.io/badge/version-3.5%20family-blueviolet.svg)](CHANGELOG.md)
+[![Pocket format: v2](https://img.shields.io/badge/pocket-v2-blue.svg)](docs/format-spec.md)
 
----
+> 仓库和包元数据已切换到 **3.5 家族**。quan / xi / yuan 三个稳定版均已发布 GitHub Release 归档；npm registry 仍没有这些包，请从[发布页](https://github.com/Wink305/ContextPocket/releases)下载归档，或在 clone 后执行 `npm link`。
 
-## 它解决什么问题
+## 为什么需要 ContextPocket
 
-AI 编码会话越来越长，记忆却仍然很短：
+AI 会话会遗忘，项目记忆不该属于某个聊天供应商、账号或设备。ContextPocket 把开发中仍有价值的信息写成 `ContextPocket/` 里的普通 Markdown，并用稳定引用连接证据；索引和图缓存都可以重新生成。
 
-- **换 Agent / 换模型**：新会话不知道上一个会话做过什么。
-- **会话顶到上下文上限**：早先的决定、约束和坑点被压缩掉。
-- **接手别人的 AI 项目**：很难判断哪些已经做过、为什么这样做。
-- **问“这个文件为什么是这样”**：答案埋在别人的聊天记录里。
+- 把用户需求、实现、改动文件、决策与未确认事项记成编号轮次 `T<n>`。
+- 将当前状态、需求、决策、偏好和不可违背的规则单独组织。
+- 为后续会话生成简洁交接，或按当前任务编译带引用的上下文。
+- 连接轮次、文件、需求、决策与知识，支持追查“为什么这样改”。
+- 复核更正、不确定性和证据质量，不静默改写历史。
 
-内置记忆通常按厂商隔离、不可读、存在服务端。ContextPocket 反过来：**项目自己拥有记忆，纯文本，和代码放在一起。**
+**Markdown 是唯一真相源。** 搜索索引、关系图等都是派生缓存。运行时零依赖；默认不调用模型，也不会上传项目记忆。
 
-## ContextPocket 做什么
+## 3.5 家族版本
 
-- 把每一轮开发记成一个 `T<n>` 块：你要求了什么、Agent 做了什么、改了哪些文件、决定了什么、还有什么没确认。
-- 把“时间线”和“仍然成立的事实”分开：当前状态、需求、ADR、偏好、🔒 红线。
-- 为下一次会话或另一个 Agent 生成 **handoff**。
-- 连接轮次 ↔ 文件 ↔ 决定，可以问“这一轮前后发生了什么”“哪些决定碰过这个文件”。
-- 不依赖工具也能读：全部是 Markdown，编号稳定，历史只追加不覆盖。
+所有版本共用 `ContextPocket/` 目录和 v2 口袋格式，切换版本不需要迁移数据。
 
-```text
-一次 Agent 轮次
-   │
-   ├── ContextPocket/log.md             T12 · 发生了什么（只追加）
-   ├── ContextPocket/state.md           现在什么是真的
-   ├── ContextPocket/requirements.md    还有什么没做完
-   ├── ContextPocket/decisions.md       为什么是这样
-   ├── ContextPocket/absolute.md        🔒 绝不能丢的红线
-   └── ContextPocket/handoff.md         下一次会话从这里开始
-```
+| 版本 | 包名 / 命令 | 面向场景 | 能力范围 |
+|---|---|---|---|
+| **xi 溪** | `context-pocket-xi` | 小项目、个人轻量记忆 | 5 个核心文件；11 条 CLI 命令和 MCP 工具；不写派生缓存 |
+| **quan 泉** | `context-pocket-quan` | 通用项目记忆、跨会话协作 | 10 个核心文件；31 条 CLI 命令和 MCP 工具；索引、关系图、复核与任务上下文 |
+| **yuan 渊** | `context-pocket-yuan` | 多口袋仓库与长期攻坚 | 11 条命令和 MCP 工具；工作区、repo map、跨口袋上下文与审计 |
+| **hai 海** | `context-pocket-hai` | 团队协作 | 规划中；尚无可安装命令或工具 |
 
-没有服务端，没有数据库，没有厂商锁定。
-
----
-
-## 选择版本
-
-3.2 是四个独立包组成的家族。它们共用同一个 `ContextPocket/` 目录和 **v2 数据格式**，换版本不需要迁移口袋。
-
-| 版本 | 包名 / 命令 | 定位 | 适合 | 体量 |
-|---|---|---|---|---|
-| **xi 溪** | `context-pocket-xi` | 轻量：一个项目、一个 Agent，开箱即记 | 小项目、脚本、快速试用 | 5 个核心文件 · 11 命令 / 工具 |
-| **quan 泉** | `context-pocket-quan` | 通用：跨会话、跨 Agent 的默认个人记忆 | 独立开发者、长期项目 | 10 个核心文件 · 29 命令 / 工具 |
-| **yuan 渊** | `context-pocket-yuan` | 攻坚：多口袋工作区与长周期审计 | 复杂仓库、长期攻坚 | 稳定 · 10 命令 / 工具 · workspace / repo map / 检索索引 |
-| **hai 海** | — | 协作：共享记忆、评审与审计 | 团队、多写入者 | 规划中 |
-
-**默认从 `quan` 开始，除非：**
-
-- 只想要一个零缓存的小日志 → **xi**；
-- 同时维护多个仓库、需要生命周期工具 → **yuan**；
-- 需要团队评审和共享写入 → 等 **hai**。
-
-**旧名已在 3.2 移除**：`context-pocket` / `context-pocket-mcp` 不再存在，请改用 `context-pocket-quan` / `context-pocket-quan-mcp`；轻量版旧名 `context-pocket-lite` / `context-pocket-lite-mcp` 同样移除，请改用 `context-pocket-xi` / `context-pocket-xi-mcp`。
-
-### 下载
-
-`main` 是 3.2 家族线。每个归档都带自己的 `package.json`、README 和 LICENSE；**不经过 npm registry**，从 GitHub Release 归档或 git clone 安装。
-
-| 版本 | 展示版本 | Release / 归档 |
-|---|---|---|
-| **quan 泉** | `3.2-quan` | [ContextPocket-3.2-Quan](https://github.com/Wink305/ContextPocket/releases/tag/ContextPocket-3.2-Quan) · `ContextPocket-3.2-Quan.zip` |
-| **xi 溪** | `3.2-xi` | [ContextPocket-3.2-Xi](https://github.com/Wink305/ContextPocket/releases/tag/ContextPocket-3.2-Xi) · `ContextPocket-3.2-Xi.zip` |
-| **yuan 渊** | `3.2-yuan` | [ContextPocket-3.2-Yuan](https://github.com/Wink305/ContextPocket/releases/tag/ContextPocket-3.2-Yuan) · `ContextPocket-3.2-Yuan.zip` |
-| **hai 海** | 规划中 | — |
-
-上一个稳定版：[`2.13`](https://github.com/Wink305/ContextPocket/releases/tag/2.13) · [`2.13-lite`](https://github.com/Wink305/ContextPocket/releases/tag/2.13-lite)。
-
----
+家族命名为 **ContextPocket-3.5-Xi**、**ContextPocket-3.5-Quan**、**ContextPocket-3.5-Yuan**、**ContextPocket-3.5-Hai**。前三个稳定版已发布归档；`hai` 目前是设计方向，不是可用发行包。
 
 ## 快速开始
-
-### 1. 获取代码
 
 ```bash
 git clone https://github.com/Wink305/ContextPocket.git
 cd ContextPocket
-```
-
-或下载所选版本的归档并解压。
-
-### 2. 安装一个入口
-
-**CLI（开发者推荐）** —— 在克隆/解压目录内：
-
-```bash
 npm link
-context-pocket-quan help
+context-pocket-quan bootstrap --dir /path/to/your/project
+context-pocket-quan status --dir /path/to/your/project
+context-pocket-quan pack "token refresh behavior" --audit --trust --dir /path/to/your/project
 ```
 
-`npm link` 只注册 `context-pocket-quan` 和 `context-pocket-quan-mcp`；旧名别名已在 3.2 移除。这个包**一次都没有发布到 npm registry**；`npm install -g context-pocket-quan` 现在还不可用，请使用 clone 或 Release 归档。
+`npm link` 注册 `context-pocket-quan` 和 `context-pocket-quan-mcp`。旧命令别名 `context-pocket` 与 `context-pocket-lite` 已在 3.2 移除。这些包**尚未发布到 npm registry，此前也一次都没有发布到 npm registry**；请从 GitHub Release 归档下载，或从 clone 安装。
 
-**不安装** —— 直接调用脚本：
+无需安装也可直接运行：
 
 ```bash
-node /path/to/ContextPocket/bin/context-pocket.js status --dir /path/to/your/project
+node bin/context-pocket.js status --dir /path/to/your/project
 ```
 
-**只放 Skill 目录**：
-
-```bash
-cp -r . ~/.cursor/skills/context-pocket-quan/
-```
-
-**MCP** —— 指向 stdio server：
+MCP 客户端使用 stdio server：
 
 ```json
 {
@@ -126,309 +67,83 @@ cp -r . ~/.cursor/skills/context-pocket-quan/
 }
 ```
 
-如果已经 `npm link`，也可以写 `"command": "context-pocket-quan-mcp"`、`"args": []`。
+首次 `bootstrap` 会创建口袋与初始文件；CLI/MCP 遇到已有 Pocket 时会成功的幂等跳过（退 0），Pocket 文件与历史不会被覆盖。`--no-hub` 只跳过本次 bootstrap 登记；后续写入仍可能登记或更新项目的 hub 条目。运行 `context-pocket-quan help` 或 `context-pocket-quan help <command>` 查看命令说明。
 
-### 3. 激活
+## 3.5 的核心能力
 
-项目里没有 `ContextPocket/` 时，配置好的 Agent 会在第一次实质开发时询问并初始化；也可以直接跑：
+### 带来源的上下文编译（quan）
 
-```bash
-context-pocket-quan bootstrap --dir /path/to/your/project
-```
+`pack <task>` 将词法检索、当前改动文件的历史证据和可选关系图邻居编译成有预算上限的上下文。每项证据都带稳定引用。`--audit` 展示覆盖率和预算取舍；`--trust` 区分显式更正/取代与较弱的复核信号。默认仍是零依赖 BM25。
 
-`bootstrap` 会自动识别项目类型、扫描目录、复制模板，并预填 `code-map.md` / `state.md`。CLI 与 MCP 入口把已有 Pocket 当作成功的幂等跳过（退 0）：Pocket 文件与历史不会被覆盖。默认仍会更新项目在用户 hub 中的登记；加 `--no-hub`（MCP：`noHub: true`）只跳过这次 bootstrap 的登记。后续写入仍可能登记或更新项目的 hub 条目。
+语义检索必须通过 `--semantic` 或 MCP `semantic: true` 显式启用，并与 BM25 混排。部署者可用 `CONTEXTPOCKET_SEMANTIC_PROVIDER` 指向经审查的本地模块绝对路径；模块会以当前进程权限执行。向量仅缓存在进程内，不内置 provider、不联网回退，启用后出错也不会静默退回词法检索。详见[上下文运行时说明](docs/CONTEXT-RUNTIME.md)。
 
-首次 bootstrap 会打印 Pocket 路径和可直接照做的首轮 `log append` / `recall 1` 示例；空 `status` 在还没有真实下一步或轮次时会重复这组引导。命令详情可用 `context-pocket-quan help <command>` 或 `context-pocket-quan <command> --help` 查看。
+### 证据感知的记忆复核
 
-### 4. 正常工作
+`review` 从 Markdown 派生 `memory-ir/2`，包含来源、显式更正谱系，以及口袋记录 `WHEN` 日期时的时间字段。`review --check --json` 提供确定性质量门禁。候选写回采用哈希校验 ChangeSet：先预览，再明确批准变更 ID，最后验证并应用、留下审计记录；不会自动改写历史或晋升未确认知识。
 
-Agent 会自动记录每一轮，不需要斜杠命令，也不需要额外步骤。
+### 多口袋工作区（yuan）
 
-换 Agent 或模型时，让新会话读：
+Yuan 可在一个工作区中组织多个口袋，使用 `api:T12` 这样的限定 ID 检索与回忆，生成仓库地图、预算化上下文并审计工作区健康。知识提案保留来源、可人工复核；生命周期操作默认先给只读计划。
 
-```text
-ContextPocket/index.md
-```
+### 轻量记忆（xi）
 
-或重新生成 handoff：
+Xi 保留更小的接口：直接扫描 Markdown、运行时派生关系图、不落派生缓存，也不包含工作区维护命令。它能直接读取 quan/yuan 使用的 v2 口袋。
 
-```bash
-context-pocket-quan handoff --dir .
-```
+## 按任务选择入口
 
----
-
-## 一个典型的工作日
-
-| 你想…… | Agent 运行 | 你得到 |
-|---|---|---|
-| 在新项目开始 | `bootstrap` | 口袋就绪，自动记录开启 |
-| 看现在到哪了 | `status` | T 范围、未关需求、ADR、❓、归档状态 |
-| 换一个 Agent 继续 | `handoff` | 含红线、待确认、下一步的 `handoff.md` |
-| 找之前的一轮 | `search <关键词>` | 匹配的 T 块 / ADR / 需求 / 偏好 |
-| 查谁改过这个文件 | `why <路径>` | 先列“改过”的轮次，再列“只提到”的轮次 |
-| 看一轮 **及其上下文** | `recall T<n> --with-context` | 这一轮、引用它的地方、同文件后续变化 |
-| 检查口袋健康 | `verify` | 15 项检查；凭据形状阻断提交，PII 只警告 |
-| 补一个缺失小节 | `log amend <Tn>` | 只补缺失内容，绝不覆盖已有内容 |
-| 标记绝不能丢的规则 | `absolute add` | 一条永不被压缩的 🔒 |
-| 合并另一台机器的口袋 | `merge --from <路径> --dry-run` | 先看可复核的合并报告，再决定是否写 |
-
-完整的意图 → 命令映射见 [SKILL.md](SKILL.md)。
-
----
-
-## 四个版本
-
-### xi 溪 —— 先记录，保持小
-
-- 5 个核心 Markdown 文件，11 条命令 / MCP 工具。
-- 搜索始终扫描 Markdown；图和索引只在读取时派生，没有缓存要维护。
-- 适合希望口袋极小、只需要可靠时间线的小项目。
-
-更多：[lite/README.md](lite/README.md)。
-
-### quan 泉 —— 默认的个人记忆
-
-- 10 个核心文件，29 条命令 / MCP 工具。
-- 有来源的多跳图：`search <kw> --expand 2`、`why <file> --expand 2`、`--as-of <T>` 历史切片。
-- 记忆沉淀：`distill --knowledge` 从显式 Pitfalls / Uncertain / Decisions 与 tag / file 锚点生成 K 候选；`--apply` 写成 `knowledge.md`（默认 draft），`--activate` 才升 active。`search --type K` 可检索，`graph` 里是 `k:K1` 与 `derived-from` 边。
-- 搜索索引、图缓存（`graph/4`）、handoff 预算、merge 复核、hub 注册、隔离模式、Git 安全网。
-- `--edition-mode solo|agent` 只改变交互方式，不改变数据。
-
-更多：[SKILL.md](SKILL.md) · [SKILL-advanced.md](SKILL-advanced.md) · [SKILL-reference.md](SKILL-reference.md)。
-
-### yuan 渊 —— 长周期工作区（稳定）
-
-- 用 `contextpocket.workspace.json` 注册多个口袋，跨口袋 id 必须限定（`api:T12`）。
-- `workspace status` 直接给出索引、repo map 与工作区图的健康摘要，不用先跑 `audit`。
-- `map` 扫描 JS/JSX/TS/TSX/Python 生成 repo map；未变化文件按 size + mtime 复用旧符号，`map verify` 只比 metadata。
-- `context build` / `explain` 按预算组装红线、事实与相关材料；每条事实标注来源（`api:T5`、`api:R3`、`[api] src/login.js`）。
-- `context build --expand 1|2` 沿显式 `pocket:Tn` 引用增加跨口袋图邻居（`Path: api:T5 → x-ref → web:T9`）；`--as-of <日期|pocket:Tn>` 按 WHEN 日期切片。派生图缓存在 `.contextpocket/workspace-graph.json`，只重建变化的口袋。
-- `--graph-edges duplicate|shared-file|tag|near|all` 显式开启派生跨口袋边（相同 ADR/需求/偏好、同路径、同标签或时间接近的轮次）；全部 weak、有界、默认关闭。
-- 记忆沉淀：`workspace knowledge build|apply|list|view|verify` 把跨口袋证据写成 `knowledge/K-*.md`；默认只出提案、写入默认 draft，duplicate / conflict 留人工。`context build` 的 Related 会带 active K（`--no-knowledge` 关闭），`workspace status` / `audit` 报告 K 健康。
-- 生命周期：`recap`、`audit`、`decay`（`--apply` 归档报告出的前缀）、`forget`、`consolidate`（口袋内 + 跨口袋）、`merge`、`capture`（本地文件或本机 `gh pr view` / `gh run view`）。
-- `--edition-mode focus|audit|migrate` 提供预算预设，显式参数优先。
-- API 已冻结：10 命令 / 10 MCP 工具，`edition.json` 转 stable。仍未发布 npm，用 Release 归档或 git clone。
-
-更多：[lang/README.md](lang/README.md) · [lang/SKILL.md](lang/SKILL.md)。
-
-### hai 海 —— 团队共享记忆（规划中）
-
-仓库目前只有私有骨架，还没有可安装命令。目标是在同一套 v2 格式上做共享写入、评审与审计。
-
----
-
-## 核心工作流
-
-### Handoff
-
-`handoff` 生成三层恢复卡：
-
-- **0 · Start here** —— 红线、待确认、下一步，永不裁剪。
-- **1 · On demand** —— 决定、坑点、未关需求。
-- **2 · Pointers** —— 去哪里读更多。
-
-`handoff --max-tokens <N>` 只裁可选部分，并在文件里写明裁掉了什么。
-
-### 校验、漂移与修复
-
-```bash
-context-pocket-quan verify            # 文件、编号、引用、索引、🔒、凭据、附件
-context-pocket-quan verify --drift    # 追加认知漂移 / 代码比最后一次记录更新
-context-pocket-quan repair --dry-run  # 先看编号冲突，再决定是否重排
-```
-
-`verify` 不猜。凭据形状是 error，会阻断提交钩子；个人数据只是 warning。`repair` 重排冲突的 T 编号，列出仍写着旧编号的正文，只有 `--apply-refs` 才会真正替换引用。
-
-### 搜索与关系
-
-```bash
-context-pocket-quan search token --expand 2 --as-of T40
-context-pocket-quan search token --rank bm25
-context-pocket-quan why src/auth.js --expand 2
-context-pocket-quan recall T12 --with-context
-context-pocket-quan graph --type file
-```
-
-- `search` / `recall` 共用时间窗：`--since` / `--until` / `--from` / `--to`。
-- `search --rank bm25` 是可选排序：命中集合不变，只把顺序换成 BM25 打分；默认字段权重顺序逐字不变。
-- `why` 区分 **改过** 和 **只提到**，`--limit` 会先丢弱证据。
-- 图上下文有来源、可重建；Markdown 始终是唯一真相。
-
-### 合并两台机器 / 两个 Agent
-
-```bash
-context-pocket-quan merge --from /path/to/other/ContextPocket --dry-run
-context-pocket-quan merge --from /path/to/other/ContextPocket
-```
-
-单向合并，源口袋只读。轮次重新编号；ADR、需求、🔒 红线与非冲突偏好会合入。`state.md`、`code-map.md` 与冲突写入 `merge-<date>.md`；code-map 建议会列出目标中真实存在但描述不同的文件。`merge report --apply <id>` 重放安全项：需求状态、偏好、源 state 独有行，以及**目标缺失**的 code-map 描述（文件已在目标树里、但没有真实描述）；已有不同描述仍留人工复核。
-
-### 长周期治理（yuan）
-
-```bash
-context-pocket-yuan workspace init
-context-pocket-yuan workspace add api ../api
-context-pocket-yuan context build --query "token refresh"
-context-pocket-yuan context build --query "token refresh" --expand 1 --as-of 2026-11-02
-context-pocket-yuan context build --query "token refresh" --expand 2 --graph-edges all
-context-pocket-yuan recap --since T40
-context-pocket-yuan audit
-context-pocket-yuan decay --max-age-days 180
-context-pocket-yuan forget --before T20 --apply
-```
-
-`forget` 只归档最旧的一段；必须 `--apply` 才写。归档后的轮次仍可 search / recall。`decay` 只读，并打印它建议的 `forget` 命令。
-
-### 隔离运行
-
-三个开关，最后一个最强：
-
-| 开关 | 用法 |
+| 目标 | 建议入口 |
 |---|---|
-| 环境变量 | `CONTEXTPOCKET_ISOLATED=1 context-pocket-quan ...` |
-| 标记文件 | 在项目根创建 `.contextpocket-isolate` |
-| 物理隔离 | 把 `ContextPocket/` 移出项目 |
+| 记录改动并供下次接手 | `log append` → `handoff` |
+| 搜索旧证据 | `search <关键词>` 或 `recall <T-id>` |
+| 查看文件历史 | `why <路径>` |
+| 生成有界任务上下文 | `pack <任务> --audit` |
+| 检查引用与 active 主张 | `review --check --json` |
+| 跨服务或跨仓库工作 | `context-pocket-yuan workspace init` |
+| 保持口袋轻量且无缓存 | `context-pocket-xi bootstrap` |
 
-隔离期间，所有 CLI 命令和 MCP 工具在打开任何口袋文件前就被拒绝；`status` 只报告隔离状态。
+## Quan 命令速查
 
----
+| 命令 | 用途 |
+|---|---|
+| `context-pocket-quan bootstrap ` | 创建口袋，不覆盖已有记忆 |
+| `context-pocket-quan install-hook ` / `context-pocket-quan uninstall-hook ` | 管理本地 Git 安全钩子 |
+| `context-pocket-quan verify ` | 检查口袋结构与安全项 |
+| `context-pocket-quan review ` | 复核记忆证据并审批变更 |
+| `context-pocket-quan sync ` | 同步口袋状态 |
+| `context-pocket-quan status ` | 查看口袋状态摘要 |
+| `context-pocket-quan recall ` / `context-pocket-quan diff ` | 回看轮次或比较两轮变化 |
+| `context-pocket-quan search ` / `context-pocket-quan pack ` / `context-pocket-quan why ` | 搜证据、编译任务上下文或追溯文件 |
+| `context-pocket-quan graph ` / `context-pocket-quan check-conflicts ` | 查看关系图或潜在冲突 |
+| `context-pocket-quan log append ` / `context-pocket-quan log amend ` | 记录轮次或补充缺失小节 |
+| `context-pocket-quan absolute add ` / `context-pocket-quan req add ` / `context-pocket-quan decision add ` | 记录红线、需求或决策 |
+| `context-pocket-quan state update ` / `context-pocket-quan preferences update ` / `context-pocket-quan code-map update ` | 更新当前状态、偏好或代码地图 |
+| `context-pocket-quan handoff ` / `context-pocket-quan index ` | 生成交接或刷新检索数据 |
+| `context-pocket-quan distill ` / `context-pocket-quan import ` / `context-pocket-quan merge ` | 提出知识、导入记录或合并口袋 |
+| `context-pocket-quan hub ` / `context-pocket-quan archive ` / `context-pocket-quan repair ` / `context-pocket-quan migrate ` | 管理项目登记、历史与口袋格式 |
 
-## 口袋里有什么
+## 数据、兼容性与安全
 
-```text
-project-root/
-└── ContextPocket/
-    ├── readme.md          项目身份 + 格式版本
-    ├── index.md           轻量索引
-    ├── state.md           当前状态、下一步、坑点
-    ├── requirements.md    需求 R 编号与实现引用
-    ├── preferences.md     开发偏好
-    ├── decisions.md       ADR
-    ├── code-map.md        模块 / 文件地图
-    ├── log.md             只追加的 T 块时间线
-    ├── log-archive.md     已归档轮次
-    ├── absolute.md        🔒 永不被压缩的红线
-    ├── handoff.md         生成的恢复卡
-    ├── config.md          可选配置
-    └── assets/            搜索索引、图缓存、归档附件
-```
+- 口袋格式仍为 `v2`；3.5 包版本线不改变磁盘数据结构。
+- 口袋是可读、可移植的 Markdown；派生缓存可以删除并重建。
+- `verify` 会扫描凭据形状，但只是纵深防御，不保证检出所有秘密。不要把密钥或个人隐私写进口袋。
+- `CONTEXTPOCKET_SEMANTIC_PROVIDER` 指向的是可执行代码，不是沙箱；配置前必须审查。
+- ContextPocket 不加密口袋；能读取仓库的人也能读取其中的记忆。
 
-最小的 T 块：
+详见[格式规范](docs/format-spec.md)、[迁移指南](docs/MIGRATION.md)、[兼容性说明](docs/COMPATIBILITY.md)和[安全政策](SECURITY.md)。
 
-```markdown
-## T12 · Refresh token rotation · [api] [security]
---- WHEN: 2026-11-22 10:30 ---
-
-### User
-- 每次使用都轮换 refresh token。
-
-### Action
-- src/auth/refresh.js —— 签发新 token 并吊销旧 token。
-- tests/auth/refresh.test.js —— 覆盖复用检测。
-
-### Decisions & Constraints
-- 安全评审要求必须检测复用。
-```
-
-`### User` 和 `### Action` 是必需小节；其他小节有内容才写。`--- WHEN: … ---` 记录这一轮发生的时间；只给日期就保留 `(day)`，用户原话原样保留。
-
-完整格式：[docs/format-spec.md](docs/format-spec.md)。
-
----
-
-## 隐私与安全
-
-- 口袋是 **纯文本 Markdown**：没有可执行代码，不联网，不上传。
-- `ContextPocket/` 在 bootstrap 时默认加入 `.gitignore`（可用 `--gitignore false` 关闭）。
-- `verify` 扫描凭据与 PII 形状；厂商密钥会阻断提交钩子。
-- 🔒 `absolute.md` 靠纪律而不是加密来防止压缩；它挡不住刻意读取文件系统的人。
-- 隔离模式让实验和 CI 不会污染真实历史。
-
-详见 [SECURITY.md](SECURITY.md)。
-
----
-
-## 兼容与迁移
-
-| 从 | 到 | 做法 |
-|---|---|---|
-| `2.13` | `3.2-quan` | 数据格式不变，换命令名即可。 |
-| `2.13-lite` | `3.2-xi` | 轻量模型不变，换命令名即可。 |
-| `context-pocket` | `context-pocket-quan` | 旧名别名已在 3.2 移除，改用 quan 命令名。 |
-| `context-pocket-lite` | `context-pocket-xi` | 旧名别名已在 3.2 移除，改用 xi 命令名。 |
-| v1 口袋 | v2 口袋 | 运行 `migrate --to latest`；迁移前 `verify` 会给 warning。 |
-
-四个版本都读写 v2 格式；换版本不需要复制、转换或锁定口袋。
-
-更多：[docs/MIGRATION.md](docs/MIGRATION.md) · [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) · [docs/FAQ.md](docs/FAQ.md)。
-
----
-
-## 命令索引
-
-`quan` 共 29 条 CLI 命令；每条都有对应的 MCP 工具，且都支持 `--json`。下面是完整索引，每条都可以加 `--help` 查看参数和示例。
+## 开发与验证
 
 ```bash
-context-pocket-quan bootstrap --help
-context-pocket-quan install-hook --help
-context-pocket-quan uninstall-hook --help
-context-pocket-quan verify --help
-context-pocket-quan sync --help
-context-pocket-quan status --help
-context-pocket-quan recall --help
-context-pocket-quan diff --help
-context-pocket-quan search --help
-context-pocket-quan why --help
-context-pocket-quan graph --help
-context-pocket-quan check-conflicts --help
-context-pocket-quan log append --help
-context-pocket-quan log amend --help
-context-pocket-quan absolute add --help
-context-pocket-quan req add --help
-context-pocket-quan decision add --help
-context-pocket-quan state update --help
-context-pocket-quan preferences update --help
-context-pocket-quan code-map update --help
-context-pocket-quan handoff --help
-context-pocket-quan index --help
-context-pocket-quan distill --help
-context-pocket-quan import --help
-context-pocket-quan merge --help
-context-pocket-quan hub --help
-context-pocket-quan archive --help
-context-pocket-quan repair --help
-context-pocket-quan migrate --help
+npm test
+npm run lint
+node scripts/sync-core.js
+npm run evaluate-memory
+npm run smoke
+npm run smoke-live
 ```
 
-`xi` 以 `context-pocket-xi` 提供其中 11 条（不含索引 / 图缓存）；`yuan` 以 `context-pocket-yuan` 提供自己的 10 条。
+ContextPack 回归评测不依赖 LLM 或网络。共享版本代码以 `shared/` 为源，通过 `node scripts/sync-core.js` 同步。
 
----
+## 许可
 
-## 参与贡献
-
-欢迎 PR。发布清单与本地开发见 [CONTRIBUTING.md](CONTRIBUTING.md)。
-
-```bash
-npm run lint       # 语法检查所有 JS
-npm test           # 全量测试
-npm run smoke      # MCP stdio 冒烟
-npm run smoke-live # 真实 CLI 端到端冒烟
-npm run bench      # 10 口袋 × 1000 轮：search / context / audit 延迟
-```
-
-四个版本共用 `shared/` 下逐字同源的核心；`node scripts/sync-core.js` 是漂移门禁。
-
-## License
-
-[MIT](LICENSE) © 2024 ContextPocket Contributors
-
-## 致谢
-
-- T 块格式受 [Conventional Comments](https://conventionalcomments.org/) 启发
-- 源于各类 Agent 内置记忆系统的真实痛点
-- 感谢每一位贡献者和早期用户
-
----
-
-⭐ 如果 ContextPocket 帮你把项目记忆留住了，欢迎点一个 Star。
+MIT
