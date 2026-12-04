@@ -96,12 +96,21 @@ function attachLineage(assertions, relations, dateForTurn) {
   }
 }
 
-function compileMemoryIR(pocketDir) {
+/**
+ * 编译 Memory IR。
+ *
+ * @param {string} pocketDir
+ * @param {object} [options]
+ * @param {object} [options.snapshot] 统一证据快照；带上时直接复用其 IR，不再解析
+ * @param {object} [options.graph] 已派生的 links 图；带上时不再重新 deriveLinks
+ */
+function compileMemoryIR(pocketDir, options = {}) {
+  if (options.snapshot && options.snapshot.ir) return options.snapshot.ir;
   const log = parseLogAll(pocketDir);
   const requirements = parseRequirements(pocketDir);
   const decisions = parseDecisions(pocketDir);
   const archived = parseLogText(readFileSafe(path.join(pocketDir, 'log-archive.md')));
-  const graph = deriveLinks(pocketDir);
+  const graph = options.graph || deriveLinks(pocketDir);
   const graphNodes = new Map(graph.nodes.map((node) => [node.id, node]));
   const dateByTurn = new Map(log.blocks.map((block) => {
     const when = block.when;
@@ -274,7 +283,7 @@ function findOrphanedKnownSources(notes, graphNodes) {
 }
 
 function reviewMemory(pocketDir, options = {}) {
-  const ir = compileMemoryIR(pocketDir);
+  const ir = compileMemoryIR(pocketDir, { snapshot: options.snapshot, graph: options.graph });
   const findings = [];
   const seen = new Set();
   const add = (finding) => {

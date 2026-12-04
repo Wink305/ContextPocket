@@ -5,7 +5,7 @@ description: >
   can restore full understanding. Auto-records requirements, code changes, decisions, pitfalls,
   and preferences — activates on its own, with no commands for the user to type or remember.
   Supports cross-agent handoff, model switches, and long-running projects.
-version: 3.5
+version: 3.6
 format: v1
 tags: [dev-tools, context, memory, productivity, agent-handoff]
 ---
@@ -19,6 +19,11 @@ tags: [dev-tools, context, memory, productivity, agent-handoff]
 > - [`SKILL-reference.md`](./SKILL-reference.md) — Full Layout + per-file templates + log.md T-block spec + filled example + config.md fields. Open when you need an exact field format / template content.
 
 Persist **complete** per-turn dev context into `<project-root>/ContextPocket/` so any AI agent can restore full understanding. Agent-agnostic. Completeness first.
+
+In 3.7, a newly written v2 event may carry `--- CP-EVENT: evt_<32 hex> | at: ... ---`.
+Never infer or rewrite an event ID; T numbers remain display/merge order only.
+Explicit `test:`, `workflow:`, `symbol:<file>#<name>`, and `commit:` Attachments create
+project bindings only. Test/workflow declarations do not mean passed or verified.
 
 ---
 
@@ -44,14 +49,22 @@ The Skill auto-detects which mode is available and falls back gracefully. Always
 ### Mode 1: MCP mode (best reliability)
 - Configure your agent to load `mcp-server.js` from the Skill directory.
 - All writes go through MCP tools (`context_pocket_*`). Never manually edit markdown files.
-- Tools cover: `bootstrap`, `status`, `verify`, `review`, `sync`, `log_append`, `log_amend`, `absolute_add`, `recall`, `diff`, `search`, `pack`, `why`, `graph`, `check_conflicts`, `state_update`, `preferences_update`, `code_map_update`, `req_add`, `decision_add`, `handoff`, `archive`, `migrate`, `repair`, `install_hook`, `uninstall_hook`, `index`, `distill`, `import`, `merge`, `hub` (31 tools).
+- Tools cover: `bootstrap`, `status`, `verify`, `review`, `sync`, `log_append`, `log_amend`, `absolute_add`, `recall`, `diff`, `search`, `pack`, `why`, `graph`, `check_conflicts`, `state_update`, `preferences_update`, `code_map_update`, `req_add`, `decision_add`, `handoff`, `archive`, `migrate`, `repair`, `install_hook`, `uninstall_hook`, `index`, `distill`, `import`, `merge`, `hub`, `preflight`, `contract_verify` (33 tools).
 - Use `context_pocket_pack` for task-specific, BM25-ranked excerpts with citations; current Git changes seed historical file evidence, `expand` adds graph neighbors, and `trust` adds sourced review signals. `semantic: true` opts into hybrid retrieval and requires a trusted local provider configured on the MCP server. `maxChars` is an exact Unicode code-point limit; `maxTokens` is a provider-neutral estimate, not an exact tokenizer. Later related file changes are not proof that a memory is stale. Use `context_pocket_review` for the deterministic, read-only claim/evidence review.
 - `search` takes a `noIndex` boolean — there is **no** separate `search_no_index` tool. `graph` views the derived link graph (turns ↔ files ↔ ADRs ↔ tags ↔ requirements) and takes `action` (view / rebuild / verify), `type`, `limit`.
+- **Before starting a non-trivial task, run `context_pocket_preflight`** (or `context_pocket_pack` with `contract: true`). It returns one verdict from one snapshot:
+  - `GO` — snapshot valid, hard constraints complete, nothing blocking. Proceed.
+  - `ASK` — unresolved conflict, missing evidence, stale conclusion or an explicit open question. Ask the user the listed questions before writing code.
+  - `STOP` — snapshot drift, broken structure, or hard constraints that do not fit the reserved budget. Fix the snapshot or the memory first; never route around a STOP.
+  Read `hardConstraints` as red lines and `reasonCodes` as the machine contract. When `omittedConstraintIds` is non-empty the contract is incomplete by definition — that is a STOP, not a shorter contract.
+- To hand a contract to another agent, use `context_pocket_pack` with `contract: true` and save the returned `ctxpack` text as `<task>.ctxpack.md`; `context_pocket_contract_verify` then proves whether that file still matches the current snapshot. A valid receipt proves completeness and drift only, never that the memory is true.
+- Mark failure memory explicitly, not by prose: add `[failure]`, `[veto]` or `[open-question]` to the T-block tags. Unresolved items ride the hard-constraint lane; close them with an explicit `Corrects T<n>:` line or a `supersedes` entry, never by quietly deleting the block.
 
 ### Mode 2: CLI mode (good reliability)
 - Script path: `<skill-dir>/bin/context-pocket.js`
 - Invoke: `node <skill-dir>/bin/context-pocket.js <command> --dir <project-root>`
-- All commands are subcommands (`log append`, `state update`, etc.). Use `--json` for machine-readable output — including `help --json`, which returns the whole command table as `{groups:[{group,commands:[{command,summary}]}]}` (that list is the same 31 the MCP server registers). Use `review` for source-backed, read-only memory signals; later related file changes are suggestions, not proof of stale facts. Use `--no-index` on `search` or `pack` to scan Markdown instead of using the derived index.
+- All commands are subcommands (`log append`, `state update`, etc.). Use `--json` for machine-readable output — including `help --json`, which returns the whole command table as `{groups:[{group,commands:[{command,summary}]}]}` (that list is the same 33 the MCP server registers). Use `review` for source-backed, read-only memory signals; later related file changes are suggestions, not proof of stale facts. Use `--no-index` on `search` or `pack` to scan Markdown instead of using the derived index.
+- Work contracts: `preflight [task] --json` (gate before work), `pack <task> --contract --out <file.ctxpack.md>` (portable contract) and `contract verify <file.ctxpack.md>` (exit 1 when the receipt no longer holds). Contract mode never refreshes the index or graph cache.
 
 ### Mode 3: Pure skill mode (compatibility fallback)
 - Manually write the markdown files following the rules in **Per-turn rules** + **Pre-reply safety hook**.

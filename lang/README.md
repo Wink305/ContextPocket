@@ -1,10 +1,10 @@
-# ContextPocket Yuan（渊）3.5
+# ContextPocket Yuan（渊）3.6
 
 > 面向复杂仓库与长周期攻坚的工作区版本：把多个项目口袋、仓库结构、时间关系和预算化上下文组织在一个本地工作区中。
 
 [主产品说明](../README.zh-CN.md) · [更新日志](../CHANGELOG.md) · [Yuan Skill](SKILL.md)
 
-> Yuan 的包元数据已对齐 3.5 家族；对应 Release 归档已发布，未上 npm registry。可下载 [ContextPocket-3.5-Yuan](https://github.com/Wink305/ContextPocket/releases) 归档，或在仓库 `lang/` 目录执行 `npm link`。
+> Yuan 的包元数据已对齐 3.6 家族；对应 Release 归档已发布，未上 npm registry。可下载 [ContextPocket-3.6-Yuan](https://github.com/Wink305/ContextPocket/releases) 归档，或在仓库 `lang/` 目录执行 `npm link`。
 
 ## 适合什么工作
 
@@ -26,7 +26,7 @@ context-pocket-yuan workspace status
 context-pocket-yuan context build --query "token refresh" --max-tokens 6000
 ```
 
-`npm link` 暴露 `context-pocket-yuan` 和 `context-pocket-yuan-mcp`。该包**尚未发布到 npm registry**；当前使用 3.5 Release 归档或仓库源码。
+`npm link` 暴露 `context-pocket-yuan` 和 `context-pocket-yuan-mcp`。该包**尚未发布到 npm registry**；当前使用 3.6 Release 归档或仓库源码。
 
 ## 工作区能力
 
@@ -42,7 +42,7 @@ context-pocket-yuan context build --query "token refresh" --max-tokens 6000
 
 时间图、跨口袋派生边、知识提案和写回都保留可追溯来源；派生边默认关闭，写操作默认先出计划。
 
-## 3.5 记忆复核与安全边界
+## 3.6 记忆复核与安全边界
 
 Yuan 从 Markdown 编译 `memory-ir/2`，在存在明确 `WHEN` 日期时增加日期化的主张有效期。更正和 ADR 取代关系作为显式谱系；后续文件变化只提示复核，不自动判定记忆过期。
 
@@ -54,8 +54,8 @@ ChangeSet 会绑定源文件哈希；应用前重新检查文件状态，经过�
 
 | 项目 | 状态 |
 |---|---|
-| 家族版本 | 3.5 |
-| 展示版本 | `3.5-yuan` |
+| 家族版本 | 3.6 |
+| 展示版本 | `3.6-yuan` |
 | 口袋格式 | v2，与 quan / xi 共用 |
 | 命令 / MCP 工具 | 11 / 11 |
-| 发布 | 3.5 归档已发布；npm registry 尚未发布 |
+| 发布 | 3.6 归档已发布；npm registry 尚未发布 |

@@ -10,6 +10,7 @@ const fs = require('fs');
 const { readFileSafe, isPlaceholderLine, maxNumber, minNumber } = require('./core');
 const { TBLOCK_SECTIONS, REQ_STATUSES, SESSION_LINE_RE } = require('./constants');
 const { WHEN_LINE_RE, parseWhenLine } = require('./when');
+const { CP_EVENT_RE, parseEventLine, applyIdentity } = require('./event-id');
 
 // ============================================================
 // 编号健壮性
@@ -203,6 +204,18 @@ function parseLogText(content) {
       continue;
     }
 
+    // 稳定身份结构行（3.7）: --- CP-EVENT: evt_… | parent: evt_… | at: … ---
+    // 与 WHEN 同一族语法，住在同一个 preamble 里。认不出形状就当作没有这一行，
+    // 让 legacy 派生身份接手 —— 半个 ID 比没有 ID 更危险。
+    if (currentBlock && !currentBlock.eventMeta && CP_EVENT_RE.test(line)) {
+      currentBlock.eventMeta = parseEventLine(line);
+      continue;
+    }
+    if (currentFix && !currentFix.eventMeta && CP_EVENT_RE.test(line)) {
+      currentFix.eventMeta = parseEventLine(line);
+      continue;
+    }
+
     // 更正块标题: ## T5-fix · <what> · [correction]（SKILL.md「Corrections」）
     //
     // 不是 T-block：`T5-fix` 的编号指向**被更正的那一轮**，不参与发号与连续性检查，
@@ -346,6 +359,10 @@ function finalizeBlock(block) {
   // `Corrects T<a>: …` 引用行：普通块也可能带更正标签（[correction]），
   // 解析出被更正的轮号，供 recall 展示与 verify 的冲突抑制使用
   block.corrects = extractCorrects([block.gist, ...Object.values(block.sections).flat()].join('\n'));
+  // 3.7 稳定身份：显式 CP-EVENT 优先，否则派生一个确定性的 legacy ID。
+  // 放在最后，因为 legacy 派生要读 gist / when / sections 的最终值。
+  applyIdentity(block, block.eventMeta || null);
+  delete block.eventMeta;
   return block;
 }
 
@@ -362,6 +379,9 @@ function extractCorrects(text) {
  */
 function finalizeFix(fix) {
   fix.corrects = extractCorrects([fix.gist, ...(fix.body || []), ...Object.values(fix.sections).flat()].join('\n'));
+  // fix 块同样有身份：它是"更正"这件事本身，重编号/合并时也要能认回自己。
+  applyIdentity(fix, fix.eventMeta || null);
+  delete fix.eventMeta;
   return fix;
 }
 

@@ -622,7 +622,7 @@ test('cli: status --json reports the archive threshold it reads', () => {
 test('cli: help --json lists every command, and the docs list them too', () => {
   const json = parseJsonLine(runCli(['help', '--json']));
   const commands = json.groups.reduce((acc, g) => acc.concat(g.commands.map((c) => c.command)), []);
-  assert.strictEqual(commands.length, 31, 'help 与 main() 分发的命令数必须一致：\n' + commands.join(', '));
+  assert.strictEqual(commands.length, 34, 'help 与 main() 分发的命令数必须一致：\n' + commands.join(', '));
   assert.ok(!commands.some((c) => c === 'help'), 'help 自己不进清单');
 
   // 人类版与 JSON 版由同一张表渲染，两者不能漂移
@@ -1787,6 +1787,32 @@ test('cli: merge report --apply replays state, preference and requirement sugges
   const again = parseJsonLine(runCli(['merge', 'report', '--apply', merged.reviewId, '--json'], target.pocketDir));
   assert.strictEqual(again.ok, true);
   assert.strictEqual(again.alreadyApplied, true, '重复 apply 必须是无害的 no-op');
+});
+
+test('cli: a refused merge or apply exits 1 under --json (never a silent 0)', () => {
+  const target = makePocket('cli-merge-refuse-target');
+  const source = makePocket('cli-merge-refuse-source');
+  runCli(['log', 'append', '--gist', 'refuse turn', '--user', 'u', '--action', 'a', '--json'], source.pocketDir);
+
+  const before = fs.readFileSync(path.join(target.pocketDir, 'log.md'), 'utf-8');
+
+  // 过期 planId / base hash 必须被拒绝，而且机器读到的退出码不能是 0
+  const stale = runCli([
+    'merge', '--from', source.pocketDir,
+    '--plan-id', 'expired-plan', '--base-snapshot-hash', 'deadbeef',
+    '--approve', 'expired-plan', '--json',
+  ], target.pocketDir);
+  assert.strictEqual(stale.code, 1, '被拒绝的合并必须以 1 退出：' + stale.stdout);
+  const staleData = parseJsonLine(stale);
+  assert.strictEqual(staleData.ok, false, JSON.stringify(staleData));
+  assert.match(String(staleData.error), /planId|baseSnapshotHash/);
+  assert.strictEqual(fs.readFileSync(path.join(target.pocketDir, 'log.md'), 'utf-8'), before, '被拒绝的合并不能改动目标');
+
+  // 未知 review id 的 apply 同理
+  const badApply = runCli(['merge', 'report', '--apply', 'no-such-review-id', '--json'], target.pocketDir);
+  assert.strictEqual(badApply.code, 1, '失败的 apply 必须以 1 退出：' + badApply.stdout);
+  const badApplyData = parseJsonLine(badApply);
+  assert.strictEqual(badApplyData.ok, false, JSON.stringify(badApplyData));
 });
 
 test('cli: --edition-mode validates the mode, strips colors and refuses prompts', () => {

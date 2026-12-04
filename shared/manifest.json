@@ -2,8 +2,10 @@
   "files": [
     "budget.js",
     "constants.js",
+    "context-contract.js",
     "core.js",
     "edition.js",
+    "event-id.js",
     "fields.js",
     "files.js",
     "graph-core.js",
@@ -16,12 +18,18 @@
     "links-core.js",
     "links.js",
     "mcp-runtime.js",
-    "merge-review.js",
-    "merge.js",
     "memory-changeset.js",
     "memory-ir.js",
     "memory-quality.js",
+    "memory-snapshot.js",
+    "merge-review.js",
+    "merge.js",
     "migrate.js",
+    "node-graph.js",
+    "projection-kernel.js",
+    "temporal.js",
+    "graph-query.js",
+    "intent.js",
     "parser.js",
     "query.js",
     "rank.js",
@@ -48,8 +56,17 @@
       "lib",
       "lang/lib"
     ],
+    "context-contract.js": [
+      "lib",
+      "lang/lib"
+    ],
     "core.js": [
       "lib",
+      "lang/lib"
+    ],
+    "event-id.js": [
+      "lib",
+      "lite/lib",
       "lang/lib"
     ],
     "files.js": [
@@ -69,6 +86,10 @@
       "lib",
       "lang/lib"
     ],
+    "lifecycle.js": [
+      "lib",
+      "lang/lib"
+    ],
     "links-core.js": [
       "lib",
       "lang/lib"
@@ -77,19 +98,7 @@
       "lib",
       "lang/lib"
     ],
-    "lifecycle.js": [
-      "lib",
-      "lang/lib"
-    ],
     "mcp-runtime.js": [
-      "lib",
-      "lang/lib"
-    ],
-    "merge-review.js": [
-      "lib",
-      "lang/lib"
-    ],
-    "merge.js": [
       "lib",
       "lang/lib"
     ],
@@ -105,7 +114,39 @@
       "lib",
       "lang/lib"
     ],
+    "memory-snapshot.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "merge-review.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "merge.js": [
+      "lib",
+      "lang/lib"
+    ],
     "migrate.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "node-graph.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "projection-kernel.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "temporal.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "graph-query.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "intent.js": [
       "lib",
       "lang/lib"
     ],
@@ -133,11 +174,11 @@
       "lib",
       "lang/lib"
     ],
-    "working-tree.js": [
+    "when.js": [
       "lib",
       "lang/lib"
     ],
-    "when.js": [
+    "working-tree.js": [
       "lib",
       "lang/lib"
     ],

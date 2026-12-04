@@ -61,8 +61,9 @@ const {
 const { formatVerifyResult, formatStatus, colorize, formatSearchHitLines } = require('../lib/formatter');
 const { bootstrap } = require('../lib/bootstrap');
 const { recall, recallWindow, diff, searchAny, why, checkConflicts, resolveRankMode } = require('../lib/query');
-const { buildContextPack } = require('../lib/context-pack');
-const { reviewMemory } = require('../lib/memory-ir');
+const { buildContextPack, buildContract } = require('../lib/context-pack');
+const { verifyCtxpack } = require('../lib/context-contract');
+const { buildPreflight } = require('../lib/preflight');const { reviewMemory } = require('../lib/memory-ir');
 const { checkMemoryQuality } = require('../lib/memory-quality');
 const { previewChangeSet, applyChangeSet } = require('../lib/memory-changeset');
 const { listChangedFiles, listDiffFiles } = require('../lib/working-tree');
@@ -88,6 +89,8 @@ const { toList, textOption, sectionFields, turnFields, hasAnySection, stateUpdat
 const { describeWhen, describeWhenLine } = require('../lib/when');
 const { afterWrite } = require('../lib/lifecycle');
 const { pkgVersion } = require('../lib/version');
+const graphQuery = require('../lib/graph-query');
+const intentLedger = require('../lib/intent');
 const { resolveEditionMode } = require('../lib/modes');
 const {
   getHubDir,
@@ -109,19 +112,20 @@ const {
 //   --gist -weird        → gist 的值是 "-weird"（旧实现把它当新 flag，值丢失）
 //   --key --value        → key 是布尔 true，不会被误喂下一个 flag
 const VALUE_OPTIONS = new Set([
-  'action', 'append-summary', 'attachments', 'approve', 'author', 'changeset', 'commits', 'conflicts', 'consequences',
+  'action', 'append-summary', 'approve', 'attachments', 'author', 'changeset', 'commits', 'conflicts', 'consequences',
   'context', 'decision', 'decisions', 'dir', 'drift-last-n', 'f', 'file', 'file-path',
   'expand',   'from', 'gist', 'id', 'impl', 'key', 'keyword', 'keep-last', 'language', 'last-n', 'limit', 'max-chars', 'max-tokens', 'diff-base', 'edition-mode',
-  'mode', 'next-step', 'offset', 'options', 'pitfall', 'pitfalls', 'preferences', 'project-type', 'rank', 'recent-keep', 'source',
+  'mode', 'next-step', 'offset', 'options', 'pitfall', 'pitfalls', 'preferences', 'project-type', 'rank', 'recent-keep', 'source', 'claim', 'ttl', 'depth', 'max-nodes', 'max-visited', 'as-of', 'scope', 'contract-a', 'contract-b',
+  'base-snapshot', 'author', 'plan-id', 'base-snapshot-hash',
   'since', 'status', 'summary', 'supersedes', 't', 't-a', 't-b', 't-id', 'tags', 'task', 'text', 'title', 'to', 'truncate', 'type', 'uncertain',
-  'until', 'user', 'value', 'when', 'gitignore',
+  'until', 'user', 'value', 'when', 'gitignore', 'out', 'hard-budget-ratio',
 ]);
 
 // 纯开关型选项：绝不吞掉后面的裸词（旧实现会把 `--quiet rebuild` 里的
 // "rebuild" 当成 quiet 的值，导致开关失效）
 const BOOL_OPTIONS = new Set([
   'apply-refs', 'apply', 'auto', 'auto-suggest', 'diff', 'drift', 'dry-run', 'force', 'full', 'help', 'h', 'include-archive', 'interactive', 'json', 'list', 'list-only', 'no-conflict-check', 'no-hub', 'no-index', 'semantic',
-  'no-diff', 'quiet', 'read', 'rebuild', 'trust', 'check', 'audit', 'verify', 'version', 'v', 'with-context',
+  'no-diff', 'quiet', 'read', 'rebuild', 'trust', 'check', 'audit', 'verify', 'version', 'v', 'with-context', 'contract',
 ]);
 
 // 真实存在的两段式命令。只有落在这些组合里的第二个词才当子命令，
@@ -136,7 +140,9 @@ const SUBCOMMANDS_BY_COMMAND = {
   prefs: ['update'],
   'code-map': ['update'],
   codemap: ['update'],
-  graph: ['rebuild', 'verify'],
+  graph: ['rebuild', 'verify', 'show', 'path', 'impact', 'timeline', 'diff', 'lint'],
+  intent: ['open', 'list', 'close'],
+  contract: ['verify'],
 };
 
 function isKnownOption(token) {
@@ -1207,6 +1213,12 @@ function cmdPack(options, positional) {
   const pocketDir = ensurePocket(options);
   const task = textOption(options, 'task') || positional.join(' ').trim();
 
+  // 契约模式：显式 --contract 才走这条路，默认 pack 的行为与返回 schema 一字不变。
+  if (options.contract) {
+    cmdPackContract(options, pocketDir, task);
+    return;
+  }
+
   let pack;
   try {
     const workingTree = options['no-diff']
@@ -1245,6 +1257,163 @@ function cmdPack(options, positional) {
     console.log(`Estimated tokens: ${pack.budget.estimatedTokens}/${pack.budget.maxTokens} (provider-neutral heuristic)`);
   }
   console.log('');
+}
+
+/**
+ * 契约模式的实现（pack --contract 与 preflight 共用同一底层函数）。
+ *
+ * 只读：不刷新索引、不写图缓存。唯一的写入是用户显式给的 --out。
+ */
+function cmdPackContract(options, pocketDir, task) {
+  let contract;
+  try {
+    contract = buildContract(pocketDir, task, {
+      maxChars: options['max-chars'],
+      maxItems: options.limit,
+      hardBudgetRatio: options['hard-budget-ratio'],
+    });
+  } catch (e) {
+    failJson(options, e.message);
+    console.error(colorize('\n  ❌ Error:', 'red') + ' ' + e.message);
+    console.error('');
+    process.exit(1);
+  }
+
+  let outPath = null;
+  if (options.out && options.out !== true) {
+    outPath = path.resolve(String(options.out));
+    try {
+      fs.writeFileSync(outPath, contract.text, 'utf-8');
+    } catch (e) {
+      failJson(options, 'cannot write ' + outPath + ': ' + e.message);
+      console.error(colorize('\n  ❌ Error:', 'red') + ' cannot write ' + outPath);
+      console.error('');
+      process.exit(1);
+    }
+  }
+
+  if (options.json) {
+    emitJson(Object.assign({ ok: true }, contract, { out: outPath }));
+    return;
+  }
+
+  console.log('');
+  console.log(contract.body);
+  console.log(`Verdict: ${contract.verdict}` +
+    (contract.reasonCodes.length > 0 ? ` · ${contract.reasonCodes.join(', ')}` : ''));
+  console.log(`Budget: hard ${contract.budget.hardUsed}/${contract.budget.hardCap}` +
+    ` · background ${contract.budget.backgroundUsed}/${contract.budget.backgroundCap}` +
+    ` · total ${contract.budget.totalUsed}/${contract.budget.max} Unicode code points`);
+  if (contract.omittedConstraintIds.length > 0) {
+    console.log(`⚠ ${contract.omittedConstraintIds.length} hard constraint(s) omitted: ` +
+      contract.omittedConstraintIds.join(', '));
+  }
+  if (outPath) console.log(`Wrote ${outPath}`);
+  console.log('');
+}
+
+/**
+ * 命令：preflight — 开工前门禁（工作树 + 质量 + 契约，同一次采集）
+ */
+function cmdPreflight(options, positional) {
+  const pocketDir = ensurePocket(options);
+  const task = textOption(options, 'task') || positional.join(' ').trim();
+
+  let report;
+  try {
+    report = buildPreflight(pocketDir, task, {
+      maxChars: options['max-chars'],
+      maxItems: options.limit,
+      hardBudgetRatio: options['hard-budget-ratio'],
+    });
+  } catch (e) {
+    failJson(options, e.message);
+    console.error(colorize('\n  ❌ Error:', 'red') + ' ' + e.message);
+    console.error('');
+    process.exit(1);
+  }
+
+  if (options.json) {
+    emitJson(Object.assign({ ok: true }, report));
+    return;
+  }
+
+  const tree = report.workingTree;
+  console.log('');
+  console.log(colorize('  Preflight', 'bold'));
+  console.log(`  Snapshot: ${report.snapshotId}`);
+  console.log(`  Working tree: ${tree.status === 'available'
+    ? `${tree.dirty ? 'dirty' : 'clean'} · ${tree.changedFiles.length} changed · ${tree.branch || '(detached)'}`
+    : tree.status}`);
+  console.log(`  Quality: ${report.quality.ok ? 'PASS' : 'FAIL'} · ${report.quality.summary.blockers} blocker(s) · ${report.quality.summary.advisories} advisory`);
+  console.log(`  Verdict: ${colorize(report.verdict, report.verdict === 'GO' ? 'green' : report.verdict === 'STOP' ? 'red' : 'yellow')}` +
+    (report.reasonCodes.length > 0 ? ` · ${report.reasonCodes.join(', ')}` : ''));
+  console.log('');
+  console.log(`  Hard constraints: ${report.contract.hardConstraints.length}` +
+    (report.contract.omittedConstraintIds.length > 0
+      ? ` (+${report.contract.omittedConstraintIds.length} omitted)`
+      : ''));
+  for (const item of report.contract.hardConstraints.slice(0, 10)) {
+    console.log(`    - [${item.kind}] ${item.text} (${item.source})`);
+  }
+  if (report.contract.hardConstraints.length > 10) {
+    console.log(`    … ${report.contract.hardConstraints.length - 10} more`);
+  }
+  console.log(`  Open questions: ${report.contract.openQuestions.length}`);
+  for (const item of report.contract.openQuestions.slice(0, 5)) {
+    console.log(`    - [${item.kind}] ${item.text} · ${item.reasonCode}`);
+  }
+  if (report.contract.openQuestions.length > 5) {
+    console.log(`    … ${report.contract.openQuestions.length - 5} more`);
+  }
+  console.log('');
+}
+
+/**
+ * 命令：contract verify <file.ctxpack.md> — 回执是否仍然成立
+ *
+ * 退出码：有效 0，失效 1（与 verify 的约定一致：门禁不通过就退非零）。
+ */
+function cmdContractVerify(options, positional) {
+  const pocketDir = ensurePocket(options);
+  const file = positional[0];
+  if (!file) {
+    failJson(options, 'contract verify requires a .ctxpack.md path');
+    console.error(colorize('\n  ❌ Error:', 'red') + ' contract verify requires a .ctxpack.md path');
+    console.error('     Usage: context-pocket-quan contract verify <file.ctxpack.md> [--json]\n');
+    process.exit(1);
+  }
+
+  const result = verifyCtxpack(pocketDir, path.resolve(file), {
+    projectDir: getProjectRoot(pocketDir),
+  });
+
+  if (options.json) {
+    emitJson(Object.assign({ ok: result.ok }, result), result.ok ? 0 : 1);
+  }
+
+  console.log('');
+  console.log(colorize('  Contract verify', 'bold'));
+  console.log(`  File: ${file}`);
+  console.log(`  Recorded verdict: ${result.recordedVerdict || '(unknown)'}`);
+  console.log(`  Valid: ${result.valid ? 'YES' : 'NO'}`);
+  if (result.error) console.log(`  Error: ${result.error}`);
+  if (result.reasonCodes && result.reasonCodes.length > 0) {
+    console.log(`  Reasons: ${result.reasonCodes.join(', ')}`);
+  }
+  if (result.drift) {
+    if (result.drift.body) console.log('  Body changed after the receipt was issued.');
+    if (result.drift.memory) console.log('  Memory sources changed since the receipt.');
+    if (result.drift.git) console.log('  Git HEAD changed since the receipt.');
+    for (const entry of result.drift.files || []) {
+      console.log(`  In-scope file changed: ${entry.path}`);
+    }
+    if ((result.drift.outOfScope || []).length > 0) {
+      console.log(`  Out-of-scope changes (reported, not invalidating): ${result.drift.outOfScope.join(', ')}`);
+    }
+  }
+  console.log('');
+  process.exit(result.ok ? 0 : 1);
 }
 
 // ============================================================
@@ -1404,8 +1573,58 @@ const GRAPH_EDGE_TYPES = ['modifies', 'mentions', 'references', 'decided-in', 's
   'tagged', 'opened-in', 'completed-in', 'implements',
   'derived-from', 'covers', 'contradicts', 'duplicate-of'];
 
-function cmdGraph(options, sub) {
+function cmdGraph(options, sub, positional) {
   const pocketDir = ensurePocket(options);
+  positional = positional || [];
+
+  if (sub === 'show') {
+    if (!positional[0]) { if (options.json) emitJson({ ok: false, error: 'node-id is required' }, 1); console.error('node-id is required'); process.exit(1); }
+    const result = graphQuery.show(pocketDir, positional[0]);
+    if (options.json) emitJson(result, result.ok ? 0 : 1);
+    if (!result.ok) { console.error(result.error); process.exit(1); }
+    console.log(JSON.stringify(result, null, 2));
+    return;
+  }
+
+  if (sub === 'path') {
+    const result = graphQuery.path(pocketDir, positional[0], positional[1]);
+    if (options.json) emitJson(result, result.ok ? 0 : 1);
+    if (!result.ok) { console.error(result.error); process.exit(1); }
+    console.log(JSON.stringify(result, null, 2));
+    return;
+  }
+
+  if (sub === 'impact') {
+    const result = graphQuery.impact(pocketDir, positional[0], {
+      depth: options.depth,
+      maxNodes: options['max-nodes'],
+      maxVisited: options['max-visited'],
+    });
+    if (options.json) emitJson(result, result.ok ? 0 : 1);
+    console.log(JSON.stringify(result, null, 2));
+    return;
+  }
+
+  if (sub === 'timeline') {
+    const result = graphQuery.timeline(pocketDir, { scope: options.scope, asOf: options['as-of'] });
+    if (options.json) emitJson(result, 0);
+    console.log(JSON.stringify(result, null, 2));
+    return;
+  }
+
+  if (sub === 'diff') {
+    const result = graphQuery.diffContract(positional[0], positional[1]);
+    if (options.json) emitJson(result, result.ok ? 0 : 1);
+    console.log(JSON.stringify(result, null, 2));
+    return;
+  }
+
+  if (sub === 'lint') {
+    const result = graphQuery.lint(pocketDir);
+    if (options.json) emitJson(result, result.counts.errors ? 1 : 0);
+    console.log(JSON.stringify(result, null, 2));
+    return;
+  }
 
   // ---- graph rebuild：强制重写缓存（删掉缓存后再跑，产物必须逐字一致） ----
   if (sub === 'rebuild') {
@@ -2637,8 +2856,8 @@ function cmdMergeReport(options, positional) {
 
     const result = mergeReview.applyReview(pocketDir, applyId);
     if (options.json) {
-      emitJson(Object.assign({ ok: result.ok }, result));
-      if (!result.ok) process.exitCode = 1;
+      // emitJson 会立即退出，必须在这里就带上退出码，否则失败的 apply 会以 0 退出
+      emitJson(Object.assign({ ok: result.ok }, result), result.ok ? 0 : 1);
       return;
     }
     if (!result.ok) {
@@ -2761,6 +2980,9 @@ function cmdMerge(options, positional) {
       from,
       dryRun,
       includeArchive: !!options['include-archive'],
+      planId: textOption(options, 'plan-id'),
+      baseSnapshotHash: textOption(options, 'base-snapshot-hash'),
+      approved: textOption(options, 'approve') === textOption(options, 'plan-id'),
     });
   } catch (e) {
     failJson(options, e.message);
@@ -2769,7 +2991,8 @@ function cmdMerge(options, positional) {
   }
 
   if (options.json) {
-    emitJson(Object.assign({ ok: !!result.ok }, result));
+    // emitJson 会立即退出，必须在这里就带上退出码，否则被拒绝的合并会以 0 退出
+    emitJson(Object.assign({ ok: !!result.ok }, result), result.ok ? 0 : 1);
   }
 
   if (!result.ok) {
@@ -3203,14 +3426,68 @@ function main() {
     return;
   }
 
+  // preflight — 开工前门禁：工作树 + 质量 + 契约（同一次采集）
+  if (cmd === 'preflight') {
+    if (args.options.help || args.options.h) {
+      console.log(commandHelp('preflight'));
+      return;
+    }
+    cmdPreflight(args.options, args.positional);
+    return;
+  }
+
+  // contract verify — 校验 .ctxpack.md 内嵌回执是否仍然成立
+  if (cmd === 'contract' && sub === 'verify') {
+    if (args.options.help || args.options.h) {
+      console.log(commandHelp('contract verify'));
+      return;
+    }
+    cmdContractVerify(args.options, args.positional);
+    return;
+  }
+
   // graph — 派生关联图（查看 / rebuild / verify）
   if (cmd === 'graph') {
     if (args.options.help || args.options.h) {
       console.log(commandHelp('graph'));
       return;
     }
-    cmdGraph(args.options, args.subcommand);
+    cmdGraph(args.options, args.subcommand, args.positional);
     return;
+  }
+
+  // intent — 轻量多写者意图账本
+  if (cmd === 'intent') {
+    if (args.options.help || args.options.h) {
+      console.log(commandHelp('intent'));
+      return;
+    }
+    const pocketDir = ensurePocket(args.options);
+    if (sub === 'open') {
+      const files = toList(args.options.file).length ? toList(args.options.file) : (args.positional || []);
+      const result = intentLedger.openIntent(pocketDir, {
+        claimId: args.options.claim || null,
+        author: args.options.author || 'unknown',
+        files,
+        baseSnapshotId: args.options['base-snapshot'] || null,
+        ttlMinutes: args.options.ttl === undefined ? 30 : Number(args.options.ttl),
+      });
+      if (args.options.json) emitJson(result, result.ok ? 0 : 1);
+      console.log(JSON.stringify(result, null, 2));
+      return;
+    }
+    if (sub === 'close') {
+      const result = intentLedger.closeIntent(pocketDir, args.positional[0]);
+      if (args.options.json) emitJson(result, result.ok ? 0 : 1);
+      console.log(JSON.stringify(result, null, 2));
+      return;
+    }
+    if (sub === 'list' || sub === null) {
+      const result = intentLedger.listIntents(pocketDir);
+      if (args.options.json) emitJson(result, 0);
+      console.log(JSON.stringify(result, null, 2));
+      return;
+    }
   }
 
   // log append

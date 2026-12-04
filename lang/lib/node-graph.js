@@ -1,0 +1,577 @@
+'use strict';
+
+/**
+ * ContextPocket — Node Graph v2（3.7）
+ *
+ * 这是既有 links 图之上的一层**纯派生投影**，不是第二套图数据库：
+ *
+ *   Markdown（唯一真值） → links-core 派生边 → Node Graph v1（本文件）
+ *
+ * 为什么还要多一层：3.5 的图是"检索用的关系"，边只带 type/source/tId，
+ * 无法回答"这条结论的证据强度是多少、它属于哪个作用域、它是否已被更正"。
+ * 3.6 的契约需要这些字段才能决定 GO / ASK / STOP。
+ *
+ * 铁律：
+ *   - 不替换旧图 ID：每个节点都保留 legacyId，recall / why / graph 的行为不变；
+ *   - 图是纯派生：删掉任何缓存都必须能重建出字节相同的结果；
+ *   - 边必须带 source、evidenceStrength、scope；弱证据不能单独支撑 GO；
+ *   - 3.6 不做稳定事件 ID（T 号仍承担身份），不做符号级代码分析。
+ */
+
+const crypto = require('crypto');
+
+const NODE_GRAPH_SCHEMA = 'node-graph/v2';
+
+/** 节点统一字段（缺省也显式写出，消费方不必猜字段是否存在）。 */
+const NODE_FIELDS = [
+  'id', 'type', 'contentHash', 'source', 'recordedAt', 'validFrom', 'validTo',
+  'scope', 'status', 'evidenceStrength', 'provenance', 'legacyId', 'label',
+];
+
+/** 边统一字段。 */
+const EDGE_FIELDS = [
+  'from', 'to', 'type', 'source', 'evidenceStrength', 'scope', 'recordedAt', 'validFrom', 'validTo', 'provenance',
+];
+
+// 既有 links 边 → v1 边类型。
+//
+// 只映射语义确定的那些；`opened-in` / `completed-in` / `decided-in` / `tagged` /
+// `last-changed` / `duplicate-of` 是检索用的结构关系，v1 不硬套成语义边 ——
+// 宁可少一条边，也不把"曾在某轮被打开"说成"支持某条结论"。
+const EDGE_MAP = {
+  'modifies': 'affects',
+  'mentions': 'affects',
+  'implements': 'affects',
+  'covers': 'affects',
+  'last-changed': 'affects',
+  'supersedes': 'supersedes',
+  'contradicts': 'refutes',
+  'derived-from': 'supports',
+};
+
+function sha256(value) {
+  return 'sha256:' + crypto.createHash('sha256').update(String(value), 'utf8').digest('hex');
+}
+
+/** 稳定 JSON（与 memory-snapshot 同一规则，避免两个模块各写一套）。 */
+function stableJson(value) {
+  const { canonicalJson } = require('./memory-snapshot');
+  return canonicalJson(value);
+}
+
+/**
+ * 字节序比较，不用 localeCompare。
+ *
+ * 图与回执要求"同一输入字节相同"，而 localeCompare 的结果随 ICU 版本和
+ * 语言环境变化：本机排序和 CI 排序不同，回执就会在换机器时无故失效。
+ * 这里只按码位比较，跟运行环境的本地化设置无关。
+ */
+function compareStrings(a, b) {
+  if (a === b) return 0;
+  return String(a) < String(b) ? -1 : 1;
+}
+
+function contentHashOf(node) {
+  // 只对"内容"取哈希：身份字段（source/时间）变了内容没变时，
+  // contentHash 仍应相同 —— 它是"这段文字是不是同一段"，不是"这条记录是否同一行"。
+  return sha256(stableJson({
+    type: node.type,
+    label: node.label,
+    status: node.status,
+    scope: node.scope,
+  }));
+}
+
+function baseNode(fields) {
+  const node = Object.assign({
+    id: '',
+    type: '',
+    contentHash: '',
+    source: null,
+    recordedAt: null,
+    validFrom: null,
+    validTo: null,
+    scope: 'pocket',
+    status: 'active',
+    evidenceStrength: 'strong',
+    provenance: null,
+    legacyId: null,
+    label: '',
+  }, fields);
+  node.contentHash = contentHashOf(node);
+  return node;
+}
+
+/** 既有图节点类型 → v1 节点类型。file 单独成 File 节点，tag 不投影。 */
+function eventTypeFor(legacyType) {
+  switch (legacyType) {
+    case 'turn':
+    case 'correction':
+      return 'Event';
+    case 'decision':
+    case 'requirement':
+    case 'K':
+      return 'Event';
+    default:
+      return null;
+  }
+}
+
+/**
+ * claim 的证据强度由它自己的状态决定，而不是由"它写在 Markdown 里"决定。
+ * 声明为不确定 / 草稿 / 过期的东西，只能算弱证据。
+ */
+function claimStrength(assertion) {
+  const status = String(assertion.status || '');
+  if (status === 'declared_uncertain' || status === 'draft' || status === 'stale') return 'weak';
+  if (assertion.temporalState === 'corrected' || assertion.temporalState === 'superseded') return 'inferred';
+  if (assertion.kind === 'uncertainty') return 'weak';
+  return 'strong';
+}
+
+function claimStatus(assertion) {
+  if (assertion.temporalState === 'corrected') return 'corrected';
+  if (assertion.temporalState === 'superseded') return 'superseded';
+  if (assertion.temporalState === 'ended') return 'ended';
+  if (String(assertion.status || '') === 'declared_uncertain') return 'uncertain';
+  if (String(assertion.status || '') === 'draft') return 'draft';
+  if (String(assertion.status || '') === 'stale') return 'stale';
+  return 'active';
+}
+
+/** 边的证据强度：既有边的 evidence 字段（strong/weak）决定，缺省按强处理。 */
+function edgeStrength(edge) {
+  return edge.evidence === 'weak' ? 'weak' : 'strong';
+}
+
+function scopeForNode(node, pocketDir) {
+  // 3.6 只有一种真实作用域：整个口袋。文件节点收窄到它的路径，
+  // 这样 4.0 的影响半径才有地方挂"哪些结论依赖这个文件"。
+  if (node.type === 'file' && node.id.indexOf('file:') === 0) return 'file:' + node.id.slice(5);
+  return 'pocket';
+}
+
+/**
+ * 从既有派生图与 Memory IR 构建 Node Graph v1。
+ *
+ * @param {string} pocketDir
+ * @param {object} [options]
+ * @param {object} [options.snapshot] 已建好的快照（复用 IR 与 legacy 图）
+ * @param {object} [options.contract] 可选契约；带上时加入 Contract 节点与 violates 边
+ * @returns {{schema: string, nodes: object[], edges: object[], stats: object}}
+ */
+function buildNodeGraph(pocketDir, options = {}) {
+  const snapshot = options.snapshot;
+  const legacy = (snapshot && snapshot.legacyGraph) || require('./links-core').deriveLinks(pocketDir);
+  const ir = (snapshot && snapshot.ir) || require('./memory-ir').compileMemoryIR(pocketDir, { graph: legacy });
+  const tags = (snapshot && snapshot.eventTags) || collectTags(legacy);
+
+  const nodes = new Map();
+  const edges = new Map();
+  const unmapped = {};
+
+  const addNode = (node) => {
+    if (!nodes.has(node.id)) nodes.set(node.id, node);
+    return nodes.get(node.id);
+  };
+
+  const addEdge = (edge) => {
+    const record = Object.assign({
+      from: '',
+      to: '',
+      type: '',
+      source: null,
+      evidenceStrength: 'strong',
+      scope: 'pocket',
+      recordedAt: null,
+      validFrom: null,
+      validTo: null,
+      provenance: null,
+    }, edge);
+    // 边去重键与既有图一致：同一对节点、同一种关系只留一条。
+    const key = [record.from, record.type, record.to].join('\u0000');
+    if (!edges.has(key)) edges.set(key, record);
+    return record;
+  };
+
+  // ---- Event 节点：既有图的 turn / correction / ADR / R / K ----
+  const legacyToEvent = new Map();
+  for (const node of legacy.nodes) {
+    const type = eventTypeFor(node.type);
+    if (!type) continue;
+    const id = 'event:' + node.id;
+    legacyToEvent.set(node.id, id);
+    addNode(baseNode({
+      id,
+      type,
+      label: node.label || node.id,
+      source: node.source || null,
+      recordedAt: node.recordedAt === undefined ? null : node.recordedAt,
+      validFrom: node.validFrom === undefined ? null : node.validFrom,
+      validTo: node.validTo === undefined ? null : node.validTo,
+      scope: 'pocket',
+      status: node.validTo === null || node.validTo === undefined ? 'active' : 'ended',
+      evidenceStrength: node.type === 'K' && node.status === 'stale' ? 'weak' : 'strong',
+      provenance: {
+        legacyId: node.id,
+        legacyType: node.type,
+        tags: tags[node.id] || [],
+        archived: !!node.archived,
+      },
+      legacyId: node.id,
+    }));
+  }
+
+  // ---- File 节点：仓库相对路径 ----
+  for (const node of legacy.nodes) {
+    if (node.type !== 'file') continue;
+    const rel = node.id.slice(5);
+    addNode(baseNode({
+      id: 'file:' + rel,
+      type: 'File',
+      label: rel,
+      source: 'code-map.md',
+      recordedAt: null,
+      validFrom: null,
+      validTo: null,
+      scope: 'file:' + rel,
+      status: 'active',
+      evidenceStrength: 'strong',
+      provenance: { legacyId: node.id, legacyType: 'file' },
+      legacyId: node.id,
+    }));
+  }
+
+  // ---- Evidence 节点：来源文件 + Git 快照 ----
+  const sources = (snapshot && snapshot.sources) || [];
+  for (const source of sources) {
+    addNode(baseNode({
+      id: 'evidence:file:' + source.path,
+      type: 'Evidence',
+      label: source.path,
+      source: source.path,
+      recordedAt: null,
+      validFrom: null,
+      validTo: null,
+      scope: 'pocket',
+      status: 'active',
+      evidenceStrength: 'strong',
+      provenance: { kind: 'source-file', sha256: source.sha256, bytes: source.bytes },
+      legacyId: null,
+    }));
+  }
+  if (snapshot && snapshot.git) {
+    addNode(baseNode({
+      id: 'evidence:git:' + (snapshot.git.changedFilesHash || '').replace(/^sha256:/, '').slice(0, 16),
+      type: 'Evidence',
+      label: 'git working tree',
+      source: 'git',
+      recordedAt: null,
+      validFrom: null,
+      validTo: null,
+      scope: 'pocket',
+      status: 'active',
+      evidenceStrength: 'strong',
+      provenance: {
+        kind: 'git-snapshot',
+        head: snapshot.git.head,
+        branch: snapshot.git.branch,
+        dirty: snapshot.git.dirty,
+        changedFilesHash: snapshot.git.changedFilesHash,
+      },
+      legacyId: null,
+    }));
+  }
+
+  // ---- Claim 节点：直接复用 memory-ir 的 claim ID ----
+  const claimByNode = new Map();
+  for (const assertion of ir.assertions) {
+    const strength = claimStrength(assertion);
+    const status = claimStatus(assertion);
+    addNode(baseNode({
+      id: assertion.id,
+      type: 'Claim',
+      label: assertion.text,
+      source: assertion.source,
+      recordedAt: assertion.recordedAt === undefined ? null : assertion.recordedAt,
+      validFrom: assertion.validFrom === undefined ? null : assertion.validFrom,
+      validTo: assertion.validTo === undefined ? null : assertion.validTo,
+      scope: assertion.scope || 'pocket',
+      status,
+      evidenceStrength: strength,
+      provenance: {
+        kind: assertion.kind,
+        node: assertion.node,
+        section: assertion.section,
+        temporalState: assertion.temporalState || 'unspecified',
+        lineage: (assertion.lineage || []).map((entry) => ({
+          type: entry.type, from: entry.from, to: entry.to, source: entry.source,
+        })),
+      },
+      legacyId: null,
+    }));
+    if (!claimByNode.has(assertion.node)) claimByNode.set(assertion.node, []);
+    claimByNode.get(assertion.node).push(assertion.id);
+  }
+
+  // ---- Claim 归属：Event --supports--> Claim ----
+  for (const [legacyNodeId, claimIds] of claimByNode) {
+    const eventId = legacyToEvent.get(legacyNodeId);
+    if (!eventId) continue;
+    for (const claimId of claimIds) {
+      const claim = nodes.get(claimId);
+      addEdge({
+        from: eventId,
+        to: claimId,
+        type: 'supports',
+        source: claim ? claim.source : null,
+        evidenceStrength: claim ? claim.evidenceStrength : 'strong',
+        scope: claim ? claim.scope : 'pocket',
+        recordedAt: claim ? claim.recordedAt : null,
+        validFrom: claim ? claim.validFrom : null,
+        validTo: claim ? claim.validTo : null,
+        provenance: { kind: 'asserted-by', legacyId: legacyNodeId },
+      });
+    }
+  }
+
+  // ---- 来源文件 --supports--> Claim：谁写下这条 claim，证据就来自哪个文件 ----
+  for (const assertion of ir.assertions) {
+    const filePath = String(assertion.source || '').split('#')[0];
+    const evidenceId = 'evidence:file:' + filePath;
+    if (!nodes.has(evidenceId)) continue;
+    addEdge({
+      from: evidenceId,
+      to: assertion.id,
+      type: 'supports',
+      source: assertion.source,
+      evidenceStrength: claimStrength(assertion) === 'weak' ? 'weak' : 'strong',
+      scope: 'pocket',
+      recordedAt: assertion.recordedAt === undefined ? null : assertion.recordedAt,
+      validFrom: assertion.validFrom === undefined ? null : assertion.validFrom,
+      validTo: assertion.validTo === undefined ? null : assertion.validTo,
+      provenance: { kind: 'source-document', section: assertion.section },
+    });
+  }
+
+  // ---- 既有边 → v1 语义边 ----
+  for (const edge of legacy.edges) {
+    let type = EDGE_MAP[edge.type] || null;
+    // `references` 只有显式 corrects/fix 才是更正；普通引用是结构关系，不投影。
+    if (edge.type === 'references' && (edge.via === 'corrects' || edge.via === 'fix')) type = 'corrects';
+    if (!type) {
+      unmapped[edge.type] = (unmapped[edge.type] || 0) + 1;
+      continue;
+    }
+
+    let from = legacyToEvent.get(edge.from) || (edge.from.indexOf('file:') === 0 ? edge.from : null);
+    let to = legacyToEvent.get(edge.to) || (edge.to.indexOf('file:') === 0 ? edge.to : null);
+
+    // derived-from：K 节点 → 它的来源。语义方向是"来源支持笔记"，
+    // 既有边的方向是 K → 来源，这里翻转为 来源 --supports--> K。
+    if (edge.type === 'derived-from' && from && to) {
+      const swap = from;
+      from = to;
+      to = swap;
+    }
+    if (!from || !to || !nodes.has(from) || !nodes.has(to)) {
+      unmapped[edge.type] = (unmapped[edge.type] || 0) + 1;
+      continue;
+    }
+
+    addEdge({
+      from,
+      to,
+      type,
+      source: edge.source || null,
+      evidenceStrength: edgeStrength(edge),
+      scope: 'pocket',
+      recordedAt: edge.recordedAt === undefined ? null : edge.recordedAt,
+      validFrom: edge.validFrom === undefined ? null : edge.validFrom,
+      validTo: edge.validTo === undefined ? null : edge.validTo,
+      provenance: {
+        legacyType: edge.type,
+        via: edge.via || null,
+        tId: edge.tId === undefined ? null : edge.tId,
+      },
+    });
+  }
+
+  // ---- 3.7 project bindings：只读 Attachments 中的显式绑定 ----
+  // test:/workflow:/symbol:/commit: 都是声明，除非同一块有明确验证词才产生 verifies。
+  const parsed = require('./parser').parseLogAll(pocketDir);
+  for (const block of (parsed.blocks || [])) {
+    const eventId = 'event:' + (block.id === null ? '' : 'T' + block.id);
+    const eventNodeId = legacyToEvent.get(eventId.replace(/^event:/, ''));
+    if (!eventNodeId) continue;
+    const attachments = (block.sections && block.sections.Attachments) || [];
+    for (const item of attachments) {
+      const text = String(item);
+      let match;
+      match = /^test:(.+)$/i.exec(text.trim());
+      if (match) {
+        const rel = match[1].trim();
+        const id = 'test:' + rel;
+        addNode(baseNode({ id, type: 'Test', label: rel, source: block.source || 'log.md', recordedAt: block.eventAt || null, scope: 'file:' + rel, status: 'declared', evidenceStrength: 'weak', provenance: { kind: 'explicit-attachment', eventId: block.eventId, legacyId: 'T' + block.id }, legacyId: null }));
+        addEdge({ from: eventNodeId, to: id, type: 'declared', source: block.source || 'log.md', evidenceStrength: 'weak', scope: 'file:' + rel, recordedAt: block.eventAt || null, provenance: { kind: 'test-binding', explicit: true } });
+        if (/\b(passed|verified|verifies)\b/i.test(attachments.join('\n')) || /\b(pass|verify|验证通过|通过)\b/i.test((block.sections.Action || []).join('\n'))) {
+          addEdge({ from: id, to: eventNodeId, type: 'verifies', source: block.source || 'log.md', evidenceStrength: 'strong', scope: 'file:' + rel, recordedAt: block.eventAt || null, provenance: { kind: 'explicit-verification', eventId: block.eventId } });
+        }
+        continue;
+      }
+      match = /^workflow:(.+)$/i.exec(text.trim());
+      if (match) {
+        const rel = match[1].trim();
+        const id = 'workflow:' + rel;
+        addNode(baseNode({ id, type: 'Workflow', label: rel, source: block.source || 'log.md', recordedAt: block.eventAt || null, scope: 'file:' + rel, status: 'declared', evidenceStrength: 'weak', provenance: { kind: 'explicit-attachment', eventId: block.eventId }, legacyId: null }));
+        addEdge({ from: eventNodeId, to: id, type: 'declared', source: block.source || 'log.md', evidenceStrength: 'weak', scope: 'file:' + rel, recordedAt: block.eventAt || null, provenance: { kind: 'workflow-binding', explicit: true } });
+        continue;
+      }
+      match = /^symbol:(.+)$/i.exec(text.trim());
+      if (match) {
+        const binding = match[1].trim();
+        const hash = binding.indexOf('#');
+        if (hash > 0) {
+          const file = binding.slice(0, hash);
+          const name = binding.slice(hash + 1);
+          if (file && name) {
+            const id = 'symbol:' + file + '#' + name;
+            addNode(baseNode({ id, type: 'Symbol', label: name, source: block.source || 'log.md', recordedAt: block.eventAt || null, scope: 'file:' + file, status: 'declared', evidenceStrength: 'weak', provenance: { kind: 'explicit-symbol', file, name, eventId: block.eventId }, legacyId: null }));
+            addEdge({ from: eventNodeId, to: id, type: 'affects', source: block.source || 'log.md', evidenceStrength: 'weak', scope: 'file:' + file, recordedAt: block.eventAt || null, provenance: { kind: 'explicit-symbol-binding' } });
+          }
+        }
+        continue;
+      }
+      match = /^commit:(.+)$/i.exec(text.trim());
+      if (match) {
+        const sha = match[1].trim();
+        const valid = /^[0-9a-f]{7,40}$/i.test(sha);
+        const id = 'commit:' + (valid ? sha.toLowerCase() : 'unresolved:' + sha);
+        addNode(baseNode({ id, type: 'Commit', label: valid ? sha.toLowerCase() : sha, source: block.source || 'log.md', recordedAt: block.eventAt || null, scope: 'pocket', status: valid ? 'unverified' : 'unresolved', evidenceStrength: 'weak', provenance: { kind: valid ? 'explicit-sha' : 'unresolved-commit', eventId: block.eventId }, legacyId: null }));
+        addEdge({ from: eventNodeId, to: id, type: 'affects', source: block.source || 'log.md', evidenceStrength: 'weak', scope: 'pocket', recordedAt: block.eventAt || null, provenance: { kind: 'explicit-commit-binding' } });
+      }
+    }
+  }
+
+  // ---- Contract 节点与显式 veto ----
+  // verifies / violates 只允许来自显式证据。3.6 里唯一能自动成立的显式证据是
+  // 用户亲手写的 `[veto]`：它不是推断，是一条明确的禁止。
+  const contract = options.contract;
+  if (contract) {
+    const contractId = contractNodeId(contract);
+    addNode(baseNode({
+      id: contractId,
+      type: 'Contract',
+      label: contract.task || 'contract',
+      source: 'contract',
+      recordedAt: null,
+      validFrom: null,
+      validTo: null,
+      scope: 'task',
+      status: contract.verdict === 'STOP' ? 'blocked' : 'active',
+      evidenceStrength: 'strong',
+      provenance: {
+        snapshotId: contract.snapshotId,
+        verdict: contract.verdict,
+        reasonCodes: contract.reasonCodes || [],
+      },
+      legacyId: null,
+    }));
+    for (const constraint of contract.hardConstraints || []) {
+      if (constraint.kind !== 'veto') continue;
+      const from = constraint.eventId ? 'event:' + constraint.eventId : null;
+      if (!from || !nodes.has(from)) continue;
+      addEdge({
+        from,
+        to: contractId,
+        type: 'violates',
+        source: constraint.source,
+        evidenceStrength: 'strong',
+        scope: 'task',
+        recordedAt: null,
+        validFrom: null,
+        validTo: null,
+        provenance: { kind: 'explicit-veto', claimId: constraint.claimId },
+      });
+    }
+  }
+
+  const outNodes = [...nodes.values()]
+    .map((node) => {
+      // 固定字段顺序，保证 JSON 输出稳定。
+      const ordered = {};
+      for (const field of NODE_FIELDS) ordered[field] = node[field] === undefined ? null : node[field];
+      return ordered;
+    })
+    .sort((a, b) => compareStrings(a.id, b.id));
+
+  const outEdges = [...edges.values()]
+    .map((edge) => {
+      const ordered = {};
+      for (const field of EDGE_FIELDS) ordered[field] = edge[field] === undefined ? null : edge[field];
+      return ordered;
+    })
+    .sort((a, b) => compareStrings(a.type, b.type) ||
+      compareStrings(a.from, b.from) ||
+      compareStrings(a.to, b.to));
+
+  const byType = {};
+  for (const node of outNodes) byType[node.type] = (byType[node.type] || 0) + 1;
+  const edgesByType = {};
+  for (const edge of outEdges) edgesByType[edge.type] = (edgesByType[edge.type] || 0) + 1;
+
+  return {
+    schema: NODE_GRAPH_SCHEMA,
+    projection: 'node-graph/v2',
+    nodes: outNodes,
+    edges: outEdges,
+    stats: {
+      nodes: outNodes.length,
+      edges: outEdges.length,
+      byType,
+      edgesByType,
+      unmapped,
+    },
+  };
+}
+
+function collectTags(legacy) {
+  const tags = {};
+  for (const edge of legacy.edges || []) {
+    if (edge.type !== 'tagged' || !/^T\d+$/.test(edge.from) || edge.to.indexOf('tag:') !== 0) continue;
+    const tag = edge.to.slice(4);
+    if (!tags[edge.from]) tags[edge.from] = [];
+    if (!tags[edge.from].includes(tag)) tags[edge.from].push(tag);
+  }
+  for (const id of Object.keys(tags)) tags[id].sort();
+  return tags;
+}
+
+/** Contract 节点 ID：由任务 + 快照 + 判定决定，同一契约重复构建得到同一 ID。 */
+function contractNodeId(contract) {
+  const { canonicalJson } = require('./memory-snapshot');
+  return 'contract:' + sha256(canonicalJson({
+    task: contract.task || '',
+    snapshotId: contract.snapshotId || '',
+    verdict: contract.verdict || '',
+    constraints: (contract.hardConstraints || []).map((item) => item.claimId).sort(),
+  })).replace(/^sha256:/, '').slice(0, 16);
+}
+
+/** 图摘要：用于缓存校验与"删掉缓存能重建"的断言。 */
+function digestGraph(graph) {
+  const { canonicalJson } = require('./memory-snapshot');
+  return sha256(canonicalJson({ nodes: graph.nodes, edges: graph.edges }));
+}
+
+module.exports = {
+  NODE_GRAPH_SCHEMA,
+  NODE_FIELDS,
+  EDGE_FIELDS,
+  EDGE_MAP,
+  buildNodeGraph,
+  digestGraph,
+  contractNodeId,
+  claimStrength,
+  claimStatus,
+};

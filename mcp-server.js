@@ -20,11 +20,15 @@ const fs = require('fs');
 const { findPocketDir, readConfig, stripPlaceholders, toTId, intOption, getProjectRoot } = require('./lib/core');
 const { POCKET_DIR_NAME } = require('./lib/constants');
 const { parseAll } = require('./lib/parser');
-const { buildContextPack } = require('./lib/context-pack');
+const { buildContextPack, buildContract } = require('./lib/context-pack');
+const { verifyCtxpack } = require('./lib/context-contract');
+const { buildPreflight } = require('./lib/preflight');
 const { reviewMemory } = require('./lib/memory-ir');
 const { checkMemoryQuality } = require('./lib/memory-quality');
 const { prepareChangeSet, previewChangeSet, applyChangeSet } = require('./lib/memory-changeset');
 const { listChangedFiles, listDiffFiles } = require('./lib/working-tree');
+const graphQuery = require('./lib/graph-query');
+const intentLedger = require('./lib/intent');
 
 // MCP 是常驻进程：同一个口袋的 parseAll 结果按源文件签名缓存，减少大口袋重复解析。
 // CLI 不加这行，短命进程不做额外工作。
@@ -429,6 +433,64 @@ const TOOLS = [
           description: 'Do not inspect current Git working-tree changes for historical file context',
           default: false,
         },
+        contract: {
+          type: 'boolean',
+          description: 'Emit a 3.6 work contract (hard constraints + open questions + GO/ASK/STOP + embedded receipt) instead of a plain pack. Read-only: no index or graph cache refresh.',
+          default: false,
+        },
+        hardBudgetRatio: {
+          type: 'number',
+          minimum: 0.05,
+          maximum: 1,
+          description: 'With contract: share of the character budget reserved for hard constraints (default 0.4)',
+        },
+      },
+    },
+  },
+  {
+    name: 'context_pocket_preflight',
+    description: TOOL_DESCRIPTIONS.context_pocket_preflight,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        task: {
+          type: 'string',
+          description: 'Optional task description; omit for a global "may I start work" check without background retrieval',
+        },
+        maxChars: {
+          type: 'integer',
+          minimum: 256,
+          maximum: 100000,
+          description: 'Total contract budget in Unicode code points (default 6000)',
+          default: 6000,
+        },
+        limit: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 100,
+          description: 'Maximum background items to consider (default 12)',
+          default: 12,
+        },
+        hardBudgetRatio: {
+          type: 'number',
+          minimum: 0.05,
+          maximum: 1,
+          description: 'Share of the budget reserved for hard constraints (default 0.4)',
+        },
+      },
+    },
+  },
+  {
+    name: 'context_pocket_contract_verify',
+    description: TOOL_DESCRIPTIONS.context_pocket_contract_verify,
+    inputSchema: {
+      type: 'object',
+      required: ['file'],
+      properties: {
+        file: {
+          type: 'string',
+          description: 'Path to the .ctxpack.md file to verify',
+        },
       },
     },
   },
@@ -483,10 +545,21 @@ const TOOLS = [
       properties: {
         action: {
           type: 'string',
-          enum: ['view', 'rebuild', 'verify'],
-          description: 'view (default) = show the derived graph, rebuilding the cache if stale/missing/corrupt; rebuild = force-rewrite the cache from the sources; verify = report cache-vs-source consistency without writing',
+          enum: ['view', 'rebuild', 'verify', 'show', 'path', 'impact', 'timeline', 'diff', 'lint'],
+          description: 'Legacy view/rebuild/verify and graph v2 show/path/impact/timeline/diff/lint queries; all query actions share the CLI layer.',
           default: 'view',
         },
+        nodeId: { type: 'string' },
+        from: { type: 'string' },
+        to: { type: 'string' },
+        target: { type: 'string' },
+        depth: { type: 'number', default: 3 },
+        maxNodes: { type: 'number', default: 100 },
+        maxVisited: { type: 'number', default: 1000 },
+        scope: { type: 'string' },
+        asOf: { type: 'string' },
+        contractA: { type: 'string' },
+        contractB: { type: 'string' },
         type: {
           type: 'string',
           enum: ['modifies', 'mentions', 'references', 'decided-in', 'supersedes', 'last-changed',
@@ -498,6 +571,23 @@ const TOOLS = [
           description: 'view only — max edges to return (default 100; 0 = all). CLI equivalent: --limit',
           default: 100,
         },
+      },
+    },
+  },
+  {
+    name: 'context_pocket_intent',
+    description: TOOL_DESCRIPTIONS.context_pocket_intent,
+    inputSchema: {
+      type: 'object',
+      required: ['action'],
+      properties: {
+        action: { type: 'string', enum: ['open', 'list', 'close'] },
+        intentId: { type: 'string' },
+        claimId: { type: 'string' },
+        author: { type: 'string' },
+        files: { type: 'array', items: { type: 'string' } },
+        baseSnapshotId: { type: 'string' },
+        ttlMinutes: { type: 'number', default: 30 },
       },
     },
   },
@@ -1060,6 +1150,9 @@ const TOOLS = [
           type: 'boolean',
           description: 'Also merge source log-archive.md turns into the target live log',
         },
+        planId: { type: 'string', description: 'Plan identity returned by a dry-run preview' },
+        baseSnapshotHash: { type: 'string', description: 'Target hash returned by the same preview' },
+        approved: { type: 'boolean', description: 'Explicit approval to apply a stable-ID merge plan' },
       },
     },
   },
@@ -1160,6 +1253,12 @@ function handleToolCall(name, args) {
       case 'context_pocket_pack':
         result = toolPack(args || {});
         break;
+      case 'context_pocket_preflight':
+        result = toolPreflight(args || {});
+        break;
+      case 'context_pocket_contract_verify':
+        result = toolContractVerify(args || {});
+        break;
       case 'context_pocket_why':
         result = toolWhy(args || {});
         break;
@@ -1168,6 +1267,9 @@ function handleToolCall(name, args) {
         break;
       case 'context_pocket_graph':
         result = toolGraph(args || {});
+        break;
+      case 'context_pocket_intent':
+        result = toolIntent(args || {});
         break;
 
       // Git safety net
@@ -1791,6 +1893,35 @@ function toolSearch(args) {
 
 function toolPack(args) {
   const pocketDir = getPocketDir();
+  // 契约模式：与 CLI 共用 buildContract，不复制任何编排逻辑。
+  if (args.contract === true) {
+    try {
+      const contract = buildContract(pocketDir, args.task, {
+        maxChars: args.maxChars,
+        maxItems: args.limit,
+        hardBudgetRatio: args.hardBudgetRatio,
+      });
+      return {
+        content: [{ type: 'text', text: contract.body }],
+        structuredContent: {
+          snapshotId: contract.snapshotId,
+          verdict: contract.verdict,
+          reasonCodes: contract.reasonCodes,
+          hardConstraints: contract.hardConstraints,
+          openQuestions: contract.openQuestions,
+          omittedConstraintIds: contract.omittedConstraintIds,
+          budget: contract.budget,
+          receipt: contract.receipt,
+          ctxpack: contract.text,
+        },
+      };
+    } catch (e) {
+      return {
+        content: [{ type: 'text', text: `❌ Error: ${e.message}` }],
+        isError: true,
+      };
+    }
+  }
   try {
     const workingTree = args.noDiff === true
       ? { status: 'disabled', files: [] }
@@ -1826,6 +1957,74 @@ function toolPack(args) {
       isError: true,
     };
   }
+}
+
+function toolPreflight(args) {
+  const pocketDir = getPocketDir();
+  try {
+    const report = buildPreflight(pocketDir, args.task, {
+      maxChars: args.maxChars,
+      maxItems: args.limit,
+      hardBudgetRatio: args.hardBudgetRatio,
+    });
+    const lines = [
+      `Preflight: ${report.verdict}` +
+        (report.reasonCodes.length > 0 ? ` · ${report.reasonCodes.join(', ')}` : ''),
+      `Snapshot: ${report.snapshotId}`,
+      `Working tree: ${report.workingTree.status === 'available'
+        ? `${report.workingTree.dirty ? 'dirty' : 'clean'} · ${report.workingTree.changedFiles.length} changed · ${report.workingTree.branch || '(detached)'}`
+        : report.workingTree.status}`,
+      `Quality: ${report.quality.ok ? 'PASS' : 'FAIL'} · ${report.quality.summary.blockers} blocker(s) · ${report.quality.summary.advisories} advisory`,
+      `Hard constraints: ${report.contract.hardConstraints.length}` +
+        (report.contract.omittedConstraintIds.length > 0
+          ? ` (+${report.contract.omittedConstraintIds.length} omitted)`
+          : ''),
+      `Open questions: ${report.contract.openQuestions.length}`,
+    ];
+    for (const item of report.contract.hardConstraints.slice(0, 10)) {
+      lines.push(`- [${item.kind}] ${item.text} (${item.source})`);
+    }
+    return {
+      content: [{ type: 'text', text: lines.join('\n') }],
+      structuredContent: {
+        snapshotId: report.snapshotId,
+        workingTree: report.workingTree,
+        quality: report.quality,
+        contract: report.contract,
+        verdict: report.verdict,
+        reasonCodes: report.reasonCodes,
+      },
+    };
+  } catch (e) {
+    return {
+      content: [{ type: 'text', text: `❌ Error: ${e.message}` }],
+      isError: true,
+    };
+  }
+}
+
+function toolContractVerify(args) {
+  const pocketDir = getPocketDir();
+  if (!args.file) {
+    return {
+      content: [{ type: 'text', text: '❌ Error: file is required' }],
+      isError: true,
+    };
+  }
+  const result = verifyCtxpack(pocketDir, path.resolve(args.file), {
+    projectDir: getProjectRoot(pocketDir),
+  });
+  const lines = [
+    `Contract verify: ${result.valid ? 'VALID' : 'INVALID'}` +
+      (result.recordedVerdict ? ` · recorded ${result.recordedVerdict}` : ''),
+    ...(result.error ? [`Error: ${result.error}`] : []),
+    ...(result.reasonCodes.length > 0 ? [`Reasons: ${result.reasonCodes.join(', ')}`] : []),
+  ];
+  return {
+    content: [{ type: 'text', text: lines.join('\n') }],
+    structuredContent: result,
+    isError: !result.ok,
+  };
 }
 
 function toolReview(args) {
@@ -2024,9 +2223,45 @@ function toolCheckConflicts() {
 
 // --- Derived link graph (Phase 1) ---
 
+function toolIntent(args) {
+  const pocketDir = getPocketDir();
+  let result;
+  if (args.action === 'open') {
+    result = intentLedger.openIntent(pocketDir, {
+      intentId: args.intentId,
+      claimId: args.claimId,
+      author: args.author,
+      files: args.files,
+      baseSnapshotId: args.baseSnapshotId,
+      ttlMinutes: args.ttlMinutes,
+    });
+  } else if (args.action === 'close') {
+    result = intentLedger.closeIntent(pocketDir, args.intentId);
+  } else if (args.action === 'list') {
+    result = intentLedger.listIntents(pocketDir);
+  } else {
+    result = { ok: false, error: 'Unknown intent action: ' + args.action };
+  }
+  return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], isError: result.ok === false };
+}
+
 function toolGraph(args) {
   const pocketDir = getPocketDir();
   const action = args.action === undefined ? 'view' : String(args.action);
+  if (['show', 'path', 'impact', 'timeline', 'diff', 'lint'].includes(action)) {
+    let query;
+    if (action === 'show') query = graphQuery.show(pocketDir, args.nodeId);
+    else if (action === 'path') query = graphQuery.path(pocketDir, args.from, args.to);
+    else if (action === 'impact') query = graphQuery.impact(pocketDir, args.target, {
+      depth: args.depth,
+      maxNodes: args.maxNodes,
+      maxVisited: args.maxVisited,
+    });
+    else if (action === 'timeline') query = graphQuery.timeline(pocketDir, { scope: args.scope, asOf: args.asOf });
+    else if (action === 'diff') query = graphQuery.diffContract(args.contractA, args.contractB);
+    else query = graphQuery.lint(pocketDir);
+    return { content: [{ type: 'text', text: JSON.stringify(query, null, 2) }], isError: query.ok === false };
+  }
   const typeFilter = args.type === undefined || args.type === null || String(args.type).trim() === ''
     ? null
     : String(args.type).trim();
@@ -2959,6 +3194,9 @@ function toolMerge(args) {
       from,
       dryRun: !!args.dryRun,
       includeArchive: !!args.includeArchive,
+      planId: args.planId,
+      baseSnapshotHash: args.baseSnapshotHash,
+      approved: args.approved === true,
     });
   } catch (e) {
     return { content: [{ type: 'text', text: '❌ Error: ' + e.message }], isError: true };

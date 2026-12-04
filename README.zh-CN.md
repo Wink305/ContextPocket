@@ -1,14 +1,14 @@
-# ContextPocket 3.5
+# ContextPocket 3.6
 
 > **属于项目的 AI 编码记忆。** 把重要决策、证据和工作上下文留在仓库中，让不同会话、模型和工具都能接着做。
 
 [English](README.md) · [文档](docs/) · [更新日志](CHANGELOG.md) · [安全政策](SECURITY.md)
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](LICENSE)
-[![Version: 3.5 family](https://img.shields.io/badge/version-3.5%20family-blueviolet.svg)](CHANGELOG.md)
+[![Version: 3.6 family](https://img.shields.io/badge/version-3.6%20family-blueviolet.svg)](CHANGELOG.md)
 [![Pocket format: v2](https://img.shields.io/badge/pocket-v2-blue.svg)](docs/format-spec.md)
 
-> 仓库和包元数据已切换到 **3.5 家族**。quan / xi / yuan 三个稳定版均已发布 GitHub Release 归档；npm registry 仍没有这些包，请从[发布页](https://github.com/Wink305/ContextPocket/releases)下载归档，或在 clone 后执行 `npm link`。
+> 仓库和包元数据已切换到 **3.6 家族**。quan / xi / yuan 三个稳定版均已发布 GitHub Release 归档；npm registry 仍没有这些包，请从[发布页](https://github.com/Wink305/ContextPocket/releases)下载归档，或在 clone 后执行 `npm link`。
 
 ## 为什么需要 ContextPocket
 
@@ -19,21 +19,22 @@ AI 会话会遗忘，项目记忆不该属于某个聊天供应商、账号或�
 - 为后续会话生成简洁交接，或按当前任务编译带引用的上下文。
 - 连接轮次、文件、需求、决策与知识，支持追查“为什么这样改”。
 - 复核更正、不确定性和证据质量，不静默改写历史。
+- 3.7 工作树新增稳定 CP-EVENT 身份、记录时间与事实有效时间切片、Node Graph v2、有界图查询和本地 intent 账本；现有 v2 口袋无需迁移到 v3。
 
 **Markdown 是唯一真相源。** 搜索索引、关系图等都是派生缓存。运行时零依赖；默认不调用模型，也不会上传项目记忆。
 
-## 3.5 家族版本
+## 3.6 家族版本
 
 所有版本共用 `ContextPocket/` 目录和 v2 口袋格式，切换版本不需要迁移数据。
 
 | 版本 | 包名 / 命令 | 面向场景 | 能力范围 |
 |---|---|---|---|
 | **xi 溪** | `context-pocket-xi` | 小项目、个人轻量记忆 | 5 个核心文件；11 条 CLI 命令和 MCP 工具；不写派生缓存 |
-| **quan 泉** | `context-pocket-quan` | 通用项目记忆、跨会话协作 | 10 个核心文件；31 条 CLI 命令和 MCP 工具；索引、关系图、复核与任务上下文 |
+| **quan 泉** | `context-pocket-quan` | 通用项目记忆、跨会话协作 | 10 个核心文件；33 条 CLI 命令和 MCP 工具；索引、关系图、复核、任务上下文与工作契约 |
 | **yuan 渊** | `context-pocket-yuan` | 多口袋仓库与长期攻坚 | 11 条命令和 MCP 工具；工作区、repo map、跨口袋上下文与审计 |
 | **hai 海** | `context-pocket-hai` | 团队协作 | 规划中；尚无可安装命令或工具 |
 
-家族命名为 **ContextPocket-3.5-Xi**、**ContextPocket-3.5-Quan**、**ContextPocket-3.5-Yuan**、**ContextPocket-3.5-Hai**。前三个稳定版已发布归档；`hai` 目前是设计方向，不是可用发行包。
+家族命名为 **ContextPocket-3.6-Xi**、**ContextPocket-3.6-Quan**、**ContextPocket-3.6-Yuan**、**ContextPocket-3.6-Hai**。前三个稳定版已发布归档；`hai` 目前是设计方向，不是可用发行包。
 
 ## 快速开始
 
@@ -44,7 +45,10 @@ npm link
 context-pocket-quan bootstrap --dir /path/to/your/project
 context-pocket-quan status --dir /path/to/your/project
 context-pocket-quan pack "token refresh behavior" --audit --trust --dir /path/to/your/project
+context-pocket-quan preflight "token refresh behavior" --dir /path/to/your/project
 ```
+
+`preflight` 在开工前回答一个问题——**GO**、**ASK** 还是 **STOP**——并且只采集一次快照：Git 工作树、记忆质量门禁与上下文契约都基于同一时刻。硬约束（红线、`[veto]`、未解决的 `[failure]`、阻塞冲突）有独立预算车道，绝不会被静默截断；放不下就是 STOP，并完整列出每一条被省略的约束。`pack --contract --out task.ctxpack.md` 产出可携带的契约文件，`contract verify task.ctxpack.md` 判断它是否仍然描述当前快照。两者都是显式入口：默认 `pack` 的行为与 JSON schema 不变。
 
 `npm link` 注册 `context-pocket-quan` 和 `context-pocket-quan-mcp`。旧命令别名 `context-pocket` 与 `context-pocket-lite` 已在 3.2 移除。这些包**尚未发布到 npm registry，此前也一次都没有发布到 npm registry**；请从 GitHub Release 归档下载，或从 clone 安装。
 
@@ -69,7 +73,7 @@ MCP 客户端使用 stdio server：
 
 首次 `bootstrap` 会创建口袋与初始文件；CLI/MCP 遇到已有 Pocket 时会成功的幂等跳过（退 0），Pocket 文件与历史不会被覆盖。`--no-hub` 只跳过本次 bootstrap 登记；后续写入仍可能登记或更新项目的 hub 条目。运行 `context-pocket-quan help` 或 `context-pocket-quan help <command>` 查看命令说明。
 
-## 3.5 的核心能力
+## 3.6 的核心能力
 
 ### 带来源的上下文编译（quan）
 
@@ -113,7 +117,9 @@ Xi 保留更小的接口：直接扫描 Markdown、运行时派生关系图、�
 | `context-pocket-quan status ` | 查看口袋状态摘要 |
 | `context-pocket-quan recall ` / `context-pocket-quan diff ` | 回看轮次或比较两轮变化 |
 | `context-pocket-quan search ` / `context-pocket-quan pack ` / `context-pocket-quan why ` | 搜证据、编译任务上下文或追溯文件 |
-| `context-pocket-quan graph ` / `context-pocket-quan check-conflicts ` | 查看关系图或潜在冲突 |
+| `context-pocket-quan preflight ` | 开工前门禁：工作树 + 质量 + 上下文契约 |
+| `context-pocket-quan contract verify ` | 校验 `.ctxpack.md` 内嵌回执是否仍然成立 |
+| `context-pocket-quan graph ` / `context-pocket-quan intent ` / `context-pocket-quan check-conflicts ` | 查询 v2 图、登记本地写入意图或检查潜在冲突 |
 | `context-pocket-quan log append ` / `context-pocket-quan log amend ` | 记录轮次或补充缺失小节 |
 | `context-pocket-quan absolute add ` / `context-pocket-quan req add ` / `context-pocket-quan decision add ` | 记录红线、需求或决策 |
 | `context-pocket-quan state update ` / `context-pocket-quan preferences update ` / `context-pocket-quan code-map update ` | 更新当前状态、偏好或代码地图 |
@@ -123,8 +129,10 @@ Xi 保留更小的接口：直接扫描 Markdown、运行时派生关系图、�
 
 ## 数据、兼容性与安全
 
-- 口袋格式仍为 `v2`；3.5 包版本线不改变磁盘数据结构。
-- 口袋是可读、可移植的 Markdown；派生缓存可以删除并重建。
+- 口袋格式仍为 `v2`；3.6 包版本线不改变磁盘数据结构，也不要求迁移。
+- 口袋是可读、可移植的 Markdown；派生缓存可以删除并重建，Node Graph v1 是纯派生投影，同一份 Markdown 可重建出字节相同的结果。
+- 契约模式只读：不刷新搜索索引、不写图缓存；唯一的写入是显式给出的 `--out`。
+- `.ctxpack.md` 回执证明完整性与漂移，不证明记忆内容客观为真；3.6 不做签名或身份系统。
 - `verify` 会扫描凭据形状，但只是纵深防御，不保证检出所有秘密。不要把密钥或个人隐私写进口袋。
 - `CONTEXTPOCKET_SEMANTIC_PROVIDER` 指向的是可执行代码，不是沙箱；配置前必须审查。
 - ContextPocket 不加密口袋；能读取仓库的人也能读取其中的记忆。

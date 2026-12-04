@@ -18,10 +18,14 @@ function checkMemoryQuality(pocketDir, options = {}) {
   const blockers = health.results.filter((item) =>
     item.severity === SEVERITY.ERROR && BLOCKING_CATEGORIES.has(item.category)
   );
-  const changedFiles = [...new Set((options.changedFiles || [])
+  // 快照作用域优先于显式 changedFiles：同一请求里 Git 只该被采集一次。
+  const snapshotFiles = options.snapshot && options.snapshot.git
+    ? options.snapshot.git.changedFiles
+    : null;
+  const changedFiles = [...new Set((snapshotFiles || options.changedFiles || [])
     .filter((file) => typeof file === 'string' && file.trim())
     .map((file) => file.replace(/\\/g, '/')))];
-  const review = reviewMemory(pocketDir, { changedFiles });
+  const review = reviewMemory(pocketDir, { changedFiles, snapshot: options.snapshot });
   let advisories;
   if (changedFiles.length > 0) {
     const changed = new Set(changedFiles.map((file) => file.toLowerCase()));
@@ -39,6 +43,9 @@ function checkMemoryQuality(pocketDir, options = {}) {
   return {
     schema: 'memory-quality/1',
     ok: blockers.length === 0,
+    // 质量结论属于哪一份快照：没有这个字段，preflight 里的 quality 与 contract
+    // 就无法证明它们看的是同一版记忆。
+    snapshotId: options.snapshot ? options.snapshot.snapshotId : null,
     blockers,
     advisories,
     scope: changedFiles.length > 0 ? { type: 'incremental', changedFiles } : { type: 'full' },

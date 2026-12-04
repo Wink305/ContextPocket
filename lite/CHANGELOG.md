@@ -1,6 +1,14 @@
-# ContextPocket Xi — 3.5 Changelog
+# ContextPocket Xi — 3.6 Changelog
 
-本文件记录 Xi 的 3.5 发布状态。包版本已同步到 `3.5`，3.5 Release 归档已发布，仍未上 npm registry。
+本文件记录 Xi 的 3.6 发布状态。包版本已同步到 `3.6`，3.6 Release 归档已发布，仍未上 npm registry。
+
+## [3.6] - 2026-12-04
+
+- 主包 3.6 新增 `memory-snapshot` / `node-graph` / `context-contract` 与 `preflight`、`contract verify`、`pack --contract`，以及稳定事件 ID、投影内核、Graph v2、双时间与 intent 账本。**这些能力都不进入 Xi**：Xi 仍是 5 个核心文件、11 条命令、11 个 MCP 工具。
+- Xi 只同步共享核心中与它相关的部分（`files.js`、`working-tree.js` 的既有入口保持不变）；`memory-ir.js` / `memory-quality.js` 的新增参数是可选的，Xi 不传即维持原行为。
+- Xi 继续零缓存、只读：不写搜索索引、不写图缓存，也不提供契约回执。需要工作契约与漂移校验时用 quan。
+- Xi 保持只读兼容、零新增依赖，并继续可读取带 `CP-EVENT` 的 v2 Markdown，但不解析为新增强语义节点。
+- 数据格式仍为 v2，3.6 不要求任何迁移；同一 pocket 在 Xi 与 quan 之间读写仍然兼容。
 
 ## [3.5] - 2026-12-02
 

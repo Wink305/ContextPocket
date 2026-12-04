@@ -29,6 +29,30 @@
 yuan 用工作区根的 `knowledge/index.md` + `knowledge/K-*.md`（多口袋）。知识层缺省时
 完全不存在，工具不得自动创建；它的 Markdown 是内容与 Sources 的真相源，索引与图只是派生缓存。
 
+## 3.6 兼容结构（仍属 data format v2）
+
+新写入的 T-block / fix block 可以在块头后保留独立结构行：
+
+```text
+--- CP-EVENT: evt_<32位十六进制> | parent: evt_<32位十六进制> | at: 2026-12-03T20:30:00+08:00 ---
+```
+
+- `T<n>` 只负责显示顺序；`eventId` 是稳定身份。
+- `CP-EVENT` 不替换 T-block，不要求自动补写旧事件。
+- amend / archive / repair / merge 必须保留原行；repair 只重排显示 T号。
+- 无显式行的旧事件使用确定性 legacy 派生 ID，不能把两个独立同内容旧事件误认为同一事件。
+
+`### Attachments` 可显式声明项目绑定：
+
+```text
+test:tests/cache.test.js
+workflow:.github/workflows/ci.yml
+symbol:src/cache.js#refreshCache
+commit:<sha>
+```
+
+`test:` / `workflow:` 只表示声明关联，不表示已通过；只有显式验证结果才能生成强 `verifies`。
+
 ## 2. T 编号（硬规则）
 
 1. 从 `T1` 开始，正整数，**永久递增**；不重用、不留空洞补号。

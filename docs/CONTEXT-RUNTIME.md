@@ -18,6 +18,27 @@ are read-only with respect to memory sources.
 
 Semantic retrieval is opt-in. The default remains deterministic BM25. When
 enabled, semantic and lexical rankings are combined with reciprocal-rank fusion
+
+## 3.6 projection and graph runtime
+
+The projection kernel rebuilds Memory IR, Node Graph v2, contract and optional
+search/index views from one memory snapshot. It is read-only; deleting derived
+caches cannot change Markdown truth and rebuilding them must produce the same
+projection digest.
+
+CP-EVENT supplies stable event identity. `recordedAt` answers when the system
+knew an event, while `validFrom` / `validTo` answer when a fact was valid in the
+project world. Missing explicit time remains unknown; legacy sequence order is
+display metadata, never a fabricated timestamp.
+
+Node Graph v2 keeps 3.6 legacy IDs and adds Commit, Test, Workflow and Symbol
+nodes. Test/workflow Attachment bindings are declarations, not pass/fail facts.
+Graph queries are shared by CLI and MCP: `show`, `path`, `impact`, `timeline`,
+`diff`, and `lint`. Impact traversal is depth/node/visited bounded.
+
+Intent entries live only at `.contextpocket/intents.jsonl` as collaboration
+state. Merge previews contain a planId and base snapshot hash; apply is explicit
+and refuses stale or mismatched plans. Markdown remains the only content truth.
 (`k=60`); lexical-only matches and semantic-only matches retain stable citations.
 Semantic candidates are bounded to 5,000 indexed memory documents. Their vectors
 are cached only in the running process; no embedding data is written to the
@@ -60,6 +81,107 @@ separate lineage relation. `scope` currently identifies pocket-local claims.
 These are derived review fields, not a Pocket format migration. Date-only or
 stated-text timestamps remain as precise as their source; the runtime does not
 infer dates from file mtimes or decide whether a changed file invalidates a claim.
+
+## Evidence snapshots
+
+`shared/memory-snapshot.js` builds the identity that `pack`, `review`, `quality`
+and `preflight` share, so one request cannot describe three different moments.
+
+A snapshot records:
+
+- Git HEAD, branch, dirty state, changed files, a `changedFilesHash` over the
+  sorted list, and a `--shortstat` summary;
+- a normalized SHA-256 (BOM stripped, CRLF→LF) for every Markdown file in the
+  pocket root, plus `memoryDigest` over the sorted `(path, hash)` pairs;
+- the projection versions in use (`memory-ir/2`, `node-graph/v1`,
+  `context-contract/v1`);
+- one compiled Memory IR and one derived link graph, passed by reference so
+  callers do not re-parse.
+
+`snapshotId` covers projection versions + Git HEAD + `changedFilesHash` +
+`memoryDigest` only. Branch names and diff text are readable metadata, not
+identity. Normalizing line endings and the BOM keeps a checkout on Windows and
+one on Linux at the same digest; any real content change breaks it.
+
+Snapshots are read-only. They never refresh the search index or the graph cache,
+and they are not a second source of truth — deleting them loses nothing.
+
+## Node Graph v1
+
+`shared/node-graph.js` projects the existing link graph into a typed graph. It
+does not replace legacy node ids: every node keeps `legacyId` (for example
+`event:T1` → `T1`, `file:src/a.ts` → `file:src/a.ts`), so `recall`, `why` and
+`graph` behave exactly as before.
+
+Node types are `Event` (T-block / fix / ADR / R / K), `Claim` (memory-ir claim
+ids), `Evidence` (source file, Git snapshot), `File` (repo-relative path) and
+`Contract` (the current work contract). Edge types are `supports`, `refutes`,
+`supersedes`, `corrects`, `affects`, `verifies` and `violates`; each carries
+`source`, `evidenceStrength` and `scope`.
+
+`verifies` and `violates` are emitted only from explicit evidence. In 3.6 the
+only such evidence is a user-written `[veto]` tag, which becomes a `violates`
+edge into the Contract node. Structural legacy relations (`opened-in`,
+`tagged`, `last-changed`, `duplicate-of`) are counted as unmapped rather than
+forced into a semantic meaning they do not have.
+
+The projection is deterministic: nodes sort by id, edges by
+`(type, from, to)`, and comparison is by code unit rather than `localeCompare`
+so ICU versions cannot change the bytes. Deleting every cache and rebuilding
+produces an identical graph.
+
+## Context contracts
+
+`shared/context-contract.js` compiles a work contract from one snapshot:
+
+| Lane | Contents | Behaviour |
+|---|---|---|
+| Hard constraints | `absolute.md` red lines, `[veto]`, unresolved `[failure]`, unresolved conflicts, blocking quality findings | Reserved budget (default 40%), never crowded out by background |
+| Open questions | missing evidence, stale conclusions, declared uncertainties, explicit `[open-question]` | Triggers ASK |
+| Background | pack evidence for the task | Uses the remainder; may be shortened |
+
+If the hard constraints do not fit their lane the verdict is STOP with
+`HARD_CONSTRAINT_OVER_BUDGET` and `HARD_CONSTRAINT_OMITTED`, and
+`omittedConstraintIds` lists every omitted constraint — `included + omitted`
+always equals the full set. The invariant is at compile time, not in prose:
+**the product's hard-constraint set must cover the snapshot's hard-constraint
+set.**
+
+Verdict priority is STOP > ASK > GO. Reason codes are stable:
+`STALE_SNAPSHOT`, `INVALID_RECEIPT`, `HARD_CONSTRAINT_OVER_BUDGET`,
+`HARD_CONSTRAINT_OMITTED`, `UNRESOLVED_CONFLICT`, `MISSING_EVIDENCE`,
+`STALE_EVIDENCE`, `QUALITY_BLOCKER`. An empty memory and weak-only evidence can
+never produce GO.
+
+Failure memory is explicit, not inferred: `[failure]`, `[veto]` and
+`[open-question]` are ordinary T-block tags. An unresolved item rides the hard
+lane; an explicit `Corrects T<n>:` line or a `supersedes` relation closes it,
+and closed items move to `closedConstraints` instead of disappearing. There is
+no separate FailureDB, and no command in Markdown is ever executed.
+
+## Receipts and verification
+
+`pack --contract --out <file>.ctxpack.md` writes a human/agent-readable body
+followed by an HTML comment holding a `contextpocket-receipt/v1` JSON object.
+The receipt binds `snapshotId`, Git HEAD, `changedFilesHash`, `memoryDigest`,
+the included `constraints`, `omittedConstraintIds`, `verdict`, `reasonCodes`
+and `bodySha256`. The same snapshot and policy produce byte-identical receipts:
+keys are canonicalized, arrays sorted by code unit, and no timestamp is added.
+
+`contract verify <file>` recomputes the body hash and the current identity:
+
+- body hash mismatch → `INVALID_RECEIPT`;
+- memory digest or HEAD change → `STALE_SNAPSHOT`;
+- an in-scope repo file whose hash changed → `STALE_EVIDENCE`.
+
+Scope is explicit rather than guessed. `scope.memory` is every Markdown file in
+the pocket; `scope.files` is the repo files directly `affects`-linked from the
+events that back the included constraints. Working-tree changes outside that
+scope are reported under `drift.outOfScope` but do not invalidate the receipt —
+the rule is written down, not inferred from filenames.
+
+A receipt proves completeness and drift. It does not prove the memory is
+objectively true, and 3.6 ships no signature or identity system.
 
 ## Retrieval regression evaluation
 
