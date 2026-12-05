@@ -1,12 +1,12 @@
 {
   "edition": "quan",
   "package": "context-pocket-quan",
-  "family": "3.6",
+  "family": "3.7",
   "status": "stable",
   "dataFormat": "v2",
   "coreFiles": 10,
-  "commands": 34,
-  "tools": 34,
+  "commands": 37,
+  "tools": 37,
   "modes": [
     "solo",
     "agent"

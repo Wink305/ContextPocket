@@ -34,7 +34,7 @@ const SNAPSHOT_SCHEMA = 'memory-snapshot/v1';
  */
 const PROJECTION = {
   ir: 'memory-ir/2',
-  graph: 'node-graph/v2',
+  graph: 'node-graph/v3',
   contract: 'context-contract/v1',
   temporal: 'temporal/v1',
   kernel: 'projection-kernel/v1',

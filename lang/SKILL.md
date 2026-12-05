@@ -6,7 +6,7 @@ description: >
   a sourced knowledge base (K notes), budgeted context assembly, audit / recap / decay /
   forget / consolidate, and local PR/CI capture on top of the standard ContextPocket/
   Markdown format. Per-turn recording stays in quan / xi; yuan reads and organises.
-version: 3.6
+version: 3.7
 format: v1
 tags: [dev-tools, context, memory, workspace, repo-map, agent-handoff]
 ---
@@ -21,7 +21,7 @@ tags: [dev-tools, context, memory, workspace, repo-map, agent-handoff]
 > Yuan does **not** replace it. If you are recording a turn, use quan / xi.
 > This file tells you how to read, search and maintain **several pockets at once**.
 >
-> **Status**: 3.6 family — 11 commands / 11 MCP tools, including workspace memory review and approved ChangeSets. The 3.6 release archive is published.
+> **Status**: 3.7 family — 11 command groups / 11 MCP tools, including workspace memory review and approved ChangeSets. The `ContextPocket-3.7-Yuan` GitHub Release is published; npm is not.
 > Still not published to npm; install from a release archive or a git clone.
 
 ---

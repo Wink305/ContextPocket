@@ -622,7 +622,7 @@ test('cli: status --json reports the archive threshold it reads', () => {
 test('cli: help --json lists every command, and the docs list them too', () => {
   const json = parseJsonLine(runCli(['help', '--json']));
   const commands = json.groups.reduce((acc, g) => acc.concat(g.commands.map((c) => c.command)), []);
-  assert.strictEqual(commands.length, 34, 'help 与 main() 分发的命令数必须一致：\n' + commands.join(', '));
+  assert.strictEqual(commands.length, 37, 'help 与 main() 分发的命令数必须一致：\n' + commands.join(', '));
   assert.ok(!commands.some((c) => c === 'help'), 'help 自己不进清单');
 
   // 人类版与 JSON 版由同一张表渲染，两者不能漂移

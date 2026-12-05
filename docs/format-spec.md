@@ -29,7 +29,7 @@
 yuan 用工作区根的 `knowledge/index.md` + `knowledge/K-*.md`（多口袋）。知识层缺省时
 完全不存在，工具不得自动创建；它的 Markdown 是内容与 Sources 的真相源，索引与图只是派生缓存。
 
-## 3.6 兼容结构（仍属 data format v2）
+## 3.7 兼容结构（仍属 data format v2）
 
 新写入的 T-block / fix block 可以在块头后保留独立结构行：
 
@@ -52,6 +52,26 @@ commit:<sha>
 ```
 
 `test:` / `workflow:` 只表示声明关联，不表示已通过；只有显式验证结果才能生成强 `verifies`。
+
+### 可选的 `constitution.md`（3.7，仍属 v2）
+
+`constitution.md` 是可选的声明式规则文件，**不是核心文件**，缺省时完全不存在，
+工具不得自动创建（只有用户显式执行 `constitution --init` 才会写模板）。
+它由一段人读的说明加一个机器可读块组成：
+
+```text
+<!-- contextpocket-constitution/v1
+{ "schema": "constitution/v1", "rules": [ { "id": "rule:no-runtime-deps", ... } ] }
+-->
+```
+
+- 块内是 JSON 数据，不是代码；工具不 eval、不 `new Function`、不执行任何命令。
+- 规则只能使用固定的算子集合（`file-exists` / `file-absent` / `json-path-absent` /
+  `json-path-equals` / `claim-present` / `claim-absent` / `edge-absent` /
+  `changed-files-none`），未列出的算子一律 `unknown`。
+- 求值结果只有 `satisfied` / `violated` / `unknown`；证据不足是 `unknown`，不是"通过"。
+- 该文件会被纳入 pocket 根目录 Markdown 的哈希范围（与 `absolute.md` 等同等待遇），
+  因此改动它会让旧的 `.ctxpack.md` 回执失效——这是期望行为。
 
 ## 2. T 编号（硬规则）
 

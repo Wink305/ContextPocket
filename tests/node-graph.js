@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * 3.7 Node Graph v2：节点/边形状、3.6 legacy 映射、确定性与可重建。
+ * 3.7 Node Graph v3：节点/边形状、3.6 legacy 映射、确定性与可重建。
  */
 
 const path = require('path');
@@ -24,7 +24,7 @@ test('node graph: every node carries the standard fields and a legacy id where o
   const { pocketDir } = makeLinkedPocket('node-graph-shape');
   const graph = graphOf(pocketDir);
 
-  assert.strictEqual(graph.schema, 'node-graph/v2');
+  assert.strictEqual(graph.schema, 'node-graph/v3');
   assert.ok(graph.nodes.length > 0);
   for (const node of graph.nodes) {
     for (const field of NODE_FIELDS) {

@@ -134,22 +134,21 @@ test('Lite metrics stay below the full package and exact T-id search skips unrel
 
   const measured = [
     ['core files', liteCoreFiles, mainCoreFiles, 5, 10],
-    ['CLI commands', liteCommands, mainCommands, 11, 34],
-    ['MCP tools', liteMcpTools, mainMcpTools, 11, 34],
-    // 3.6 工作树：新增 shared/memory-snapshot.js、shared/node-graph.js、
-    // shared/context-contract.js（各一份 lib/ 副本）与 lib/preflight.js，
-    // 再加上 shared/event-id.js、intent.js、temporal.js、projection-kernel.js、
-    // graph-query.js 与 docs/ROADMAP.md、两份交接文档（现归档在 docs/dev-notes/handoff/）。
-    // 按 npm pack --dry-run 实测回填；Lite 侧不变（它只同步 files.js）。
-    ['package files', litePack.files, mainPack.files, 34, 103],
+    ['CLI commands', liteCommands, mainCommands, 11, 37],
+    ['MCP tools', liteMcpTools, mainMcpTools, 11, 37],
+    // 3.7 工作树：新增 shared/constitution.js、counterfactual.js、gardener.js
+    // （各一份 lib/ + lang/lib/ 副本）、docs/HANDOFF-3.7-CAUSAL.md，
+    // 以及 lang/README.md 扩写。按 npm pack --dry-run 实测回填；
+    // Lite 侧不变（新模块只同步 lib 与 lang/lib，不进 lite/lib）。
+    ['package files', litePack.files, mainPack.files, 34, 107],
     ['cold-start module count', liteModules, mainModules, 20, null],
     // 475.4 / 82：README 收缩后是 453.9 / 77；新增 scripts/release.js（发版自动化）、
     // 3.0 转正文档、benchmark 脚本、shared/rank.js、shared/mcp-runtime.js、
     // shared/graph-core.js 与记忆沉淀的 lib/knowledge*.js 后按实测回填。
     // 3.3 加入首用引导和 Agent 写入契约后按 npm pack --dry-run 实测回填：
     // Archive sizes follow the rewritten 3.5 edition docs and current context-runtime features.
-    // 3.6 加入快照 / 节点图 / 契约三个模块与 preflight 后按实测回填。
-    ['package size kB', litePack.sizeKb, mainPack.sizeKb, 134.3, 563.7],
+    // 3.7 加入宪法 / 反事实 / 园丁三个模块、Node Graph v3 与 lang README 扩写后按实测回填。
+    ['package size kB', litePack.sizeKb, mainPack.sizeKb, 134.9, 603.1],
   ];
   for (const [label, liteValue, mainValue, expectedLite, expectedMain] of measured) {
     assert.ok(liteValue < mainValue, `${label}: Lite ${liteValue} must be below full ${mainValue}`);

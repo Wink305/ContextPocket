@@ -28,6 +28,9 @@ const { checkMemoryQuality } = require('./lib/memory-quality');
 const { prepareChangeSet, previewChangeSet, applyChangeSet } = require('./lib/memory-changeset');
 const { listChangedFiles, listDiffFiles } = require('./lib/working-tree');
 const graphQuery = require('./lib/graph-query');
+const constitution = require('./lib/constitution');
+const counterfactual = require('./lib/counterfactual');
+const gardener = require('./lib/gardener');
 const intentLedger = require('./lib/intent');
 
 // MCP 是常驻进程：同一个口袋的 parseAll 结果按源文件签名缓存，减少大口袋重复解析。
@@ -570,6 +573,76 @@ const TOOLS = [
           type: 'number',
           description: 'view only — max edges to return (default 100; 0 = all). CLI equivalent: --limit',
           default: 100,
+        },
+        explain: {
+          type: 'boolean',
+          description: 'impact only — return the grouped, evidence-backed radius report instead of the raw closure (CLI equivalent: --explain)',
+          default: false,
+        },
+      },
+    },
+  },
+  {
+    name: 'context_pocket_constitution',
+    description: TOOL_DESCRIPTIONS.context_pocket_constitution,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        init: {
+          type: 'boolean',
+          description: 'Write a starter constitution.md when the file is absent (an existing constitution is never overwritten)',
+          default: false,
+        },
+        strict: {
+          type: 'boolean',
+          description: 'Treat warn-severity violations as failures (CLI equivalent: --strict)',
+          default: false,
+        },
+      },
+    },
+  },
+  {
+    name: 'context_pocket_counterfactual',
+    description: TOOL_DESCRIPTIONS.context_pocket_counterfactual,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        scenario: {
+          type: 'object',
+          description: 'Scenario object with schema counterfactual-scenario/v1 and a branches array',
+        },
+        scenarioPath: {
+          type: 'string',
+          description: 'Path to a scenario JSON file (alternative to scenario)',
+        },
+        task: {
+          type: 'string',
+          description: 'Override scenario.task',
+        },
+        depth: { type: 'number', default: 3 },
+        maxNodes: { type: 'number', default: 100 },
+        maxVisited: { type: 'number', default: 1000 },
+      },
+    },
+  },
+  {
+    name: 'context_pocket_gardener',
+    description: TOOL_DESCRIPTIONS.context_pocket_gardener,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        propose: {
+          type: 'boolean',
+          description: 'Build and preview a ChangeSet instead of only scanning (CLI equivalent: --propose)',
+          default: false,
+        },
+        out: {
+          type: 'string',
+          description: 'Write the ChangeSet JSON to this path so it can be applied with context_pocket_review',
+        },
+        now: {
+          type: 'string',
+          description: 'Fixed createdAt for reproducible proposals',
         },
       },
     },
@@ -1267,6 +1340,15 @@ function handleToolCall(name, args) {
         break;
       case 'context_pocket_graph':
         result = toolGraph(args || {});
+        break;
+      case 'context_pocket_constitution':
+        result = toolConstitution(args || {});
+        break;
+      case 'context_pocket_counterfactual':
+        result = toolCounterfactual(args || {});
+        break;
+      case 'context_pocket_gardener':
+        result = toolGardener(args || {});
         break;
       case 'context_pocket_intent':
         result = toolIntent(args || {});
@@ -2223,6 +2305,48 @@ function toolCheckConflicts() {
 
 // --- Derived link graph (Phase 1) ---
 
+function toolConstitution(args) {
+  const pocketDir = getPocketDir();
+  if (args.init) {
+    const created = constitution.initConstitution(pocketDir);
+    return { content: [{ type: 'text', text: JSON.stringify(created, null, 2) }] };
+  }
+  const report = constitution.checkConstitution(pocketDir);
+  const failed = args.strict ? report.counts.violated : report.counts.blocking;
+  return {
+    content: [{ type: 'text', text: JSON.stringify(report, null, 2) }],
+    isError: failed > 0,
+  };
+}
+
+function toolCounterfactual(args) {
+  const pocketDir = getPocketDir();
+  const source = args.scenario || args.scenarioPath;
+  if (!source) {
+    return { content: [{ type: 'text', text: '❌ Error: pass scenario (object) or scenarioPath (file).' }], isError: true };
+  }
+  const result = counterfactual.runCounterfactual(pocketDir, source, {
+    task: args.task,
+    depth: args.depth,
+    maxNodes: args.maxNodes,
+    maxVisited: args.maxVisited,
+  });
+  return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+}
+
+function toolGardener(args) {
+  const pocketDir = getPocketDir();
+  const result = args.propose
+    ? gardener.propose(pocketDir, { now: args.now })
+    : gardener.scan(pocketDir);
+  if (args.out && result.changeSet) {
+    fs.writeFileSync(path.resolve(String(args.out)), JSON.stringify(result.changeSet, null, 2) + '\n', 'utf-8');
+  }
+  const payload = Object.assign({}, result);
+  if (args.out && result.changeSet) payload.out = path.resolve(String(args.out));
+  return { content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }], isError: result.ok === false };
+}
+
 function toolIntent(args) {
   const pocketDir = getPocketDir();
   let result;
@@ -2252,11 +2376,19 @@ function toolGraph(args) {
     let query;
     if (action === 'show') query = graphQuery.show(pocketDir, args.nodeId);
     else if (action === 'path') query = graphQuery.path(pocketDir, args.from, args.to);
-    else if (action === 'impact') query = graphQuery.impact(pocketDir, args.target, {
-      depth: args.depth,
-      maxNodes: args.maxNodes,
-      maxVisited: args.maxVisited,
-    });
+    else if (action === 'impact') {
+      query = args.explain
+        ? graphQuery.impactReport(pocketDir, args.target, {
+          depth: args.depth,
+          maxNodes: args.maxNodes,
+          maxVisited: args.maxVisited,
+        })
+        : graphQuery.impact(pocketDir, args.target, {
+          depth: args.depth,
+          maxNodes: args.maxNodes,
+          maxVisited: args.maxVisited,
+        });
+    }
     else if (action === 'timeline') query = graphQuery.timeline(pocketDir, { scope: args.scope, asOf: args.asOf });
     else if (action === 'diff') query = graphQuery.diffContract(args.contractA, args.contractB);
     else query = graphQuery.lint(pocketDir);

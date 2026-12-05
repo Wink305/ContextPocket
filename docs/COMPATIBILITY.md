@@ -96,4 +96,4 @@ read: [CONVENTIONS.md]  # 创建一个 CONVENTIONS.md,内容写"用大白话提�
 
 ---
 
-最后更新:2026（对应 skill 3.6 + 统一证据快照 / Context Contract / preflight + 稳定事件 ID 与投影内核 + Node Graph v2 与图查询 + intent 账本；CLI 子命令与 MCP 工具各 34 个）
+最后更新:2026（对应 skill 3.7 + 统一证据快照 / Context Contract / preflight + 稳定事件 ID 与投影内核 + Node Graph v3 与图查询 + intent 账本 + 反事实实验室 / 影响半径 / 项目宪法 / Memory Gardener；CLI 子命令与 MCP 工具各 37 个）

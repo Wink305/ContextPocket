@@ -37,7 +37,7 @@ test('memory snapshot: identical inputs produce the same id and digest, and repe
   assert.strictEqual(canonicalJson(first.ir.assertions), canonicalJson(second.ir.assertions));
   // 投影版本必须写进快照：否则"同一份快照"这句话无法验证。
   assert.strictEqual(first.projection.ir, 'memory-ir/2');
-  assert.strictEqual(first.projection.graph, 'node-graph/v2');
+  assert.strictEqual(first.projection.graph, 'node-graph/v3');
   assert.strictEqual(first.projection.contract, 'context-contract/v1');
 });
 

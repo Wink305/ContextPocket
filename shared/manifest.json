@@ -2,12 +2,15 @@
   "files": [
     "budget.js",
     "constants.js",
+    "constitution.js",
     "context-contract.js",
     "core.js",
+    "counterfactual.js",
     "edition.js",
     "event-id.js",
     "fields.js",
     "files.js",
+    "gardener.js",
     "graph-core.js",
     "handoff-path.js",
     "indexer.js",
@@ -56,11 +59,19 @@
       "lib",
       "lang/lib"
     ],
+    "constitution.js": [
+      "lib",
+      "lang/lib"
+    ],
     "context-contract.js": [
       "lib",
       "lang/lib"
     ],
     "core.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "counterfactual.js": [
       "lib",
       "lang/lib"
     ],
@@ -72,6 +83,10 @@
     "files.js": [
       "lib",
       "lite/lib",
+      "lang/lib"
+    ],
+    "gardener.js": [
+      "lib",
       "lang/lib"
     ],
     "graph-core.js": [

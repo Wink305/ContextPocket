@@ -19,9 +19,9 @@ are read-only with respect to memory sources.
 Semantic retrieval is opt-in. The default remains deterministic BM25. When
 enabled, semantic and lexical rankings are combined with reciprocal-rank fusion
 
-## 3.6 projection and graph runtime
+## 3.7 projection and graph runtime
 
-The projection kernel rebuilds Memory IR, Node Graph v2, contract and optional
+The projection kernel rebuilds Memory IR, Node Graph v3, contract and optional
 search/index views from one memory snapshot. It is read-only; deleting derived
 caches cannot change Markdown truth and rebuilding them must produce the same
 projection digest.
@@ -31,10 +31,33 @@ knew an event, while `validFrom` / `validTo` answer when a fact was valid in the
 project world. Missing explicit time remains unknown; legacy sequence order is
 display metadata, never a fabricated timestamp.
 
-Node Graph v2 keeps 3.6 legacy IDs and adds Commit, Test, Workflow and Symbol
-nodes. Test/workflow Attachment bindings are declarations, not pass/fail facts.
+Node Graph v3 keeps 3.6 legacy IDs and adds Commit, Test, Workflow, Symbol, Rule,
+Hypothesis and Impact nodes. Test/workflow Attachment bindings are declarations,
+not pass/fail facts. `decided-in` maps to `depends-on` in v3 so an ADR is
+reachable from the turn that decided it — without that edge the impact radius
+can never answer "which ADRs need re-review".
+
+Rule nodes come from `constitution.md`. A violated rule emits a `violates` edge
+to the file or claim it names; a satisfied rule emits nothing, because a rule
+passing is not evidence that any claim is true.
+
+Hypothesis and Impact nodes only exist in the overlay returned by the
+counterfactual lab and `impact --explain`. They are always `status:
+hypothetical` with `provenance.hypothetical: true` and are never merged into the
+real graph.
+
 Graph queries are shared by CLI and MCP: `show`, `path`, `impact`, `timeline`,
-`diff`, and `lint`. Impact traversal is depth/node/visited bounded.
+`diff`, and `lint`. Impact traversal is depth/node/visited bounded and reports
+truncation. Its `direction` is `out` by default; `impact --explain` uses `both`,
+because the consequences of changing a file are recorded on inbound edges
+(`event --affects--> file`). The explain report groups overturned claims, ADRs
+to re-review, invalidated test evidence, requirements at risk and contracts in
+scope, and lists evidence gaps separately: weak evidence, single-source claims,
+nodes without a source, and truncation.
+
+`diffContract` accepts either a graph snapshot or a real contract. For a real
+contract it also diffs reason codes and open questions, so a verdict change can
+be explained rather than merely announced.
 
 Intent entries live only at `.contextpocket/intents.jsonl` as collaboration
 state. Merge previews contain a planId and base snapshot hash; apply is explicit
@@ -93,7 +116,7 @@ A snapshot records:
   sorted list, and a `--shortstat` summary;
 - a normalized SHA-256 (BOM stripped, CRLF→LF) for every Markdown file in the
   pocket root, plus `memoryDigest` over the sorted `(path, hash)` pairs;
-- the projection versions in use (`memory-ir/2`, `node-graph/v1`,
+- the projection versions in use (`memory-ir/2`, `node-graph/v3`,
   `context-contract/v1`);
 - one compiled Memory IR and one derived link graph, passed by reference so
   callers do not re-parse.
@@ -102,6 +125,11 @@ A snapshot records:
 `memoryDigest` only. Branch names and diff text are readable metadata, not
 identity. Normalizing line endings and the BOM keeps a checkout on Windows and
 one on Linux at the same digest; any real content change breaks it.
+
+Advancing the graph projection from v1 to v3 changes `snapshotId`, so a receipt
+created under 3.6 fails `contract verify` with `STALE_SNAPSHOT` after this
+projection update, even if the memory and repository are otherwise unchanged.
+This identifies a projection-version change, not memory drift.
 
 Snapshots are read-only. They never refresh the search index or the graph cache,
 and they are not a second source of truth — deleting them loses nothing.
@@ -119,7 +147,7 @@ ids), `Evidence` (source file, Git snapshot), `File` (repo-relative path) and
 `supersedes`, `corrects`, `affects`, `verifies` and `violates`; each carries
 `source`, `evidenceStrength` and `scope`.
 
-`verifies` and `violates` are emitted only from explicit evidence. In 3.6 the
+`verifies` and `violates` are emitted only from explicit evidence. In 3.7 the
 only such evidence is a user-written `[veto]` tag, which becomes a `violates`
 edge into the Contract node. Structural legacy relations (`opened-in`,
 `tagged`, `last-changed`, `duplicate-of`) are counted as unmapped rather than
@@ -181,7 +209,7 @@ scope are reported under `drift.outOfScope` but do not invalidate the receipt �
 the rule is written down, not inferred from filenames.
 
 A receipt proves completeness and drift. It does not prove the memory is
-objectively true, and 3.6 ships no signature or identity system.
+objectively true, and 3.7 ships no signature or identity system.
 
 ## Retrieval regression evaluation
 
