@@ -53,15 +53,15 @@ commit:<sha>
 
 `test:` / `workflow:` 只表示声明关联，不表示已通过；只有显式验证结果才能生成强 `verifies`。
 
-### 可选的 `constitution.md`（3.7，仍属 v2）
+### 可选的 `policy.md`（3.7，仍属 v2）
 
-`constitution.md` 是可选的声明式规则文件，**不是核心文件**，缺省时完全不存在，
-工具不得自动创建（只有用户显式执行 `constitution --init` 才会写模板）。
+`policy.md` 是可选的声明式规则文件，**不是核心文件**，缺省时完全不存在；
+只有用户显式执行 `policy --init` 才会创建模板。
 它由一段人读的说明加一个机器可读块组成：
 
 ```text
-<!-- contextpocket-constitution/v1
-{ "schema": "constitution/v1", "rules": [ { "id": "rule:no-runtime-deps", ... } ] }
+<!-- contextpocket-policy/v1
+{ "schema": "project-policy/v1", "rules": [ { "id": "rule:no-runtime-deps", ... } ] }
 -->
 ```
 

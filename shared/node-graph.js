@@ -12,9 +12,9 @@
  * 3.6 的契约需要这些字段才能决定 GO / ASK / STOP。
  *
  * v3 只做一件事：把"治理"与"推演"也变成图上的事实 ——
- *   Rule        声明式宪法规则（来自 constitution.md），违反时出 violates 边；
+ *   Rule        声明式项目规则（来自 policy.md），违反时出 violates 边；
  *   Hypothesis  反事实分支（**永远** status=hypothetical，不进主图）；
- *   Impact      影响半径的预测结果（同样只存在于 overlay 里）。
+ *   Impact      影响分析的预测结果（同样只存在于 overlay 里）。
  *
  * 铁律：
  *   - 不替换旧图 ID：每个节点都保留 legacyId，recall / why / graph 的行为不变；
@@ -62,7 +62,7 @@ const EDGE_FIELDS = [
 // 宁可少一条边，也不把"曾在某轮被打开"说成"支持某条结论"。
 //
 // `decided-in` 在 v3 里改判为 `depends-on`：ADR 是在某一轮被决定的，
-// 那一轮的代码变了，这条决策就该重审。没有这条边，影响半径永远走不到
+// 那一轮的代码变了，这条决策就该重审。没有这条边，影响分析无法识别
 // "哪些 ADR 需要重审"——而那正是 3.7 核心体验里点名要回答的问题。
 const EDGE_MAP = {
   'modifies': 'affects',
@@ -173,7 +173,7 @@ function edgeStrength(edge) {
 
 function scopeForNode(node, pocketDir) {
   // 3.6 只有一种真实作用域：整个口袋。文件节点收窄到它的路径，
-  // 这样 4.0 的影响半径才有地方挂"哪些结论依赖这个文件"。
+  // 这样影响分析才有地方挂"哪些结论依赖这个文件"。
   if (node.type === 'file' && node.id.indexOf('file:') === 0) return 'file:' + node.id.slice(5);
   return 'pocket';
 }
@@ -480,23 +480,23 @@ function buildNodeGraph(pocketDir, options = {}) {
     }
   }
 
-  // ---- Rule 节点与 violates 边：宪法规则是图上的真实事实，不是假设 ----
-  // 规则来自 constitution.md 的声明式块；这里只把"规则存在"和"规则被违反"
-  // 投影成节点与边，求值本身在 constitution.js 里做（同一份 snapshot）。
+  // ---- Rule 节点与 violates 边：项目规则是图上的真实事实，不是假设 ----
+  // 规则来自 policy.md 的声明式块；这里只把"规则存在"和"规则被违反"
+  // 投影成节点与边，求值本身在规则检查模块里做（同一份 snapshot）。
   // 满足的规则**不出 verifies 边**：一条规则通过并不等于某个 claim 为真，
   // 把两者混在一起会让 verifies 失去"显式验证证据"的含义。
   const provisional = {
     nodes: [...nodes.values()],
     edges: [...edges.values()],
   };
-  const constitution = resolveConstitution(pocketDir, options, ir, legacy, provisional);
-  for (const rule of constitution.rules || []) {
+  const projectPolicy = resolvePolicy(pocketDir, options, ir, legacy, provisional);
+  for (const rule of projectPolicy.rules || []) {
     if (rule.problems && rule.problems.length > 0) continue;
     addNode(baseNode({
       id: ruleNodeId(rule),
       type: 'Rule',
       label: rule.title || rule.id,
-      source: 'constitution.md',
+      source: 'policy.md',
       recordedAt: null,
       validFrom: null,
       validTo: null,
@@ -514,7 +514,7 @@ function buildNodeGraph(pocketDir, options = {}) {
       legacyId: null,
     }));
   }
-  for (const rule of (constitution.rules || [])) {
+  for (const rule of (projectPolicy.rules || [])) {
     if (rule.status !== 'violated') continue;
     const from = ruleNodeId(rule);
     const target = violationTarget(rule);
@@ -523,7 +523,7 @@ function buildNodeGraph(pocketDir, options = {}) {
       from,
       to: target,
       type: 'violates',
-      source: 'constitution.md',
+      source: 'policy.md',
       evidenceStrength: 'strong',
       scope: 'project',
       recordedAt: null,
@@ -673,35 +673,35 @@ function violationTarget(rule) {
 }
 
 /**
- * 在**同一份**快照上求值宪法。
+ * 在**同一份**快照上求值项目规则。
  *
  * 规则求值需要 git（changed-files-none）、IR（claim-*）与图（edge-absent），
  * 而图正在构建中 —— 所以这里把"已经建好的节点与边"作为 provisional 图传进去。
  * 用真实快照时直接复用；裸调用 buildNodeGraph 时补一次轻量身份快照，
  * 而不是把 git 当成空数组（那会让 changed-files-none 假装通过）。
  */
-function resolveConstitution(pocketDir, options, ir, legacy, provisional) {
-  const { CONSTITUTION_FILE, checkConstitution } = require('./constitution');
-  if (!fs.existsSync(path.join(pocketDir, CONSTITUTION_FILE))) return { rules: [], errors: [] };
-  if (options.constitution) return options.constitution;
+function resolvePolicy(pocketDir, options, ir, legacy, provisional) {
+  const { POLICY_FILE, checkPolicy } = require('./policy');
+  if (!fs.existsSync(path.join(pocketDir, POLICY_FILE))) return { rules: [], errors: [] };
+  if (options.policy) return options.policy;
   const base = options.snapshot || require('./memory-snapshot').snapshotIdentity(pocketDir);
   const ctx = Object.assign({}, base, {
     ir: base.ir || ir,
     legacyGraph: base.legacyGraph || legacy,
     nodeGraph: provisional,
   });
-  return checkConstitution(pocketDir, { snapshot: ctx });
+  return checkPolicy(pocketDir, { snapshot: ctx });
 }
 
 /**
- * 把反事实分支与影响报告投影成假设节点/边。
+ * 把场景分支与影响报告投影成假设节点/边。
  *
  * 这是 v3 里唯一允许产出 Hypothesis / Impact 的地方，产物**永远**标记
  * status=hypothetical、provenance.hypothetical=true，并且只作为独立 overlay
  * 返回 —— 绝不合并进 buildNodeGraph 的真实图。删掉它不丢任何事实。
  *
  * @param {object} baseGraph 真实图（用于判断哪些 claim 真的存在）
- * @param {object} result counterfactual.run 的结果
+ * @param {object} result scenario.run 的结果
  * @returns {{schema:string, hypothetical:boolean, nodes:object[], edges:object[], stats:object}}
  */
 function buildHypothesisOverlay(baseGraph, result) {
@@ -726,7 +726,7 @@ function buildHypothesisOverlay(baseGraph, result) {
       id,
       type: 'Hypothesis',
       label: branch.label || branch.id,
-      source: 'counterfactual',
+      source: 'scenario',
       recordedAt: null,
       validFrom: null,
       validTo: null,
@@ -751,7 +751,7 @@ function buildHypothesisOverlay(baseGraph, result) {
         id: impactId,
         type: 'Impact',
         label: 'impact of ' + report.target,
-        source: 'counterfactual',
+        source: 'scenario',
         recordedAt: null,
         validFrom: null,
         validTo: null,
@@ -770,7 +770,7 @@ function buildHypothesisOverlay(baseGraph, result) {
         from: id,
         to: impactId,
         type: 'predicts',
-        source: 'counterfactual',
+        source: 'scenario',
         evidenceStrength: 'inferred',
         scope: 'task',
         recordedAt: null,
@@ -784,7 +784,7 @@ function buildHypothesisOverlay(baseGraph, result) {
           from: impactId,
           to: claimId,
           type: 'hypothetical',
-          source: 'counterfactual',
+          source: 'scenario',
           evidenceStrength: 'inferred',
           scope: 'task',
           recordedAt: null,
@@ -802,7 +802,7 @@ function buildHypothesisOverlay(baseGraph, result) {
         from: id,
         to: claimId,
         type: 'hypothetical',
-        source: 'counterfactual',
+        source: 'scenario',
         evidenceStrength: 'inferred',
         scope: 'task',
         recordedAt: null,

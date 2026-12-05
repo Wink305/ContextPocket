@@ -61,6 +61,15 @@ test('shared core: the sync script stays wired to the same manifest', () => {
   assert.ok(script.includes('manifest.targets'), 'sync-core.js 必须按 manifest 同步，不能写死版本目录');
 });
 
+test('Yuan Quan runtime mirror is checked by its deterministic sync script', () => {
+  const script = path.join(ROOT, 'scripts', 'sync-yuan-quan.js');
+  const result = execFileSync(process.execPath, [script], {
+    cwd: ROOT,
+    encoding: 'utf8',
+  });
+  assert.match(result, /sync-yuan-quan: ok/);
+});
+
 test('3.7 family: package names, version lines and installability are declared', () => {
   const editions = [
     ['package.json', 'context-pocket-quan', 'stable'],
@@ -106,16 +115,19 @@ test('3.7 family: install docs match the shipped bins and unpublished registry s
     {
       pkg: 'package.json',
       docs: ['README.md', 'README.zh-CN.md'],
+      changelog: 'CHANGELOG.md',
       bins: ['context-pocket-quan', 'context-pocket-quan-mcp'],
     },
     {
       pkg: 'lite/package.json',
       docs: ['lite/README.md'],
+      changelog: 'CHANGELOG.md',
       bins: ['context-pocket-xi', 'context-pocket-xi-mcp'],
     },
     {
       pkg: 'lang/package.json',
       docs: ['lang/README.md'],
+      changelog: 'CHANGELOG.md',
       bins: ['context-pocket-yuan', 'context-pocket-yuan-mcp'],
     },
   ];
@@ -124,6 +136,8 @@ test('3.7 family: install docs match the shipped bins and unpublished registry s
     const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, edition.pkg), 'utf8'));
     assert.deepStrictEqual(Object.keys(pkg.bin).sort(), [...edition.bins].sort(),
       edition.pkg + ' 不能重新声明已移除的旧命令别名');
+    assert.ok(pkg.files.includes(edition.changelog),
+      edition.pkg + ' 必须把对应版本的更新日志包含在发布包中');
 
     for (const [name, rel] of Object.entries(pkg.bin)) {
       assert.ok(fs.existsSync(path.join(ROOT, path.dirname(edition.pkg), rel)),
@@ -204,13 +218,13 @@ test('edition manifests match the commands, files and modes each package ships',
   assert.strictEqual(langVersion.EDITION, 'yuan');
 
   const stable = [
-    ['edition.json', 'package.json', 'bin/context-pocket.js', 'quan', constants.CORE_FILES.length, 37],
-    ['lite/edition.json', 'lite/package.json', 'lite/bin/context-pocket-lite.js', 'xi', liteConstants.LITE_CORE_FILES.length, 11],
+    ['edition.json', 'package.json', 'bin/context-pocket.js', 'quan', constants.CORE_FILES.length, 37, 37],
+    ['lite/edition.json', 'lite/package.json', 'lite/bin/context-pocket-lite.js', 'xi', liteConstants.LITE_CORE_FILES.length, 11, 11],
     // yuan 复用 shared/ 核心，没有自己的一套 constants 清单；coreFiles 传 null 表示跳过该断言
-    ['lang/edition.json', 'lang/package.json', 'lang/bin/context-pocket-yuan.js', 'yuan', null, 11],
+    ['lang/edition.json', 'lang/package.json', 'lang/bin/context-pocket-yuan.js', 'yuan', null, 12, 48],
   ];
 
-  for (const [editionRel, pkgRel, binRel, name, coreFiles, commands] of stable) {
+  for (const [editionRel, pkgRel, binRel, name, coreFiles, commands, tools] of stable) {
     const edition = JSON.parse(fs.readFileSync(path.join(ROOT, editionRel), 'utf8'));
     const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, pkgRel), 'utf8'));
     assert.strictEqual(edition.edition, name, editionRel + ' 的 edition 必须是 ' + name);
@@ -222,7 +236,7 @@ test('edition manifests match the commands, files and modes each package ships',
       assert.strictEqual(edition.coreFiles, coreFiles, editionRel + ' 的 coreFiles 与 constants 不一致');
     }
     assert.strictEqual(edition.commands, commands, editionRel + ' 的 commands 与契约不一致');
-    assert.strictEqual(edition.tools, edition.commands, editionRel + ' 的 tools 必须与 commands 对齐');
+    assert.strictEqual(edition.tools, tools, editionRel + ' 的 tools 与发布契约不一致');
     assert.ok(Array.isArray(edition.modes) && edition.modes.length > 0, editionRel + ' 必须声明版本内模式');
     assert.strictEqual(edition.plannedCommands, undefined,
       editionRel + ' 转 stable 后不能再保留 plannedCommands（API 已冻结）');

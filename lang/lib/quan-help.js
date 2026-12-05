@@ -1,0 +1,1069 @@
+'use strict';
+
+/**
+ * ContextPocket — 帮助文本单源
+ *
+ * 帮助文本承诺的行为是契约：说好了 `state update` 零参能用，入口就不能拒收
+ * （1.2.2 的 P3 缺陷就是"帮助说能、守卫说不能"）。此前同一段说明在
+ * CLI 各命令的 --help 与 MCP 工具描述里各存一份，改一处漏一处不会报错，
+ * 只会让某个入口开始说谎。
+ *
+ * 现在文本只在这里定义一次：
+ *   - COMMAND_HELP          —— CLI `context-pocket-quan <command> --help` 的全部输出
+ *   - HELP_GROUPS/OPTIONS   —— `context-pocket-quan help` 主帮助页（人类与 --json 同源渲染）
+ *   - TOOL_DESCRIPTIONS     —— MCP tools/list 的工具级描述
+ *   - SERVER_INSTRUCTIONS   —— MCP initialize 回包的 instructions
+ * 入口只做渲染（颜色、排版），不许再内联文本。tests/help.js 钉着
+ * "各入口输出 === 本文件内容"，任何一处私自改写都会红。
+ */
+
+// ============================================================
+// 主帮助页（context-pocket-quan help）
+// ============================================================
+
+const HELP_GROUPS = [
+  {
+    group: 'Setup commands',
+    commands: [
+      ['bootstrap', 'Initialize ContextPocket/ in your project'],
+      ['install-hook', 'Install git pre-commit hook (sync + verify)'],
+      ['uninstall-hook', 'Uninstall git pre-commit hook'],
+    ],
+  },
+  {
+    group: 'Inspection commands',
+    commands: [
+      ['verify', 'Run health check on ContextPocket/ (--drift for tree-scanning drift checks)'],
+      ['review', 'Review sourced corrections, conflicts, uncertain claims and possible staleness (read-only)'],
+      ['sync', 'Git safety net: detect/auto-record unlogged changes'],
+      ['status', 'Show current status summary'],
+      ['recall <T-id>', 'Show one T-block in full; without a T-id, --since/--until/--from/--to list a window of turns'],
+      ['diff <Ta> <Tb>', 'Compare two T-blocks (reqs/ADRs/files)'],
+      ['search <kw>', 'Search turns + ADRs + reqs + prefs + knowledge (--type, --expand for graph context)'],
+      ['pack <task>', 'Compile bounded task context with source citations (read-only; --contract adds a verified work contract)'],
+      ['preflight', 'Pre-work gate: working tree + memory quality + context contract from one snapshot (optional task argument)'],
+      ['contract verify <file>', 'Verify the embedded receipt of a .ctxpack.md against the current snapshot'],
+      ['why <file>', 'Reverse lookup; --expand follows related graph nodes'],
+      ['graph', 'Node Graph v3: show / path / impact analysis / timeline / diff / lint; rebuild / verify manage the JSONL cache'],
+      ['policy', 'Evaluate declarative project rules from policy.md (satisfied / violated / unknown); --init writes a starter file'],
+      ['scenario', 'Compare work-contract results for isolated scenario branches; never writes memory or Git'],
+      ['memory-diagnostics', 'Find stale sources, orphan references, duplicates and conflicts; --propose creates a reviewable ChangeSet'],
+      ['intent', 'Manage local intent ledger entries: open, list, close (claim/file overlap and TTL)'],
+      ['check-conflicts', 'Scan for conflicts across 6 dimensions'],
+    ],
+  },
+  {
+    group: 'Write commands',
+    commands: [
+      ['log append', 'Append a new T-block to log.md'],
+      ['log amend <Tn>', 'Fill in MISSING sections of an existing T-block'],
+      ['absolute add', 'Append a 🔒 red-line entry to absolute.md'],
+      ['req add', 'Add a new requirement'],
+      ['decision add', 'Add a new ADR entry'],
+      ['state update', 'Update state.md (summary/next-step/pitfall)'],
+      ['preferences update', 'Update preferences.md (key/value)'],
+      ['code-map update', 'Rescan project, diff A/M/R/D changes, suggest descriptions; update code-map.md'],
+      ['handoff', 'Generate handoff.md'],
+    ],
+  },
+  {
+    group: 'Long-term memory commands',
+    commands: [
+      ['index', 'Build/refresh the search index (--rebuild to force)'],
+      ['distill', 'Distill old turns into a digest report; --knowledge/--apply promotes K notes (--dry-run, --recent-keep)'],
+      ['import', 'Import past agent sessions as T-blocks (claude-code/codex)'],
+      ['merge', 'Merge another pocket: turns + ADRs + requirements + red lines + prefs (--from)'],
+      ['hub', 'Cross-project registry + read-only search + global prefs (~/.contextpocket)'],
+    ],
+  },
+  {
+    group: 'Maintenance commands',
+    commands: [
+      ['archive', 'Archive old T-blocks to log-archive.md'],
+      ['repair', 'Renumber duplicate T-ids (multi-agent merge) and list stale references'],
+      ['migrate', 'Migrate data format to new version'],
+    ],
+  },
+];
+
+/** 名称列宽（含尾随空格），人类帮助与测试用同一个常量对齐 */
+const HELP_COL = 20;
+
+const HELP_OPTIONS = [
+  ['--dir <path>', 'Specify project directory (default: cwd)'],
+  ['--json', 'Machine-readable output: one JSON line on stdout, no colors, same exit codes (1 on verify errors / critical conflicts)'],
+  ['--edition-mode <solo|agent>', 'quan mode: solo = human-driven (default); agent = no interactive prompts and no ANSI colors'],
+  ['--version', 'Print the installed version and exit (aliases: -v, "context-pocket-quan version"); works without a ContextPocket/ directory'],
+];
+
+// ============================================================
+// 各命令 --help（键 = 命令名；argv = 触发它要敲的参数，测试按它跑子进程）
+// ============================================================
+
+const COMMAND_HELP = {
+  "bootstrap": { argv: ["bootstrap"], text: `
+  Usage: context-pocket-quan bootstrap [options]
+
+  Initialize ContextPocket/ directory with template files.
+  Nothing is overwritten: if ContextPocket/ already exists this is a no-op
+  (exit 0) — read index.md + state.md and keep recording.
+
+  Options:
+    --project-type <type>  Project type: frontend/backend/fullstack/data/mobile
+                           (auto-detected if not specified)
+    --mode <full|lite>     full = all 10 core files; lite = 5 core files (default: full)
+    --language <zh|en>     Default language for tags and prompts (default: zh)
+    --gitignore <bool>     true = ignore ContextPocket/ in .gitignore (default);
+                           false = commit ContextPocket/ (sync across machines via git)
+    --no-hub               Do not register this project during this bootstrap call.
+                           By default every bootstrap registers the pocket there; use this for
+                           throwaway directories, script runs and CI. Later writes may still
+                           register or update the project's hub entry. Run the same command
+                           without it to register now.
+    --dir <path>           Project directory (default: cwd)
+` },
+  "verify": { argv: ["verify"], text: `
+  Usage: context-pocket-quan verify [options]
+
+  Run health check on ContextPocket/. 15 checks by default: file existence, T/R/ADR id
+  continuity, T-block section format, reference integrity, index consistency, code-map drift,
+  handoff staleness, header T agreement, implausible ids, log size vs archive_at, the
+  credential/PII scan, format-version lag, and attachment existence — a "### Attachments"
+  line naming a file that is not on disk is an ERROR. Placeholders (<...>), URLs, absolute
+  paths, paths that leave the pocket (../) and entries already written as
+  "[missing: T<n> <file>]" are skipped, so the check reports only what the record claims and
+  the disk does not have.
+
+  The credential scan decides severity by what a leak costs: vendor-shaped keys
+  (sk-ant-…, AKIA…, ghp_…, private-key blocks, JWT) are ERRORS — they block pre-commit and
+  make archive/migrate refuse. Personal data (ID numbers, card numbers, phone numbers,
+  password: xxxx) is a WARNING and never blocks a commit. Findings print a masked prefix
+  only. Set "- secret_scan: false" in config.md to switch the check off.
+
+  Options:
+    --quiet             Only show errors and warnings
+    --drift             Enable the two tree-scanning checks (slower than default):
+                        1) cognition drift — paths mentioned in recent T-blocks vs working tree
+                        2) code newer than log — files whose mtime is later than the last record,
+                           which catches unlogged edits in projects that aren't a git repo
+                        (1) is inspired by AOCI-CODE's cognition refresh.
+                        Both are WARNING-only, so pre-commit never blocks on them.
+    --drift-last-n <N>  How many recent T-blocks to compare (default: 5)
+    --dir <path>        Project directory
+` },
+  "review": { argv: ["review"], text: `
+  Usage: context-pocket-quan review [--limit <N>] [--check] [--diff-base <ref>] [--json]
+
+  Review source-backed memory signals: explicit corrections and superseded
+  decisions, declared uncertainty or disputes, missing structured knowledge
+  sources, and later edits to files mentioned by older turns. Later file edits
+  are suggestions to review, never proof that a memory is stale.
+
+  This command is read-only. It does not rewrite Markdown or refresh derived
+  caches. Markdown remains the source of truth; the claim/evidence model is
+  rebuilt deterministically from the Pocket each run.
+
+  Options:
+    --limit <N>   Maximum findings to print (default: 50, maximum: 200)
+    --check       Apply the deterministic memory-quality gate; exit 1 on broken
+                  evidence references, malformed claims, or invalid knowledge
+    --diff-base   With --check, scope advisory findings to files changed since
+                  this Git ref; blocking source-integrity checks remain global
+    --json        Emit one machine-readable JSON line
+    --dir <path>  Project directory
+` },
+  "sync": { argv: ["sync"], text: `
+  Usage: context-pocket-quan sync [options]
+
+  Git safety net: detect staged file changes that were NOT recorded in recent
+  T-blocks (the "agent forgot to log" case), and optionally auto-record them.
+
+  By default this is report-only (no writes). The pre-commit hook runs
+  "context-pocket-quan sync --auto" before "verify" so missed turns get filled.
+
+  Coverage is judged on evidence strength: a staged file counts as recorded only
+  if its path appears in a recent T-block's Action section. A file that shows up
+  elsewhere (Uncertain / Attachments / Conflicts / Pitfalls) still counts as
+  unrecorded, but the report names the turn and section that mentioned it, since
+  the right fix there is "log amend T<n> --action" rather than a new [auto] block.
+
+  Options:
+    --auto             Auto-record unlogged staged files as a [auto] T-block
+    --dry-run          Show the plan without writing anything
+    --last-n <N>       Look back over the last N T-blocks when checking coverage (default: 5)
+    --quiet            One-line summary (used by the pre-commit hook)
+    --dir <path>       Project directory
+` },
+  "status": { argv: ["status"], text: `
+  Usage: context-pocket-quan status [options]
+
+  Show current status summary: latest T, requirement counts, decisions, next steps.
+
+  Options:
+    --dir <path>   Project directory
+` },
+  "recall": { argv: ["recall"], text: `
+  Usage: context-pocket-quan recall <T-id> [options]
+         context-pocket-quan recall --since <T> [--until <T>] [--from <YYYY-MM-DD>] [--to <YYYY-MM-DD>] [options]
+
+  Show full details of one T-block, or list the turns inside a time window.
+  The two forms are mutually exclusive — a T-id and a window cannot be combined.
+  Window mode needs at least one window flag and lists T-blocks in T-id order
+  (oldest first); archived turns are included and marked "(archived)".
+  Correction blocks are not listed separately: read them via recall <T-id>.
+
+  With --with-context, a single-turn recall appends a read-only "Inbound
+  context" block: turns that referenced this one, later changes to the same
+  files, related ADRs, and the files it touched. The graph is derived from
+  log.md / decisions.md / code-map.md on every call — nothing is written.
+  It cannot be combined with window mode.
+
+  Window semantics are exactly the same as search: --since/--until filter by
+  T-id, --from/--to by the turn's WHEN date. A date window excludes turns
+  with no WHEN line (v1 pockets); a T-id window still includes them. Both are
+  closed intervals; an unusable date counts as "not given".
+
+  Options:
+    --t-id <n>     T-id as an option instead of positional (MCP name: tId).
+                   --t <n> and --id <n> are accepted aliases.
+    --since <T>    Window: only T-ids >= <T>           (MCP: sinceT)
+    --until <T>    Window: only T-ids <= <T>           (MCP: untilT)
+    --from <date>  Window: only turns on/after YYYY-MM-DD  (MCP: fromDate)
+    --to <date>    Window: only turns on/before YYYY-MM-DD (MCP: toDate)
+    --limit <N>    Window: turns per page (default 50; 0 = all)
+    --offset <N>   Window: turns to skip before the page
+    --with-context Append read-only inbound context (single-turn mode only)
+                   (MCP: withContext; derived, writes nothing)
+    --rank         With --with-context: order each inbound bucket by graph
+                   relevance (personalized PageRank from this turn) instead of
+                   the default type order; requires --with-context
+    --dir <path>   Project directory
+` },
+  "diff": { argv: ["diff"], text: `
+  Usage: context-pocket-quan diff <T-a> <T-b>
+
+  Compare two T-blocks. Shows changes in requirements, decisions (ADRs), and files.
+
+  Options:
+    --t-a <n>      First T-block (MCP name: tA) — instead of the positional pair
+    --t-b <n>      Second T-block (MCP name: tB)
+    --dir <path>   Project directory
+` },
+  "search": { argv: ["search"], text: `
+  Usage: context-pocket-quan search <keyword> [--limit <N>] [--offset <N>] [--since <T>] [--until <T>] [--from <YYYY-MM-DD>] [--to <YYYY-MM-DD>] [--type <list>] [--expand <N>] [--as-of <T>]
+
+  Search T-blocks (gist + tags + every section, live log and archive), ADRs,
+  requirements, preference lines and knowledge (K) notes by keyword. It uses
+  the search index, and rebuilds it on the spot when the cache is missing,
+  corrupt, stale, or written by an older index format; only when even that fails
+  (read-only disk, the path is taken by something else) does it fall back to a
+  full scan. Every path returns the same matches in the same order, so paging
+  works either way.
+
+  Results are capped at 50 per page; the summary always reports the true total.
+
+  Time window (optional, applied before paging so the total is honest):
+    --since <T>     Only turns with T-id >= this number
+    --until <T>     Only turns with T-id <= this number
+    --from <date>   Only turns with WHEN on or after this day (YYYY-MM-DD)
+    --to   <date>   Only turns with WHEN on or before this day (YYYY-MM-DD)
+  T/FIX 文档带 --since/--until 过滤；日期窗口按块的 WHEN 结构行筛。
+  ADR / R / pref 只在 T 号窗口下保留，日期窗口下无时间字段的直接排除。
+
+  Options:
+    --limit <N>    Matches per page (default 50, 0 = all)
+    --offset <N>   Skip the first N matches (next page)
+    --type <list>  Comma-separated types: T, FIX, ADR, R, pref, K
+    --expand <N>   Append related graph nodes within 1–3 hops
+    --as-of <T>    Filter graph context to facts valid at this T-id; requires --expand
+    --rank [bm25]  bm25 = order the matches by BM25 (default stays field-weight
+                   order). Bare --rank / --rank graph = with --expand, order graph
+                   context by relevance (personalized PageRank) instead of hops.
+    --no-index     Skip the cached index and scan the markdown
+                   (Here it means "don't trust the cache for this query". On
+                    "log append" / "log amend" the same flag means "don't
+                    refresh the cache after this write" — markdown stays the
+                    source of truth either way, so search results don't change.)
+    --dir <path>   Project directory
+` },
+  "pack": { argv: ["pack", "token refresh"], text: `
+  Usage: context-pocket-quan pack <task> [--limit <N>] [--max-chars <N>] [--max-tokens <N>] [--expand <N>] [--trust] [--audit] [--semantic] [--no-index] [--no-diff]
+         context-pocket-quan pack <task> --contract [--out <file.ctxpack.md>] [--hard-budget-ratio <0-1>] [--json]
+
+  Compile a read-only context pack from the most relevant memory evidence.
+  Results use deterministic BM25 ranking and include a source citation for every
+  item. Opt-in --semantic fuses BM25 with a configured local embedding provider.
+  Git working-tree changes can pull in historical evidence about changed
+  files. The Unicode code-point budget is exact; --max-tokens is an explicitly
+  provider-neutral estimate, not an exact model tokenizer. Memory source files
+  are never written; derived search / graph caches may be refreshed.
+
+  --contract switches to the 3.6 work contract instead: one snapshot (Git +
+  Markdown hashes + one Memory IR), hard constraints in a reserved budget lane,
+  open questions, background in the remainder, and a GO / ASK / STOP verdict
+  with stable reason codes. Contract mode never refreshes the index or graph
+  cache, and --no-diff does not apply to it (drift detection needs the tree).
+
+  Options:
+    --limit <N>       Maximum matching items to consider (default 12; 1–100)
+    --max-chars <N>   Maximum rendered pack size (default 6000; 256–100000)
+    --max-tokens <N>  Optional estimated token ceiling (64–200000)
+    --expand <N>      Add sourced graph neighbors within 1–3 hops
+    --trust           Add explicit correction/supersession and cautious freshness signals
+    --audit           Explain evidence coverage, exclusions and leave-one-out budget impact
+    --semantic        Add optional local semantic retrieval (requires a configured provider)
+    --no-index        Search Markdown directly instead of using the derived index
+    --no-diff         Skip reading changed paths from Git
+    --contract        Emit a context contract with an embedded contextpocket-receipt/v1
+    --out <path>      With --contract: write the .ctxpack.md to this path
+    --hard-budget-ratio <r>  Share of the budget reserved for hard constraints (default 0.4)
+    --task <text>     Pass the task as an option instead of positional text
+    --dir <path>      Project directory
+
+  MCP equivalent: context_pocket_pack with task, limit, maxChars, maxTokens, expand, trust, audit, semantic, noDiff and contract.
+` },
+  "preflight": { argv: ["preflight"], text: `
+  Usage: context-pocket-quan preflight [task] [--max-chars <N>] [--limit <N>] [--hard-budget-ratio <r>] [--json]
+
+  Answer one question before work starts: may I act on this memory right now?
+
+  One snapshot feeds all three answers — the Git working tree, the memory
+  quality gate, and the context contract — so they cannot describe three
+  different moments. Output is { workingTree, quality, contract } plus the
+  contract verdict and reason codes.
+
+  Verdicts:
+    GO    snapshot valid, hard constraints complete, nothing blocking
+    ASK   unresolved conflict, missing evidence, stale conclusion or an explicit
+          open question — ask a human before continuing
+    STOP  snapshot drift, broken structure, or hard constraints that do not fit
+          the reserved budget (omittedConstraintIds lists every one of them)
+
+  Hard constraints are red lines from absolute.md, [veto] / [failure] T-blocks,
+  unresolved conflicts and blocking quality findings. An unresolved failure is
+  closed by an explicit correction or supersedes, never by silence.
+
+  Exit code is 0 for GO/ASK and 1 for STOP, so CI can gate on it.
+
+  MCP equivalent: context_pocket_preflight.
+` },
+  "contract verify": { argv: ["contract", "verify"], text: `
+  Usage: context-pocket-quan contract verify <file.ctxpack.md> [--json]
+
+  Verify that a .ctxpack.md still describes the current snapshot.
+
+  Checks: the embedded contextpocket-receipt/v1 block parses, bodySha256 matches
+  the Markdown body, the memory digest and Git HEAD are unchanged, and every
+  in-scope repo file still has the hash recorded in the receipt.
+
+  Scope is explicit, not guessed: memory = every Markdown file in the pocket;
+  files = repo files directly affected by the constraints in the receipt.
+  Working-tree changes outside that scope are reported but do not invalidate
+  the receipt.
+
+  A receipt proves completeness and drift. It does not prove the memory is
+  objectively true, and it is not a signature or an identity system.
+
+  Exit code: 0 valid, 1 invalid.
+
+  MCP equivalent: context_pocket_contract_verify.
+` },
+  "why": { argv: ["why"], text: `
+  Usage: context-pocket-quan why <file-path> [--limit <N>] [--expand <N>] [--as-of <T>]
+
+  Reverse lookup: which T-blocks mentioned this file path?
+  Inspired by ThoughtDAG's why_file/why_check tools.
+
+  Searches every T-block section (User, Action, Commits, Decisions & Constraints,
+  Pitfalls, Preferences, Conflicts, Attachments, Uncertain) and archived turns.
+
+  Each hit is labelled by evidence strength:
+    [changed]          the path appears in that turn's Action section
+    [mentioned only]   it appears elsewhere (Uncertain / Attachments / Conflicts …),
+                       which does NOT mean that turn modified the file
+  Turns that changed the file are listed first; within each group, most recent first.
+
+  Examples:
+    context-pocket-quan why lib/parser.js
+    context-pocket-quan why CHANGELOG.md --limit 5
+    context-pocket-quan why --file-path lib/parser.js    (same path, flag form)
+
+  Options:
+    --limit <N>       Max T-blocks to return (default: 10)
+    --expand <N>      Append related graph nodes within 1–3 hops
+    --as-of <T>       Filter graph context to facts valid at this T-id; requires --expand
+    --rank            With --expand: order graph context by relevance (personalized
+                      PageRank from the file hits) instead of hop distance; requires --expand
+    --dir <path>      Project directory
+    The path is normally the positional argument. As a flag it accepts
+    --file-path <p> (matching MCP filePath), --file <p> and -f <p>.
+` },
+  "check-conflicts": { argv: ["check-conflicts"], text: `
+  Usage: context-pocket-quan check-conflicts
+
+  Scan for conflicts across 6 dimensions:
+    1. Tech stack   2. Requirements   3. ADRs
+    4. Style        5. Deployment     6. 🔒 Absolute
+
+  Severity levels: critical / warning / info
+
+  Options:
+    --dir <path>   Project directory
+` },
+  "graph": { argv: ["graph"], text: `
+  Usage: context-pocket-quan graph [options]                  view the derived graph
+         context-pocket-quan graph rebuild                     force-rewrite the cache
+         context-pocket-quan graph verify                      cache-vs-source check
+         context-pocket-quan graph show <node-id>
+         context-pocket-quan graph path <from> <to>
+         context-pocket-quan graph impact <target> [--depth N] [--explain]
+         context-pocket-quan graph timeline [--scope <scope>] [--as-of <time>]
+         context-pocket-quan graph diff <contract-a> <contract-b>
+         context-pocket-quan graph lint
+
+  Show the link graph derived from log.md / log-archive.md /
+  decisions.md / requirements.md / code-map.md: turns, files, ADRs,
+  requirements, tags and the edges between them (modifies / mentions /
+  references / decided-in / supersedes / last-changed / tagged /
+  opened-in / completed-in / implements). Every edge carries its source
+  file, T-id and evidence strength; weak "mentions" edges are marked
+  and never count as changes.
+
+  Node Graph v3 adds three node types on top of that: Rule (declarative
+  rules from policy.md, with violates edges when one is broken),
+  Hypothesis and Impact (scenario branches and impact predictions).
+  Hypothesis and Impact nodes are ALWAYS status=hypothetical and only ever
+  appear in the overlay returned by scenario / impact --explain —
+  they are never merged into the real graph.
+
+  "graph impact" is bounded by depth, node and visited counts and always
+  reports truncation. --explain returns the impact analysis report instead
+  of the raw closure: affected claims, ADRs to re-review, invalidated test
+  evidence, contracts in scope, and an explicit list of evidence gaps
+  (weak evidence, single-source claims, missing sources, truncation).
+  Every line traces back to a graph edge with a source — no scores.
+
+  The graph is a derived cache at ContextPocket/assets/graph.jsonl —
+  one record per line, first line is meta. Markdown stays the single
+  source of truth: delete the cache and "graph rebuild" reproduces it
+  byte for byte. "graph" (view) rebuilds on the fly when the cache is
+  missing, stale or corrupt; "graph verify" only reports, never writes
+  (exit 1 on stale / corrupt / tampered; a missing cache passes — recall
+  --with-context derives live and never needs it).
+
+  Options:
+    --type <name>  Only edges of one type: modifies / mentions /
+                   references / decided-in / supersedes / last-changed /
+                   tagged / opened-in / completed-in / implements
+    --explain      With impact: grouped, evidence-backed impact report
+    --limit <N>    Max edges to list (default 100; 0 = all)
+    --dir <path>   Project directory
+
+  Stable-ID merges require preview followed by explicit approval:
+    context-pocket-quan merge --from <pocket> --dry-run --json
+    context-pocket-quan merge --from <pocket> --plan-id <id> --base-snapshot-hash <hash> --approve <id>
+` },
+  "intent": { argv: ["intent"], text: `
+  Usage: context-pocket-quan intent <open|list|close> [options]
+
+  Manage local collaboration intents in .contextpocket/intents.jsonl. Intents
+  are coordination metadata, not project-memory truth. Expired entries remain
+  in history and are reported as expired.
+
+  Examples:
+    context-pocket-quan intent open --file src/cache.js --claim claim-17 --ttl 30
+    context-pocket-quan intent list
+    context-pocket-quan intent close intent_<id>
+
+  Options:
+    --file <path>       File this intent covers (repeatable)
+    --claim <id>        Claim identifier this intent covers
+    --author <name>     Writer identity
+    --ttl <minutes>     Expiration window (default: 30)
+    --dir <path>        Project directory
+` },
+  "log append": { argv: ["log","append"], text: `
+  Usage: context-pocket-quan log append --gist <summary> [options]
+
+  Options:
+    --gist <text>        One-line summary (required)
+    --tags <csv>         Comma-separated tags
+    --author <text>      Who records this turn (your agent id, not the user).
+                         Several agents share one ContextPocket/; this is what
+                         tells their turns apart later. Goes in ### Author.
+    --user <text>        User request text (### User — verify makes a block
+                         without it an ERROR, and an ERROR blocks archive,
+                         migrate and the pre-commit hook)
+    --action <text>      What actually changed: "<operation> <repo-relative file
+                         path> — <result>". Name every changed file here;
+                         paths outside Action are weak "mentioned" evidence.
+                         ### Action is required by verify (same rule as --user).
+                         Omit it and the append still succeeds, but returns a
+                         missing-section warning and a runnable amend command.
+    --commits <csv>      Commit hashes
+    --decisions <text>   Decisions & constraints
+    --pitfalls <text>    Pitfalls discovered (alias: --pitfall)
+    --preferences <text> Preferences noted
+    --conflicts <text>   Conflicts detected
+    --attachments <text> Attachment references
+    --uncertain <text>   Uncertain items
+    --when <text>        When this turn happened (v2+ pockets only).
+                         "2026-10-03 09:00 → 11:30" · day-only range
+                         "2026-05-01 → 2026-05-03" · "2026-10-03" / any
+                         verbatim words ("上周三下午" — stored as-is, never
+                         computed). Default: the write clock.
+    --no-conflict-check  Skip the write-time conflict scan (it runs by default:
+                         the 6-dimension scan is replayed as if this block were
+                         already in log.md, and anything it newly finds is
+                         recorded in this block's Conflicts section as
+                         "[auto] …" and printed here).
+    --verify             Run the full pocket health check after appending and
+                         exit 1 if it finds errors (opt-in here; the MCP tool
+                         context_pocket_log_append runs it unless you pass
+                         verify=false — the difference is deliberate: a full
+                         verify re-reads every file, which on an 800-turn
+                         pocket is paid on every single append).
+    --no-index           Skip the index refresh that normally happens right
+                         after the write. The turn is still in log.md and still
+                         searchable — the next search notices the source files
+                         changed and rebuilds the cache itself. Safe; the cost
+                         is that one slower search. Bulk loops that append many
+                         turns in a row (a test harness, re-logging a long
+                         session by hand) are what this is for. How much it
+                         saves scales with the pocket: ~15 ms/turn at 30 turns,
+                         ~0.18 s/turn at 800 — and a one-shot CLI call already
+                         pays ~112 ms of Node startup, so the real win is in a
+                         resident MCP server or a long loop, not here.
+                         Note: on "search" the same flag reads the other way
+                         ("ignore the cache for this query"), and on "log amend"
+                         it does exactly what it does here.
+    --dir <path>         Project directory
+
+  Example:
+    context-pocket-quan log append --gist "改登录超时" --when "2026-10-03 09:00 → 11:30"
+` },
+  "log amend": { argv: ["log","amend"], text: `
+  Usage: context-pocket-quan log amend <T-id> --user <text> [options]
+
+  Fill in sections that are MISSING from an already-written T-block.
+  Never overwrites existing content — this completes a half-written turn,
+  it does not rewrite history.
+
+  Why this exists: "verify" reports a T-block with no "### User" / "### Action"
+  section as an ERROR, and the pre-commit hook blocks commits on errors. Before
+  this command there was no way to fix it except hand-editing markdown (which
+  the skill forbids) or "git commit --no-verify".
+
+  Options:
+    --t-id <n>             T-block to fill, instead of the positional <T-id>
+                           (--t <n> / --id <n> are accepted aliases; MCP name: tId)
+    --author <text>      Who recorded that turn (fills a missing ### Author only)
+    --user <text>        User's original request for this turn
+    --action <text>      What was done, using "<operation> <repo-relative file
+                         path> — <result>" (fills a missing ### Action only)
+    --commits <csv>      Commit hashes
+    --decisions <text>   Decisions & constraints
+    --pitfalls <text>    Pitfalls discovered (alias: --pitfall)
+    --preferences <text> Preferences noted
+    --conflicts <text>   Conflicts detected
+    --attachments <text> Attachment references
+    --uncertain <text>   Uncertain items
+    --when <text>        Time for this turn, same forms as "log append".
+                         Added only when the block has no time line yet, or
+                         when its current line is day-only (a v1→v2 migration
+                         artifact). A timestamp recorded at the time is
+                         history — amend refuses to overwrite it.
+    --no-index           Skip the index refresh after the fill-in (same meaning
+                         as on "log append": the amended sections stay
+                         searchable, the next search rebuilds the cache)
+    --dir <path>         Project directory
+
+  Example:
+    context-pocket-quan log amend 7 --user "登录接口报 500" --action "修复 src/auth/session.ts 空指针"
+` },
+  "absolute add": { argv: ["absolute","add"], text: `
+  Usage: context-pocket-quan absolute add --text <verbatim> [--gist <short>]
+
+  Append a 🔒 red-line entry to absolute.md — verbatim, never compressed,
+  never archived. Use this for architecture / tech / code constraints a future
+  agent must not silently violate (NOT for schedule or scope emphasis).
+
+  Options:
+    --text <text>        The user's requirement, saved verbatim (required)
+    --gist <text>        Short summary used for conflict keyword matching
+                         (default: first sentence of --text)
+    --t-id <n>           Associate with a specific T (default: next T to record — latest + 1).
+                         Same one T id as everywhere else: --t <n> / --id <n> work too
+    --dir <path>         Project directory
+
+  Example:
+    context-pocket-quan absolute add --text "绝不改动 /api/v1 的响应字段" --gist "API v1 形状冻结"
+` },
+  "req add": { argv: ["req","add"], text: `
+  Usage: context-pocket-quan req add <text> [options]
+
+  Options:
+    --tags <csv>         Comma-separated tags
+    --status <Open|Done|Cancelled>  Default: Open
+    --uncertain          Mark as inferred / unconfirmed (❓)
+    --impl <csv>         Comma-separated implementing files
+    --dir <path>         Project directory
+` },
+  "decision add": { argv: ["decision","add"], text: `
+  Usage: context-pocket-quan decision add --title <text> [options]
+
+  Options:
+    --title <text>       Decision title (required)
+    --context <text>     Problem / what was on the table
+    --options <text>     Options considered (A / B / C)
+    --decision <text>    Chosen option + why
+    --consequences <text>  What this locks in
+    --supersedes <text>  ADR-x + why, or "none"
+    --dir <path>         Project directory
+` },
+  "handoff": { argv: ["handoff"], text: `
+  Usage: context-pocket-quan handoff [options]
+
+  Generate handoff.md — a three-tier handoff view: 0 · Start here (identity, state, 🔒 red lines, ❓ questions, next steps + STOP CONDITION), 1 · On demand (sourced node chains, recent turns, current-only ADRs, capped code map), 2 · Pointers. Per-section caps; truncation always reported.
+
+  Use --read to print the resume view for the next session / Agent instead of
+  writing: it prints section 0, refuses a STALE handoff (generated-at vs log
+  latest T) unless --force is given, and lists the ❓ items to confirm first.
+  No new command or MCP tool is involved — this is a read-side option.
+
+  Options:
+    --read               Print the resume view instead of writing handoff.md
+    --full               With --read, print the whole handoff.md, not just section 0
+    --force              With --read, allow a STALE view
+    --max-tokens <n>     Trim the generated view to an approximate token budget.
+                         Only 1 · On demand subsections and 2 · Pointers are dropped
+                         (Code Map first); 0 · Start here is never trimmed, and the
+                         file records what was dropped plus any remaining overage.
+    --dir <path>         Project directory
+` },
+  "archive": { argv: ["archive"], text: `
+  Usage: context-pocket-quan archive [options]
+
+  Archive old T-blocks to log-archive.md.
+  Runs verify before and after. Rolls back on failure.
+
+  Options:
+    --keep-last <N>      Keep latest N T-blocks in log.md (default: config.md recent_keep)
+    --dry-run            Show what would be archived, don't modify files
+    --dir <path>         Project directory
+` },
+  "repair": { argv: ["repair"], text: `
+  Usage: context-pocket-quan repair [options]
+
+  Fix duplicate T-ids in log.md. This is what two agents writing to the same
+  ContextPocket/ produce: each one computes its next id as "latest + 1" inside
+  its own machine, so both write T9 and the merge leaves two "## T9" blocks.
+  verify reports that as an ERROR, and the only fix it can offer is "rename by
+  hand" — repair does the renaming instead.
+
+  What it does:
+    - shifts the colliding block and every block after it up by one, so ids
+      increase with file order (log.md is append-only history)
+    - keeps every line of every block verbatim; only the heading numbers move
+    - lists the places that still cite an old number (requirements.md,
+      decisions.md, state.md, other blocks' text...) — by default it does NOT
+      rewrite them, because "T9" meant two different blocks and only a reader
+      knows which one each reference was pointing at
+    - appends a record block so the pocket itself says the tool moved numbers
+    - backs up each file it touches and rolls all of them back if the post-repair
+      verify is not at least as clean as before
+
+  What it never does:
+    - a "reference" must be a STANDALONE T<n>. GPT4, RTX4090, UTF8 contain the
+      shape but are words, so --apply-refs leaves them exactly as written
+    - attachment file names (T04-diagram.png, assets/T04-diagram.png) are not
+      references either, and are never rewritten even with --apply-refs:
+      renaming is two halves — mv the file, then edit the text — and doing only
+      the second half leaves a broken link and drops the zero-padding. They are
+      listed with the ready-made mv command; run it, then context-pocket-quan verify
+    - log-archive.md is reported, never modified (it declares itself read-only)
+
+  Options:
+    --dry-run            Show the plan, change nothing
+    --apply-refs         Also rewrite standalone old T-numbers in the files above
+    --author <text>      Sign the record block (which agent ran the repair)
+    --dir <path>         Project directory
+` },
+  "state update": { argv: ["state","update"], text: `
+  Usage: context-pocket-quan state update [options]
+
+  Update state.md. Updates the T-number in the header automatically.
+  With no options at all, only refreshes the T-number in the header — body sections stay untouched.
+
+  Options:
+    --summary <text>     Replace Summary section with this text
+    --append-summary     Append to Summary instead of replacing
+    --next-step <text>   Append a next step
+    --pitfall <text>     Append a pitfall (alias: --pitfalls)
+    --dir <path>         Project directory
+` },
+  "preferences update": { argv: ["preferences","update"], text: `
+  Usage: context-pocket-quan preferences update --key <k> --value <v>
+
+  Update or add a preference entry. Updates the T-number in the header.
+
+  Options:
+    --key <text>         Preference key (e.g. "coding style", "tooling")
+    --value <text>       Preference value
+    --dir <path>         Project directory
+` },
+  "code-map update": { argv: ["code-map","update"], text: `
+  Usage: context-pocket-quan code-map update [options]
+
+  Rescan project directory and update code-map.md.
+  Preserves existing descriptions; marks new files as TODO.
+
+  Change detection (git-status style, from a per-pocket scan cache):
+    A  added   M modified   R renamed (old → new)   D deleted
+
+  Options:
+    --diff               Report the change list only; do not touch code-map.md
+                         or the scan cache
+    --auto-suggest       For every undescribed file, find the most recent
+                         Action record in the log and propose a one-line
+                         description ("<what was done>（T<n>)"); shown only,
+                         nothing is written
+    --apply              Accept every suggestion from --auto-suggest and
+                         write it into code-map.md
+    --interactive        Fill descriptions one by one: Enter accepts the
+                         suggestion, "s" skips, typing a line sets a custom
+                         description (cannot combine with --json)
+    --dir <path>         Project directory
+` },
+  "migrate": { argv: ["migrate"], text: `
+  Usage: context-pocket-quan migrate [options]
+
+  Migrate ContextPocket data format to a new version.
+  Backs up the whole directory first; on failure it restores that backup and
+  then removes it (a copy of the state you are already back in). Only a run
+  that fully succeeds keeps ContextPocket.backup-<timestamp>/ for comparison.
+  A pocket that already fails "verify" is refused — nothing is written.
+
+  The migration registry is a chain of one-hop steps (v1 -> v2 -> v3). A single
+  "migrate" walks every hop needed: each hop is verified before it runs, the
+  format stamp is bumped after it succeeds, and if any hop (or the final check)
+  fails the whole ContextPocket/ directory is restored from the pre-run backup —
+  history is either fully upgraded or fully untouched, never half-migrated.
+
+  Options:
+    --to <version>       Target version: "v2", "2" or "V2" all mean v2;
+                         "latest" (default) = newest reachable in the registry
+    --dry-run            Show the full multi-hop plan, don't modify files
+    --list               Show the version registry + planned path without executing
+                         (--list-only is accepted as an alias)
+    --dir <path>         Project directory
+` },
+  "install-hook": { argv: ["install-hook"], text: `
+  Usage: context-pocket-quan install-hook [options]
+
+  Install (or upgrade) a git pre-commit hook that runs, before each commit:
+    0. look upward from the working directory for a ContextPocket/ folder — none
+       found means "this project is not recorded", so the hook says so and exits
+       0 (it must never lock out commits in a project with no pocket)
+    1. context-pocket-quan sync --auto    — auto-record staged files missed in recent
+                                        T-blocks (git safety net for agent forgets)
+    2. context-pocket-quan verify --quiet — block commit on errors; warnings allowed
+
+  Re-running this command refreshes the managed section (upgrades v1/v2 → v3 and
+  updates the CLI path). If a pre-commit hook with other content exists, the
+  ContextPocket section is appended/replaced, leaving the rest intact.
+
+  Options:
+    --dir <path>         Project directory
+` },
+  "uninstall-hook": { argv: ["uninstall-hook"], text: `
+  Usage: context-pocket-quan uninstall-hook [options]
+
+  Uninstall the ContextPocket pre-commit hook (sync + verify).
+  If other hook content exists, only removes the managed ContextPocket section.
+
+  Options:
+    --dir <path>         Project directory
+` },
+  "index": { argv: ["index"], text: `
+  Usage: context-pocket-quan index [--rebuild]
+
+  Build or refresh the derived search index over your ContextPocket
+  (T-blocks from log.md + log-archive.md, ADRs, requirements, preferences).
+
+  The index lives in ContextPocket/assets/search-index.json and is a cache:
+  markdown files remain the single source of truth. search auto-refreshes
+  it when sources change, so you rarely need to run this manually.
+
+  Options:
+    --rebuild       Ignore the existing index and rebuild from scratch
+    --dir <path>    Project directory
+` },
+  "distill": { argv: ["distill"], text: `
+  Usage: context-pocket-quan distill [--dry-run] [--recent-keep <N>]
+         context-pocket-quan distill --knowledge [--apply [--activate]]
+
+  Scan log-archive.md (plus old turns in log.md) and extract content worth
+  promoting back into the living docs: decisions, pitfalls, preferences and
+  open ❓ items. Writes a digest report ContextPocket/digest-<date>.md;
+  the agent merges still-valid items into decisions.md / state.md /
+  preferences.md, then deletes the report.
+
+  With --knowledge, also build K (knowledge) candidates from explicit
+  Pitfalls / Uncertain / Decisions sections that have a tag or file anchor.
+  --apply writes them to ContextPocket/knowledge.md as draft; --activate
+  explicitly promotes validated drafts to active. Without --apply, nothing
+  is written to knowledge.md.
+
+  Options:
+    --dry-run         Report counts only, don't write digest or knowledge
+    --recent-keep <N> Override how many recent T-blocks count as "new"
+    --knowledge       Build knowledge (K) candidates
+    --apply           Write K candidates to knowledge.md (default draft)
+    --activate        Promote validated drafts to active (requires --apply)
+    --kinds <list>    Filter K kinds: concept, decision, how-to, pitfall, reference
+    --min-sources <N> Only keep K candidates with at least N sources (default 1)
+    --dir <path>      Project directory
+` },
+  "import": { argv: ["import"], text: `
+  Usage: context-pocket-quan import --file <session.jsonl> [options]
+
+  Import past agent conversation sessions as [imported] T-blocks.
+  Turns continue from the current latest T number. Useful when enabling
+  ContextPocket on a project that already has agent history.
+
+  Supported sources (auto-detected):
+    claude-code   ~/.claude/projects/<project>/<session>.jsonl
+    codex         ~/.codex/sessions/**/*.jsonl
+
+  Options:
+    --file <path>     Session JSONL file (required)
+    --file-path <p>   Same file, spelled like MCP filePath (--file / -f also work)
+    --source <name>   claude-code / codex / auto (default: auto)
+    --limit <N>       Max turns to import (default: 100)
+    --truncate <N>    Max chars per field (default: 400)
+    --dry-run         Show what would be imported, don't write
+    --dir <path>      Project directory
+` },
+  "merge": { argv: ["merge"], text: `
+  Usage: context-pocket-quan merge --from <pocketDir> [options]
+         context-pocket-quan merge report [--json] [--file <name>]
+         context-pocket-quan merge report --apply <id> [--json]
+
+  Merge another pocket (another machine / clone / agent) into this one.
+  The source is read-only; the target is written under one lock and rolled
+  back if verify gets worse.
+
+  What is merged:
+    - log.md turns, renumbered after the target's latest T
+    - decisions.md ADRs (new ids; existing content matched by text)
+    - requirements.md requirements (new R ids; same text reuses the id)
+    - absolute.md 🔒 red lines (deduped by content)
+    - preferences.md non-conflicting keys
+
+  What is NOT auto-merged:
+    - state.md and code-map.md (listed in the merge report)
+    - conflicting preferences / requirements (target kept, reported)
+    - log-archive.md unless --include-archive is given
+
+  Idempotent: content fingerprints ignore T/ADR/R numbers, so merging the
+  same source again only adds turns/docs that are actually new.
+
+  merge report lists the merge-*.md reports already in this pocket;
+  --file <name> prints one for review. Read-only: it never writes.
+  --apply <id> replays the matching review sidecar: requirement status
+  conflicts, preference conflicts and source state suggestions. Items that
+  changed since the merge are skipped, never overwritten; code-map stays
+  manual. Re-running the same id is a no-op.
+
+  Options:
+    --from <path>        Other ContextPocket/ (or its project root) (required)
+    --dry-run            Plan only; write nothing
+    --include-archive    Also merge source log-archive.md into the live log
+    --file <name>        With report: print one merge report
+    --apply <id>         With report: apply one review sidecar (id from merge report)
+    --dir <path>         Target project directory
+` },
+  "hub": { argv: ["hub"], text: `
+  Usage: context-pocket-quan hub [list|search|pref|remove|merge] [options]
+
+  User-level memory hub at ~/.contextpocket/hub.json (redirect the folder
+  with the CONTEXTPOCKET_HOME env var to share it across machines).
+
+  Subcommands:
+    (default) / list    List registered projects with latest T + last activity
+    search <keyword> [--limit <n>]   Read-only search across registered projects
+                                     (default 20; 0 = all; never writes)
+    pref --key <k> --value <v>   Set a global preference (cross-project)
+    pref --key <k>               Read one global preference
+    pref --list                  List all global preferences
+    remove [--dir <path>]        Unregister a project (pocket data untouched)
+    merge <project-name> [--dry-run] [--include-archive]
+                                 Merge a registered project's pocket into the
+                                 current one by hub name instead of typing its path
+
+  search scans the ContextPocket/ of every registered project available on
+  this machine, groups hits by project, skips isolated projects and reports
+  missing pockets without stopping. It never builds or refreshes indexes and
+  never writes hub.json — safe for read-only / CI contexts.
+
+  merge accepts either the registered display name or the project basename;
+  if the name is ambiguous, it lists the matching paths and asks for the full
+  path instead of guessing. The merge itself is exactly the merge --from <path> command.
+
+  Global prefs are the fallback when a project's preferences.md has no
+  matching entry — they follow you across projects.
+` },
+  "policy": { argv: ["policy"], text: `
+  Usage: context-pocket-quan policy [--init] [--strict] [--json]
+
+  Evaluate declarative project rules in ContextPocket/policy.md. Rules are
+  data, not executable code; ContextPocket never evaluates scripts or runs
+  commands from Markdown.
+
+  Each rule returns one of three states:
+    satisfied  the condition holds
+    violated   the condition does not hold
+    unknown    available evidence is insufficient
+
+  Exit codes: 0 when no blocking rule is violated, 1 otherwise.
+  --strict also fails on warn-severity violations.
+  --init writes a starter policy.md only if the file is absent.
+
+  Read-only except for the explicit --init operation.
+
+  Options:
+    --init         Create ContextPocket/policy.md if it does not exist
+    --strict       Treat warn-severity violations as failures
+    --json         Machine-readable report
+    --dir <path>   Project directory
+` },
+  "scenario": { argv: ["scenario"], text: `
+  Usage: context-pocket-quan scenario <scenario.json> [--task "..."] [--depth N] [--json]
+
+  Compare work-contract results for alternative memory scenarios.
+  Each branch runs on a temporary copy of the pocket; the real pocket and
+  Git history are not changed.
+
+  A scenario file contains a task and one or more branches. Each branch may
+  declare changed code paths and data-only text mutations to root Markdown
+  files. Scripts and shell commands are not executed.
+
+  The report shows each branch's verdict, reason codes, changes from the base
+  verdict, and related impact analysis. Hypothetical graph nodes stay outside
+  the real graph.
+
+  Options:
+    --task <text>      Override the task in the scenario
+    --depth <N>        Impact traversal depth (default 3)
+    --max-nodes <N>    Maximum impact nodes (default 100)
+    --max-visited <N>  Maximum visited nodes (default 1000)
+    --json             Machine-readable result
+    --dir <path>       Project directory
+` },
+  "memory-diagnostics": { argv: ["memory-diagnostics"], text: `
+  Usage: context-pocket-quan memory-diagnostics [--propose [--out <file>]] [--json]
+
+  Find stale sources, orphan references, duplicate notes and conflicting
+  conclusions in the project memory.
+
+  By default this command is read-only. With --propose, it creates a
+  reviewable ChangeSet for findings that have a safe textual correction.
+  Findings without a safe correction are reported for manual review.
+
+  Apply a proposal only after reviewing and explicitly approving its change
+  IDs with the review command. Base hashes are checked before writing.
+
+  Options:
+    --propose       Prepare a reviewable ChangeSet
+    --out <file>    Write the proposal JSON to this path
+    --json          Machine-readable report
+    --dir <path>    Project directory
+
+  Options:
+    --propose      Build and preview the ChangeSet instead of only scanning
+    --out <file>   Write the ChangeSet JSON to this path
+    --now <iso>    Fixed createdAt for reproducible proposals
+    --json         Machine-readable result
+    --dir <path>   Project directory
+` },
+};
+
+/** 取某个命令的 --help 全文（含首尾换行，入口直接 console.log） */
+function commandHelp(key) {
+  const entry = COMMAND_HELP[key];
+  if (!entry) throw new Error('commandHelp: unknown command "' + key + '"');
+  return entry.text;
+}
+
+function firstUseSteps(command, surface = 'cli') {
+  if (surface === 'mcp') {
+    return [
+      '1. Call `context_pocket_log_append` with `{ "gist": "What changed", "user": "Who requested it", "action": "Changed path/to/file" }`.',
+      '2. Call `context_pocket_recall` with `{ "tId": 1 }`.',
+    ];
+  }
+  return [
+    `1. Run ${command} log append --gist "What changed" --user "Who requested it" --action "Changed path/to/file"`,
+    `2. Run ${command} recall 1`,
+  ];
+}
+
+// ============================================================
+// MCP 侧
+// ============================================================
+
+/** initialize 回包的 instructions */
+const SERVER_INSTRUCTIONS = "ContextPocket project memory. Start with context_pocket_status to see what the pocket holds, context_pocket_recall with a tId to fetch a specific T-block (add withContext for read-only inbound links; or use sinceT/untilT/fromDate/toDate to list a window of turns), and context_pocket_log_append to record a turn. Before starting work on a non-trivial task, call context_pocket_preflight (or context_pocket_pack with contract=true) and obey its verdict: GO proceed, ASK ask the user first, STOP fix the snapshot or memory before acting — never work around a STOP. Every append needs the user's original request in user and concrete Action text in the form '<operation> <repo-relative file path> — <result>'; User and Action are verify requirements. Missing sections still append to protect P0 history, but must be filled immediately with context_pocket_log_amend and checked with context_pocket_verify. Omit when unless the user stated a different time; the default is the write clock. context_pocket_state_update summary replaces the current state.md Summary by default; appendSummary=true appends instead. Never hand-edit the markdown files.";
+
+/** tools/list 的工具级描述（参数级描述留在 mcp-server.js 的 schema 里） */
+const TOOL_DESCRIPTIONS = {
+  context_pocket_bootstrap: `Initialize ContextPocket/ with template files (10 core in full mode, 5 in lite). Auto-detects project type. Idempotent: if ContextPocket/ already exists nothing is overwritten — it reports that and recording continues. Side effect worth naming: by default the project is also added to the user-level hub (~/.contextpocket/hub.json), so pass noHub=true to skip registration for this bootstrap call. Later writes may still register or update the project's hub entry.`,
+  context_pocket_status: `Get current ContextPocket status summary (latest T, requirements, decisions, etc.)`,
+  context_pocket_verify: `Run health check on ContextPocket. 15 checks by default: file existence, T/R/ADR id continuity, T-block section format, reference integrity, index consistency, 🔒 integrity, code map drift, handoff staleness, header T agreement, implausible IDs, log size vs archive_at, format-version lag, the credential/PII scan, and attachment existence (a \`### Attachments\` line naming a file that is not on disk is an error — template placeholders, URLs, absolute paths, \`../\` paths and entries already written as \`[missing: T<n> <file>]\` are skipped, and \`log-archive.md\` is scanned too). The scan grades by what a leak costs: vendor-shaped keys (sk-ant-, AKIA-, ghp_, private-key blocks, JWT) come back as errors, which block the pre-commit hook and make archive/migrate refuse; personal data (ID numbers, card numbers, phone numbers, \`password: xxxx\`) is warning-only and never blocks. Findings are masked (first 6 chars + length) — never quote a value you find here into the next T-block. Set "- secret_scan: false" in config.md to disable. Pass drift=true to enable the two tree-scanning drift checks: log-cognition-drift (paths referenced in recent T-blocks vs working tree) and code-newer-than-log (files whose mtime is later than the last record — the missed-log net for projects without git). Both report warnings/info only, never errors. Returns isError=true when any verify error is found, so MCP callers can distinguish a failed health check from a successful one.`,
+  context_pocket_review: `Read-only review of source-backed memory signals: explicit corrections and superseded decisions, declared uncertainty/disputes, missing structured knowledge sources, and later edits to related files. Later edits are suggestive, not proof of stale facts. Set check=true to apply the deterministic memory-quality gate; broken evidence references, malformed T/knowledge assertions, and invalid knowledge sources return isError=true. diffBase scopes advisory signals to paths changed in diffBase...HEAD; integrity blockers remain global. Pass changeSet to prepare and preview exact source replacements; the returned base-hashed object must be sent back with apply=true and approvedIds to write. Each item must cite existing T/ADR/R/K evidence. Approved writes are verified, rolled back on new errors, and recorded in a hash-chained review-ledger.jsonl. Markdown remains the source of truth; the claim/evidence IR is rebuilt on every call and no source file or cache is written unless an explicitly approved ChangeSet is applied.`,
+  context_pocket_recall: `Show full details of a specific T-block (gist, tags, all sections). Archived turns (log-archive.md) are included and marked *(archived)*. Omit tId and pass a time window instead (sinceT/untilT by T-id, fromDate/toDate by WHEN date) to list the turns in that window in T-id order; page with limit/offset. Window semantics are identical to context_pocket_search: a date window excludes turns with no WHEN line, a T-id window does not. tId and a window cannot be combined. Set withContext on a single-turn recall to append read-only inbound context derived from log.md, decisions.md and code-map.md (referencing turns, later changes to the same files, related ADRs); withContext cannot be combined with a window.`,
+  context_pocket_diff: `Compare two T-blocks. Shows changes in requirements (added/completed/cancelled), decisions (new ADRs), and files.`,
+  context_pocket_search: `Keyword search over the whole history: T-blocks (gist + every section, archived turns included), ADRs, requirements and preferences. Indexed and scanned searches return the same matches in the same order; page with limit/offset. rank="bm25" orders the matches by BM25 (default field-weight order is unchanged). Set expand=1..3 to append graph neighbors without changing text-match order; rank=true / rank="graph" orders that expanded graph context by relevance (requires expand).`,
+  context_pocket_pack: `Compile a bounded, read-only context pack for a task using deterministic BM25 ranking. Each direct excerpt carries a stable ContextPocket source citation. Current Git working-tree paths can seed related historical evidence; optional graph neighbors retain evidence paths. semantic=true explicitly opts into reciprocal-rank fusion with a trusted local embedding provider configured on the server process; it is never called by default. The hard budget is Unicode code points; optional maxTokens uses a provider-neutral estimate, not an exact model tokenizer. Trust signals distinguish explicit corrections/supersession from suggested review only. Memory source files are never written; derived search and graph caches may be refreshed. Set contract=true to emit a 3.6 work contract instead: one snapshot (Git + Markdown hashes + one Memory IR), hard constraints in a reserved lane (hardBudgetRatio, default 0.4), open questions, background in the remainder, and a GO / ASK / STOP verdict with stable reason codes plus an embedded contextpocket-receipt/v1. Contract mode never refreshes the index or graph cache; noDiff does not apply to it because drift detection needs the working tree.`,
+  context_pocket_preflight: `Pre-work gate for the 3.6 context contract. One snapshot feeds three answers — the Git working tree, the memory quality gate, and the context contract — so they cannot describe three different moments. Returns { workingTree, quality, contract } plus verdict and reasonCodes. GO means the snapshot is valid, hard constraints are complete and nothing blocks. ASK means an unresolved conflict, missing evidence, a stale conclusion or an explicit open question must be decided by a human first. STOP means snapshot drift, broken structure, or hard constraints that do not fit the reserved budget — omittedConstraintIds then lists every omitted constraint, never a silent truncation. Hard constraints are absolute.md red lines, [veto] / [failure] T-blocks, unresolved conflicts and blocking quality findings; an unresolved failure is closed only by an explicit correction or supersedes. Pass task to also compile background context; omit it for a global "may I start work" check.`,
+  context_pocket_contract_verify: `Verify that a .ctxpack.md still describes the current snapshot. Checks the embedded contextpocket-receipt/v1 block, bodySha256 against the Markdown body, the memory digest, Git HEAD, and the hash of every in-scope repo file. Scope is explicit rather than guessed: memory = every Markdown file in the pocket, files = repo files directly affected by the constraints in the receipt; working-tree changes outside that scope are reported but do not invalidate the receipt. Returns valid=false, verdict=STOP and reasonCodes INVALID_RECEIPT / STALE_SNAPSHOT / STALE_EVIDENCE when the receipt no longer holds. A receipt proves completeness and drift, not that the memory is objectively true; it is not a signature or identity system.`,
+  context_pocket_why: `Reverse lookup: which T-blocks mentioned this file path? Inspired by ThoughtDAG why_file/why_check. Searches every section of every turn, archived turns included. Each hit carries evidence: "changed" when the path is in that turn's Action section, "mentioned" when it only appears elsewhere (Uncertain / Attachments / Conflicts / Pitfalls) — which is NOT a record of changing the file. "changed" hits come first, then "mentioned", newest first inside each group. Set expand=1..3 to append related graph nodes; asOf filters those graph facts to the requested T-id and requires expand.`,
+  context_pocket_check_conflicts: `Scan for conflicts across 6 dimensions: tech stack, requirements, ADRs, style, deployment, and 🔒 absolute. Three severity levels: critical / warning / info.`,
+  context_pocket_graph: `Inspect the derived graph or run Node Graph v3 queries with action=show/path/impact/timeline/diff/lint. Query actions are read-only; impact traversal is bounded and reports truncation. Set explain=true with impact to return an evidence-linked impact analysis: affected claims, decisions to re-review, test evidence at risk, and evidence gaps. Hypothesis and Impact nodes appear only in scenario-analysis overlays, never in the real graph. The graph is derived from Markdown and can be rebuilt.`,
+  context_pocket_policy: `Evaluate declarative project rules in ContextPocket/policy.md. Rules are data, not executable code. Each rule returns satisfied, violated or unknown; insufficient evidence is reported as unknown. Read-only unless init=true, which creates policy.md only when absent. Returns isError=true when a blocking rule is violated; strict=true also fails on warning-level violations.`,
+  context_pocket_scenario: `Compare work-contract results for alternative memory scenarios. Pass a scenario object or scenarioPath to a JSON file. Each branch runs against a temporary copy of the pocket; it cannot modify the real pocket or Git history. Mutations are data-only text edits to root Markdown files; no scripts are executed. The report includes verdict changes, reason codes and linked impact analysis. Hypothetical graph nodes are kept out of the real graph.`,
+  context_pocket_memory_diagnostics: `Find stale sources, orphan references, duplicate notes and conflicting conclusions. The scan is read-only. Set propose=true to create a reviewable ChangeSet for safe textual corrections; out=<path> writes the proposal JSON. Applying it requires explicit approvedIds, rechecks base hashes, verifies the pocket, and rolls back if new errors appear. Findings without a safe correction are returned for manual review.`,
+  context_pocket_intent: `Open, list or close local coordination entries in .contextpocket/intents.jsonl. Open checks overlapping active files/claims; expired entries are reported but never deleted. The ledger is coordination metadata, not Markdown memory truth.`,
+  context_pocket_sync: `Git safety net: detect staged file changes that were NOT recorded in recent T-blocks ("agent forgot to log"), and optionally auto-record them as a [auto] T-block. Coverage counts strong evidence only: the path must appear in a recent turn's Action section. Files mentioned solely in other sections come back as unrecorded with mentionedIn[] naming the turn/section, so you can log amend that turn instead of writing an [auto] block. Use auto=true to fill the gap.`,
+  context_pocket_log_append: `Append a new T-block to log.md. Auto-assigns T-ID, updates index. Always use this instead of manually editing log.md. Pass user as the user's original request and action as '<operation> <repo-relative file path> — <result>', naming every changed file. User and Action are required by verify; if either is missed, the turn still appends with a warning and a runnable context_pocket_log_amend fix, which must be followed by context_pocket_verify. Omit when unless the user stated a different time; the default is the write clock.`,
+  context_pocket_log_amend: `Fill in sections that are MISSING from an already-written T-block (e.g. a turn appended without \`user\` or \`action\`). Never overwrites existing content. Use this to resolve "missing User/Action section" errors from context_pocket_verify, then run verify again. Action uses the same '<operation> <repo-relative file path> — <result>' format as append.`,
+  context_pocket_absolute_add: `Append a 🔒 red-line entry to absolute.md — verbatim, never compressed, never archived. Use ONLY for architecture / tech / code constraints a future agent must not violate (e.g. "never use ORM", "do NOT change the /api/v1 response shape"). NOT for schedule or scope emphasis.`,
+  context_pocket_req_add: `Add a new requirement. Auto-assigns R-ID and updates index.`,
+  context_pocket_decision_add: `Add a new ADR (Architecture Decision Record). Auto-assigns ADR number.`,
+  context_pocket_handoff: `Generate handoff.md — a three-tier handoff view: 0 · Start here (identity, state, 🔒 red lines, ❓ questions, next steps + STOP CONDITION), 1 · On demand (sourced node chains, recent turns, current-only ADRs, capped code map), 2 · Pointers. Per-section caps; truncation always reported. Set maxTokens to trim the optional 1 · On demand subsections and Pointers to an approximate token budget; section 0 is never trimmed and the file records what was dropped.`,
+  context_pocket_state_update: `Update state.md. Updates T-number automatically. Can update summary, next steps, and pitfalls. summary REPLACES the entire current-state Summary section by default; set appendSummary=true to retain existing lines and append instead. nextStep and pitfall append. This never rewrites T-block history.`,
+  context_pocket_preferences_update: `Update or add a preference entry in preferences.md. Updates T-number automatically.`,
+  context_pocket_code_map_update: `Rescan project directory and update code-map.md. Preserves existing descriptions; marks new files as TODO. Change detection is git-status style (added / modified / renamed / deleted) from a per-pocket scan cache. Use diff=true for a dry run that writes nothing. autoSuggest=true attaches a one-line description candidate per undescribed file, taken from the most recent log Action that touched it ("<what was done>（T<n>)"); add apply=true to accept every candidate into code-map.md.`,
+  context_pocket_archive: `Archive old T-blocks to log-archive.md. Runs verify before and after. Rolls back on failure.`,
+  context_pocket_migrate: `Migrate ContextPocket data format along the registered one-hop steps (v1 → v2 → v3 in a single call). Backs up first, verifies before each hop, bumps the format stamp after each, and restores the backup if any hop or the final check fails — never half-migrated. Use list=true to see the registry and the computed path, dryRun=true for the full plan without writing.`,
+  context_pocket_repair: `Renumber T-blocks whose T-ids collide after two agents wrote to the same turn number. The write lock lives in os.tmpdir() (lib/io.js) so it only protects one machine: two clones can both compute latestT+1 and both write T9, and log.md ends up with two \`## T9\` blocks. verify detects that as an ERROR (its fix line names this tool), and hand-editing the markdown is what the skill forbids, so repair is the way out: the colliding block and every block after it shift up one, so ids stay increasing with file order (log.md is append-only). References are the honest part: a body line saying \`T9\` may have meant either block, so by default they are LISTED, not rewritten — add applyRefs=true to substitute every stale ref by the same mapping (applied simultaneously, so a T9→T10 / T10→T11 cascade does not move one ref twice). A reference has to be a STANDALONE \`T<n>\`: \`GPT4\`, \`RTX4090\`, \`UTF8\` are words that merely contain the shape and are never matched. Attachment file names (\`T04-diagram.png\`, \`assets/T04-x.png\`) are a third category and are NEVER rewritten, applyRefs included — renaming is two halves (\`mv\` the file, then edit the text), and doing only the second half manufactures a broken link plus lost zero-padding, so the tool just lists them in \`fileNames\` with the exact \`mv\` command for you to run. Derived counters (the \`· T<n>\` header line of state/requirements/decisions/preferences/code-map/handoff, and index.md) are realigned automatically. log-archive.md is reported only, never modified — it declares itself read-only. The renumbering itself is recorded as a new [auto] T-block so the pocket states that the tool moved numbers. Rolls back everything if verify ends up worse or duplicates remain. dryRun=true returns the plan without writing.`,
+  context_pocket_install_hook: `Install a git pre-commit hook (v3: three-step). Step 0 skips the checks when the repo has no ContextPocket/ directory, so installing the hook before bootstrap never blocks every commit. Step 1 runs context-pocket-quan sync --auto to auto-fill missed T-blocks from staged changes. Step 2 runs context-pocket-quan verify --quiet; blocks commit only if verify finds errors (warnings allow). Upgrades an older hook automatically.`,
+  context_pocket_uninstall_hook: `Uninstall the ContextPocket pre-commit hook. If other hook content exists, only removes the ContextPocket section.`,
+  context_pocket_index: `Build or refresh the derived search index (T-blocks + ADRs + requirements + preferences) at ContextPocket/assets/search-index.json. Markdown files remain the source of truth; the index is a cache that auto-refreshes on search, so this tool is mostly for forcing a rebuild after bulk edits or imports.`,
+  context_pocket_distill: `Distill old content: scan log-archive.md plus old turns in log.md and extract candidate decisions / pitfalls / preferences / open ❓ items worth promoting back into the living docs (decisions.md / state.md / preferences.md). Writes a digest report ContextPocket/digest-<date>.md. With knowledge=true it also builds K candidates; apply=true writes them to ContextPocket/knowledge.md as draft, and activate=true explicitly promotes validated drafts to active (never automatic). Without apply nothing is written to knowledge.md.`,
+  context_pocket_import: `Import past agent conversation sessions (claude-code / codex JSONL, auto-detected) as [imported] T-blocks. T numbers continue from the current latest. Useful when enabling ContextPocket on a project that already has agent history.`,
+  context_pocket_merge: `Merge another pocket (another machine / clone / agent) into this one. The source is read-only. Merges log.md turns (renumbered), ADRs, requirements, absolute 🔒 red lines, and non-conflicting preferences; state.md / code-map.md / conflicts go to ContextPocket/merge-<date>.md for review. Content fingerprints ignore T/ADR/R numbers, so re-running the same source only adds what is new. log-archive.md is skipped unless includeArchive=true. Rolls back if verify gets worse.`,
+  context_pocket_hub: `User-level memory hub at ~/.contextpocket/hub.json (redirect the folder with the CONTEXTPOCKET_HOME env var to share it across machines). Actions: list registered projects (default), search <keyword> (read-only, grouped by project; never writes indexes or hub.json), set/get global preferences, merge a registered project into the current one by name (project + optional dryRun/includeArchive; same semantics as context_pocket_merge), or unregister a project. The hub is a registry plus a read-only cross-project search entry — project data never leaves its own ContextPocket/ unless merge is explicitly invoked.`,
+};
+
+module.exports = {
+  HELP_GROUPS,
+  HELP_COL,
+  HELP_OPTIONS,
+  COMMAND_HELP,
+  commandHelp,
+  firstUseSteps,
+  SERVER_INSTRUCTIONS,
+  TOOL_DESCRIPTIONS,
+};

@@ -7,7 +7,7 @@
  * 把「发版」从手工拼装收敛成一条固定流水线：
  *
  *   1. preflight  版本 / 包名 / 干净工作树 / tag 冲突 / edition 契约
- *   2. gates      lint → sync-core → tests → memory-quality → evaluate → smoke → smoke-live（与 CI 完全一致）
+ *   2. gates      lint → sync-core → sync-yuan-quan → tests → memory-quality → evaluate → smoke → smoke-live（与 CI 完全一致）
  *   3. pack       npm pack（以 package.json 的 files 白名单为准）
  *   4. zip        解包后生成扁平 GitHub Release 资产 <tag>.zip，内含 <tag>/ 目录
  *   5. notes      从 CHANGELOG + edition.json 生成 release notes
@@ -28,7 +28,7 @@
  *   --draft           创建 draft release
  *   --prerelease      标记为 pre-release
  *   --target <ref>    gh release create --target（默认当前 HEAD）
- *   --skip-checks     跳过五道发布门禁（仅限已单独跑过门禁时）
+ *   --skip-checks     跳过全部发布门禁（仅限已单独跑过门禁时）
  *   --allow-dirty     允许非干净工作树（默认拒绝）
  *
  * 零依赖：zip 由本脚本内置的 deflate + CRC32 写入器生成，不依赖系统 zip。
@@ -62,13 +62,14 @@ const EDITIONS = {
     bin: 'context-pocket-yuan.js',
     name: 'yuan',
     label: '渊',
-    summary: 'workspace edition',
+    summary: 'multi-pocket workspace with Quan commands scoped per pocket',
   },
 };
 
 const GATES = [
   ['npm', ['run', 'lint']],
   ['node', ['scripts/sync-core.js']],
+  ['node', ['scripts/sync-yuan-quan.js']],
   ['node', ['tests/run.js']],
   ['npm', ['run', 'test-memory-quality']],
   ['npm', ['run', 'evaluate-memory']],
@@ -382,8 +383,11 @@ function verifyPacked(packageDir, pkg, edition, editionJson) {
   }
 }
 
-function changelogSection(version) {
-  const file = path.join(ROOT, 'CHANGELOG.md');
+function changelogSection(version, packageDir) {
+  const editionChangelog = path.join(packageDir || ROOT, 'CHANGELOG.md');
+  const file = fs.existsSync(editionChangelog)
+    ? editionChangelog
+    : path.join(ROOT, 'CHANGELOG.md');
   if (!fs.existsSync(file)) return '';
   const text = fs.readFileSync(file, 'utf-8');
 
@@ -398,14 +402,19 @@ function changelogSection(version) {
 }
 
 function buildNotes(context) {
-  const { edition, editionJson, pkg, version, tag, display, zipPath } = context;
-  const changelog = changelogSection(pkg.version);
+  const { edition, editionJson, pkg, version, tag, display, packageDir, zipPath } = context;
+  const changelog = changelogSection(pkg.version, context.packageDir).replace(/^### /gm, '#### ');
+  const editionChangelog = path.join(packageDir, 'CHANGELOG.md');
+  const historyPath = (fs.existsSync(editionChangelog) ? editionChangelog : path.join(ROOT, 'CHANGELOG.md'))
+    .slice(ROOT.length + 1)
+    .replace(/\\/g, '/');
+  const commandLabel = edition.name === 'yuan' ? 'command groups' : 'commands';
   const lines = [
     '## ContextPocket ' + display + ' (' + edition.label + ')',
     '',
     pkg.description || edition.summary,
     '',
-    '- Edition: `' + edition.name + '` · commands: ' + editionJson.commands
+    '- Edition: `' + edition.name + '` · ' + commandLabel + ': ' + editionJson.commands
       + ' · MCP tools: ' + editionJson.tools,
     '- Data format: `' + editionJson.dataFormat + '` — the same `ContextPocket/` folder as the other editions',
     '- Package: `' + pkg.name + '` · no runtime dependencies',
@@ -425,7 +434,7 @@ function buildNotes(context) {
   if (changelog) {
     lines.push('', '### Changes', '', changelog);
   }
-  lines.push('', 'Full history: [CHANGELOG.md](https://github.com/Wink305/ContextPocket/blob/main/CHANGELOG.md).');
+  lines.push('', 'Full history: [CHANGELOG.md](https://github.com/Wink305/ContextPocket/blob/main/' + historyPath + ').');
   return lines.join('\n') + '\n';
 }
 

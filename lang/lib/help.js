@@ -33,15 +33,37 @@ const HELP_GROUPS = [
       ['forget', 'Archive the oldest turns (plan by default; --apply moves them)'],
     ],
   },
+  {
+    group: 'Pocket commands',
+    commands: [
+      ['pocket', 'Run Quan commands against one registered workspace pocket'],
+    ],
+  },
 ];
 
 const COMMAND_HELP = {
+  pocket: `
+  Usage: context-pocket-yuan pocket <name> <Quan command> [options]
+
+  Run any Quan command against one registered pocket without changing the
+  workspace-wide command behavior. The selected pocket determines --dir.
+
+  Examples:
+    pocket api status --json
+    pocket api pack "token refresh" --max-chars 6000
+    pocket api log append --gist "..." --user "..." --action "..."
+
+  Use --workspace-dir <path> to locate the workspace from another directory.
+  Do not pass --dir; the target pocket is selected by name.
+`,
   workspace: `
   Usage: context-pocket-yuan workspace <action> [options]
 
   Actions:
     init [--name <name>]            Create contextpocket.workspace.json at --dir
-    add <name> <path>               Register a project root or ContextPocket/ directory
+    add <name> <path> [--bootstrap] Register a project; optionally initialize its Pocket
+                                    (supports Quan bootstrap options: --project-type,
+                                     --mode, --language, --gitignore)
     remove <name>                   Unregister a pocket (data untouched)
     list                            List registered pockets and latest T
     status                          Per-pocket latest T / open reqs / ADRs + cache health
@@ -279,6 +301,7 @@ const COMMAND_HELP = {
 
 const HELP_OPTIONS = [
   ['--dir <path>', 'Workspace root (default: cwd; searches upward for contextpocket.workspace.json)'],
+  ['--workspace-dir <path>', 'Workspace root for pocket commands when called outside the workspace'],
   ['--edition-mode <mode>', 'focus (least context) / audit (full evidence) / migrate (full export) presets'],
   ['--json', 'Machine-readable output: one JSON line on stdout'],
 ];
@@ -288,7 +311,7 @@ function commandHelp(key) {
 }
 
 const TOOL_DESCRIPTIONS = {
-  context_pocket_workspace: 'Manage a ContextPocket workspace of multiple pockets: init/add/remove/list/status/search/recall/index/verify/repair/knowledge. status includes cache health (index present/fresh, repo map files/symbols, workspace graph nodes/cross-pocket edges, knowledge notes) without running verify first. search uses a local BM25 index across pockets (set noIndex=true to force a live scan) and can filter by pockets/types (including K); action=index builds or rebuilds .contextpocket/search-index.json. verify --deep checks cross-pocket refs, repo map drift and pending merge reviews; repair only applies safe fixes. knowledgeAction=build proposes K notes from cross-pocket evidence without writing; apply with apply=true writes knowledge/index.md + K-*.md (draft by default, activate=true promotes validated drafts); list/view/verify inspect the base. Cross-pocket references use qualified ids like api:T12.',
+  context_pocket_workspace: 'Manage a ContextPocket workspace of multiple pockets: init/add/remove/list/status/search/recall/index/verify/repair/knowledge. For action=add, bootstrap=true initializes a new pocket first; projectType, mode, language and gitignore pass bootstrap options. status includes cache health (index present/fresh, repo map files/symbols, workspace graph nodes/cross-pocket edges, knowledge notes) without running verify first. search uses a local BM25 index across pockets (set noIndex=true to force a live scan) and can filter by pockets/types (including K); action=index builds or rebuilds .contextpocket/search-index.json. verify --deep checks cross-pocket refs, repo map drift and pending merge reviews; repair only applies safe fixes. knowledgeAction=build proposes K notes from cross-pocket evidence without writing; apply with apply=true writes knowledge/index.md + K-*.md (draft by default, activate=true promotes validated drafts); list/view/verify inspect the base. Cross-pocket references use qualified ids like api:T12.',
   context_pocket_map: 'Scan JS/JSX/TS/TSX/Python for files and top-level symbols; cache at .contextpocket/repo-map.json. update reuses symbols for files whose size + mtime are unchanged, view prints, verify compares metadata only (size + mtime) and reports drift.',
   context_pocket_context: 'Assemble or explain a token-budgeted context view from the workspace: red lines and must-confirm first, then facts, then search/repo-map related material. Every fact and related item names its pocket (pocket:Tn / [pocket]) so the source is traceable. expand=1|2 adds cross-pocket graph neighbors from explicit pocket:Tn references (builds/refreshes .contextpocket/workspace-graph.json incrementally); asOf (YYYY-MM-DD or pocket:Tn) filters nodes to those known at that date and requires expand. graphEdges opts into derived cross-pocket edges (duplicate, shared-file, tag, near, or all; requires expand); graphNearDays sets the temporal-near window (default 7). action=explain returns per-section token estimates and budget trims without the full context. Trimmed sections are always reported.',
   context_pocket_recap: 'Read-only recap across pockets for a T range or date window. Current state, open requirements and ADRs stay; turns are filtered and the oldest are dropped first when the budget is tight.',
@@ -301,7 +324,7 @@ const TOOL_DESCRIPTIONS = {
   context_pocket_capture: 'Capture a PR / CI summary as a standard T-block in one workspace pocket. Sources: a local summary file, a GitHub PR via local gh pr view (pr), or a GitHub Actions run via gh run view plus failed logs (run). Only the title, up to 5 bullets and the first link are captured; credentials in the captured text refuse the write. dry-run by default; apply=true writes.',
 };
 
-const SERVER_INSTRUCTIONS = 'ContextPocket Yuan workspace memory. Use context_pocket_workspace with action=status to see pockets plus index / repo-map health, action=verify (deep=true) to check cross-pocket refs and caches, action=search to find turns, action=index to build the BM25 cache, context_pocket_context to assemble a budgeted handoff (every fact names its pocket; expand=1|2 adds cross-pocket graph neighbors from explicit pocket:Tn refs, asOf filters by date, graphEdges opts into duplicate/shared-file/tag/near derived edges), context_pocket_recap for a read-only period summary, context_pocket_audit for a workspace health/activity/open-items view, context_pocket_review for sourced claim review, deterministic quality checks, Git-diff-scoped advisories and explicitly approved hash-bound ChangeSets, context_pocket_decay for cold-turn retention candidates (apply=true archives them), context_pocket_capture to record a file / gh PR / CI run summary, context_pocket_forget to plan (or apply) archiving the oldest turns, context_pocket_consolidate to find duplicate records per pocket and across pockets, and context_pocket_merge to merge one pocket into another (dry run by default). Cross-pocket ids are pocket:Tn.';
+const SERVER_INSTRUCTIONS = 'ContextPocket Yuan workspace memory. Use context_pocket_workspace with action=status to inspect registered pockets; action=add with bootstrap=true can initialize and register a new pocket. For any Quan operation on one pocket, call the matching context_pocket_pocket_* tool and provide its pocket name; this includes recording, search, pack/preflight, graph analysis, project rules, scenario analysis, memory diagnostics, migration, import, hooks and the other Quan commands. Do not use a workspace-wide tool when the operation should target only one pocket. Use context_pocket_context to assemble cross-pocket context, context_pocket_recap for a read-only period summary, context_pocket_audit for workspace health/activity/open items, context_pocket_review for cross-pocket review and approved ChangeSets, context_pocket_capture for PR / CI summaries, context_pocket_forget or context_pocket_decay for retention, context_pocket_consolidate for duplicates, and context_pocket_merge to merge pockets. Cross-pocket ids are pocket:Tn.';
 
 module.exports = {
   HELP_GROUPS,

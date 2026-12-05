@@ -1,7 +1,7 @@
 {
   "name": "context-pocket-yuan",
   "version": "3.7",
-  "description": "ContextPocket Yuan (渊) — workspace edition: multiple pockets, repo map, budgeted context assembly, cross-pocket lifecycle tools and local PR/CI capture.",
+  "description": "ContextPocket Yuan (渊) — multi-pocket workspaces with the full Quan command set scoped to registered pockets.",
   "keywords": [
     "context",
     "memory",
@@ -34,9 +34,11 @@
   "files": [
     "bin/",
     "lib/",
+    "templates/",
     "edition.json",
     "mcp-server-yuan.js",
     "SKILL.md",
-    "README.md"
+    "README.md",
+    "CHANGELOG.md"
   ]
 }

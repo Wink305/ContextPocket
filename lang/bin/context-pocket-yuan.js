@@ -12,6 +12,8 @@
 
 const path = require('path');
 const fs = require('fs');
+const { runQuanCli } = require('../lib/quan-bridge');
+const { bootstrap } = require('../lib/bootstrap');
 const {
   HELP_GROUPS,
   HELP_OPTIONS,
@@ -282,8 +284,21 @@ function cmdWorkspace(options) {
   if (action === 'add') {
     const [name, pocketPath] = options.positional;
     if (!name || !pocketPath) throw new Error('usage: workspace add <name> <path>');
-    const result = addPocket(root, name, pocketPath);
-    if (options.json) emitJson({ ok: true, root, name: result.name, path: result.path });
+    const projectPath = path.resolve(root, pocketPath);
+    const isPocketPath = path.basename(projectPath) === 'ContextPocket'
+      && fs.existsSync(path.join(projectPath, 'log.md'));
+    if (options.bootstrap && !isPocketPath) {
+      bootstrap(projectPath, {
+        projectType: options['project-type'],
+        mode: options.mode,
+        language: options.language,
+        gitignore: options.gitignore !== undefined
+          ? options.gitignore !== 'false' && options.gitignore !== false
+          : undefined,
+      });
+    }
+    const result = addPocket(root, name, projectPath);
+    if (options.json) emitJson({ ok: true, root, name: result.name, path: result.path, bootstrapped: !!options.bootstrap });
     else process.stdout.write('\n  Added ' + result.name + ' → ' + result.path + '\n\n');
     return;
   }
@@ -768,6 +783,35 @@ function cmdMerge(options) {
   process.stdout.write('\n');
 }
 
+function workspaceDirArgs(args) {
+  const result = [];
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--') {
+      result.push(...args.slice(i));
+      break;
+    }
+    if (args[i] === '--workspace-dir') {
+      i += 1;
+      continue;
+    }
+    if (args[i].startsWith('--workspace-dir=')) continue;
+    result.push(args[i]);
+  }
+  return result;
+}
+
+function cmdPocket(name, options) {
+  const workspaceOptions = options['workspace-dir']
+    ? { dir: options['workspace-dir'] }
+    : options;
+  const root = workspaceRootFor(workspaceOptions);
+  const forwarded = workspaceDirArgs(process.argv.slice(4));
+  const result = runQuanCli(root, name, forwarded);
+  if (result.stdout) process.stdout.write(result.stdout);
+  if (result.stderr) process.stderr.write(result.stderr);
+  if (result.code !== 0) process.exitCode = result.code;
+}
+
 function main() {
   const args = parseCli(process.argv);
   const command = args.command;
@@ -776,6 +820,10 @@ function main() {
   options.positional = args.positional;
 
   try {
+    if (command === 'pocket' && args.action) {
+      cmdPocket(args.action, options);
+      return;
+    }
     if (options.version || options.v || command === 'version') { printVersion(options); return; }
     if (options.help || options.h || command === 'help' || command === null) {
       const helpTarget = command === 'help' ? args.action : command;

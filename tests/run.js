@@ -14,7 +14,7 @@
 const path = require('path');
 const { runAll, cleanup } = require('./harness');
 
-const SUITES = ['shared.js', 'unit.js', 'pocket.js', 'context-pack.js', 'memory-ir.js', 'memory-snapshot.js', 'node-graph.js', 'context-contract.js', 'memory-changeset.js', 'memory-quality.js', 'context-evaluation.js', 'hooks.js', 'importer.js', 'migrate.js', 'repair.js', 'cli.js', 'help.js', 'mcp.js', 'lang.js', 'lite.js', 'event-id.js', 'projection-kernel.js', 'temporal.js', 'graph-v2.js', 'intent.js', 'merge-event-id.js', 'constitution.js', 'impact.js', 'counterfactual.js', 'gardener.js'];
+const SUITES = ['shared.js', 'unit.js', 'pocket.js', 'context-pack.js', 'memory-ir.js', 'memory-snapshot.js', 'node-graph.js', 'context-contract.js', 'memory-changeset.js', 'memory-quality.js', 'context-evaluation.js', 'hooks.js', 'importer.js', 'migrate.js', 'repair.js', 'cli.js', 'help.js', 'mcp.js', 'lang.js', 'lite.js', 'event-id.js', 'projection-kernel.js', 'temporal.js', 'graph-v2.js', 'intent.js', 'merge-event-id.js', 'policy.js', 'impact.js', 'scenario-analysis.js', 'memory-diagnostics.js'];
 
 const filter = process.argv[2];
 const selected = SUITES.filter((f) => !filter || f.startsWith(filter));

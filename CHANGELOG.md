@@ -1,71 +1,30 @@
-# ContextPocket 3.7 — Changelog
+# ContextPocket 3.7 — 更新日志
 
-本文件记录 3.7 家族的发布变更。**3.7 Quan / Xi / Yuan GitHub Release 已于 2026-12-05 发布**；包仍未发布到 npm registry。过去版本的详细记录保存在 [`docs/dev-notes/changelog-archive.md`](docs/dev-notes/changelog-archive.md)。
+本文件记录 Quan 3.7 的用户可见变更。3.7 正在修订，当前最新已发布系列为 3.6；本项目不通过 npm 发布。
 
 ## [3.7] - 2026-12-05
 
-### ContextPocket 3.7 — 因果推演与治理 + Node Graph v3
+### Quan：影响分析与项目规则
 
-> 对应 `docs/ROADMAP.md` §5「因果推演与治理」。3.6 已吸收原规划里的 3.7 范围（项目节点图与时间），
-> 所以路线图上标为 4.0 的这一层，实际版本号用 **3.7**。
-> 本次只做 quan：**yuan 与 xi 不含反事实实验室、影响半径、项目宪法与 Memory Gardener**
-> （yuan 的 `lang/lib` 里有同源副本，但没有命令与 MCP 入口；是否接入仍待维护者决策）。
+3.7 为 Quan 增加一组可选的分析与检查命令。它们不会改变默认 `pack` 流程，也不会自动修改项目记忆。
 
-#### 影响半径（impact radius）
+- **影响分析**：`graph impact <target> --explain` 展示改动可能影响的结论、决策、测试证据与契约，并列出证据不足和遍历限制。
+- **场景分析**：`scenario <file.json>` 在临时副本中模拟记忆变更，比较变更前后的工作契约；不会写入真实口袋或 Git 历史。
+- **项目规则检查**：`policy [--init] [--strict]` 检查 `policy.md` 中的声明式规则。规则不是可执行代码；结果为 `satisfied`、`violated` 或 `unknown`，证据不足时不会判为通过。
+- **记忆诊断**：`memory-diagnostics [--propose]` 检查来源失效、孤立引用、重复内容和冲突。修正只以可预览、需明确批准的变更提案提供，不会自动写入。
+- **图数据**：Node Graph 升级到 v3，增加规则与场景分析所需的节点。口袋文件格式仍为 v2；升级后旧版工作契约可能需要重新生成。
 
-- `graph impact <target> --explain` 从"一个有界闭包"升级为**可解释报告**：分组输出会被推翻的结论、需要重审的 ADR、失效的测试证据、受影响的需求与契约，每条都带 `via`（凭哪条边到达）与 `source`（凭哪份证据）。
-- `impact()` 新增 `direction`（out / in / both）与 `explain`。文件目标的后果写在**入边**上（`event --affects--> file`），只走出边会得到空集，所以报告默认双向；默认输出形状不变。
-- 新增**证据缺口**清单：弱/推断证据、单点支撑（改动即失去全部证据）、无来源节点、以及遍历截断。截断必须显式报告，不允许假装算完。
-- `decided-in` 在 v3 改判为 `depends-on`：ADR 是在某一轮被决定的，那一轮改了就该重审。没有这条边，"哪些 ADR 需要重审"永远算不出来。
+### 版本范围与兼容性
 
-#### Counterfactual Lab（反事实实验室）
-
-- 新增 `shared/counterfactual.js` 与 `counterfactual <scenario.json>`。场景是数据：分支 + 声明式 mutation（`append-text` / `replace-text` / `remove-text`，只作用于口袋根目录 Markdown）。
-- 每个分支在系统临时目录的**隔离副本**上执行，用同一个 `compileContract`、同一份 Git 身份重新编译，再与基线契约 diff。
-- 输出：判定、原因码、判定迁移（如 `GO→ASK`）、每个新增/消失原因码的成因条目、完整契约差异，以及每个声明代码改动的影响半径。
-- 硬边界：主记忆一个字节都不写（`isolation.mainPocketUnchanged` 是跑完重算的摘要，不是承诺）；不碰 Git 历史；所有分支结果 `hypothetical: true`。
-
-#### Project Constitution（项目宪法）
-
-- 新增 `shared/constitution.js` 与 `constitution [--init] [--strict]`。规则写在 `constitution.md` 的 `contextpocket-constitution/v1` 块里，是**声明式数据**：不 eval、不 `new Function`、不执行 Markdown 里的命令。
-- 八个纯算子：`file-exists` / `file-absent` / `json-path-absent` / `json-path-equals` / `claim-present` / `claim-absent` / `edge-absent` / `changed-files-none`。
-- 求值只有三态：`satisfied` / `violated` / `unknown`。证据不足就是 unknown —— 猜出来的"通过"比失败更危险。规则块解析失败会原样上报，不会静默变成"没有规则"。
-
-#### Memory Gardener（记忆园丁）
-
-- 新增 `shared/gardener.js` 与 `gardener [--propose] [--out <file>]`，覆盖漂移、孤儿、重复与矛盾四类发现。
-- **只建议，不裁决**：每条建议都是精确的 before/after 文本替换（锚点从块标题起算，保证唯一），带 rationale 与可引用的证据；一律走既有 ChangeSet 的 prepare → preview → apply，复用锁、base hash 校验、回滚与 hash-chain 账本。
-- 没有安全改法的发现只做 advisory 并给出 `nextStep`，不伪造一个改动。同一锚点只允许一条建议，避免应用第一条后第二条失效。
-
-#### Node Graph v3
-
-- 新增 Rule / Hypothesis / Impact 节点类型，以及 `hypothetical` / `predicts` 边。
-- `constitution.md` 里的规则投影为 Rule 节点，被违反时产出 `violates` 边指向具体文件或 claim；满足的规则**不出** `verifies` 边（规则通过不等于某条 claim 为真）。
-- Hypothesis / Impact 节点只存在于 `buildHypothesisOverlay` 与 `impactReport` 的 overlay 里，永远 `status: hypothetical`，绝不混进真实图。
-- `NODE_GRAPH_SCHEMA` 与投影版本升到 `node-graph/v3`。**这会让 3.6 时期的 `.ctxpack.md` 回执在校验时报 `STALE_SNAPSHOT`** —— 那是投影版本前进，不是记忆漂移。
-
-#### CLI / MCP
-
-- CLI 新增 `constitution` / `counterfactual` / `gardener`，`graph impact` 增加 `--explain`；命令数 34 → 37。
-- MCP 新增 `context_pocket_constitution` / `context_pocket_counterfactual` / `context_pocket_gardener`，`context_pocket_graph` 增加 `explain`；工具数 34 → 37。CLI 与 MCP 共用同一查询层。
-
-### 兼容性
-
-- **默认 `pack` 行为、参数与返回 schema 完全不变**；新能力只在显式命令下启用。
-- 数据格式仍为 v2，不迁移、不改写用户 Markdown；不启动 v3 migrate。
-- 反事实分支只读主记忆、不写 Git；宪法求值只读；Gardener 扫描只读，唯一写入是用户显式批准的 ChangeSet。
-- 零新增运行时依赖，Node >= 14；离线优先；同一快照与同一投影版本产生字节稳定结果。
-- **yuan / xi 不含本次四项治理能力**：`lang/lib` 下有 `constitution.js` / `counterfactual.js` / `gardener.js` 的同源副本，但 yuan 的 CLI 与 MCP 没有入口；xi 保持 5 核心文件、11 命令、零缓存、只读。
+- Xi 保持轻量接口，不加入完整分析命令集。Yuan 新增 `pocket <name> <Quan command>`，将 Quan 的全部 37 条命令限定到已注册口袋，并为它们提供独立 MCP 工具；原有多口袋工作区能力保留。
+- 数据格式仍为 v2，不要求迁移；默认 `pack` 行为不变。
+- 零新增运行时依赖，Node.js >= 14。
 
 ## [3.6] - 2026-12-04
 
 ### ContextPocket 3.6 — 可信上下文 + 项目节点图与时间
 
-> 本次发布把原规划中「3.6 可信上下文」与「3.7 项目节点图与时间」两个能力层合并为一个 3.6 世代发布，
-> 不再单独占用 3.7 版本号。能力范围与验收标准见 `docs/ROADMAP.md` 的 §3 与 §4。
->
-> 已知缺口：原 3.6 退出 gate 要求「本仓库连续真实任务中 preflight 至少提供一次有效阻断或澄清」，
-> 本次以临时目录的双口袋真实合并验收（24 项断言）替代，**本仓库真实任务的 preflight dogfood 证据待补**。
+> 3.6 合并发布了可信上下文、项目节点图与时间能力。此前规划中的 3.7 不再单独作为版本发布。
 
 #### 可信上下文（Node Graph v1）
 
@@ -98,7 +57,7 @@
 - 数据格式仍为 v2，不迁移、不改写用户 Markdown；xi 保持零缓存、只读。
 - 契约模式只读：不刷新搜索索引、不写图缓存。唯一写入是用户显式给出的 `--out`。
 - 零新增运行时依赖，Node >= 14；不引入图数据库、向量库、常驻服务或云端能力。
-- 3.6 不做反事实、项目宪法、Mission 与联邦证明；这些仍属后续版本列车。
+- 3.6 不包含场景分析和项目规则检查；这两类分析功能已在 3.7 Quan 中提供。Mission 与联邦证明仍不属于当前发行范围。
 
 ## [3.5] - 2026-12-02
 

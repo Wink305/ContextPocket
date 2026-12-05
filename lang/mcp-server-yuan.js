@@ -9,6 +9,10 @@
  */
 
 const { TOOL_DESCRIPTIONS, SERVER_INSTRUCTIONS } = require('./lib/help');
+const { QUAN_TOOLS, runQuanTool } = require('./lib/quan-bridge');
+const path = require('path');
+const fs = require('fs');
+const { bootstrap } = require('./lib/bootstrap');
 const {
   findWorkspaceRoot,
   initWorkspace,
@@ -61,6 +65,11 @@ const TOOLS = [
         },
         name: { type: 'string', description: 'Pocket name (action=add/remove)' },
         path: { type: 'string', description: 'Project root or ContextPocket/ path (action=add)' },
+        bootstrap: { type: 'boolean', description: 'Initialize the project pocket before registering it (action=add)', default: false },
+        projectType: { type: 'string', description: 'Project type passed to Quan bootstrap (action=add, bootstrap=true)' },
+        mode: { type: 'string', enum: ['full', 'lite'], description: 'Pocket mode passed to Quan bootstrap (action=add, bootstrap=true)' },
+        language: { type: 'string', enum: ['zh', 'en'], description: 'Pocket language passed to Quan bootstrap (action=add, bootstrap=true)' },
+        gitignore: { type: 'boolean', description: 'Whether bootstrap adds Pocket data to .gitignore (action=add, bootstrap=true)' },
         keyword: { type: 'string', description: 'Search keyword (action=search)' },
         ref: { type: 'string', description: 'Qualified id like api:T12 (action=recall)' },
         limit: { type: 'integer', description: 'Max search results (default 20; 0 = all)' },
@@ -262,7 +271,21 @@ function toolWorkspace(args) {
     return { ok: true, root: result.root, file: result.file, name: result.manifest.name };
   }
   const root = workspaceRoot(args);
-  if (action === 'add') return addPocket(root, args.name, args.path);
+  if (action === 'add') {
+    if (!args.name || !args.path) throw new Error('workspace add requires a pocket name and project path');
+    const projectPath = path.resolve(root, args.path);
+    const isPocketPath = path.basename(projectPath) === 'ContextPocket'
+      && fs.existsSync(path.join(projectPath, 'log.md'));
+    if (args.bootstrap && !isPocketPath) {
+      bootstrap(projectPath, {
+        projectType: args.projectType,
+        mode: args.mode,
+        language: args.language,
+        gitignore: args.gitignore,
+      });
+    }
+    return addPocket(root, args.name, projectPath);
+  }
   if (action === 'remove') return removePocket(root, args.name);
   if (action === 'status') return statusWorkspace(root, { health: true });
   if (action === 'search') return searchWorkspaceIndexed(root, args.keyword, {
@@ -437,6 +460,14 @@ function toolCapture(args) {
 function callTool(name, args) {
   try {
     let result;
+    if (name.indexOf('context_pocket_pocket_') === 0) {
+      result = runQuanTool(workspaceRoot(args || {}), name, args || {});
+      const text = (result.stdout || '') + (result.stderr || '');
+      return {
+        content: [{ type: 'text', text: text.trim() || JSON.stringify({ ok: result.code === 0 }) }],
+        isError: result.code !== 0,
+      };
+    }
     if (name === 'context_pocket_workspace') result = toolWorkspace(args || {});
     else if (name === 'context_pocket_map') result = toolMap(args || {});
     else if (name === 'context_pocket_context') result = toolContext(args || {});
@@ -459,7 +490,7 @@ startServer({
   name: 'context-pocket-yuan',
   version: VERSION.version,
   instructions: SERVER_INSTRUCTIONS,
-  tools: TOOLS,
+  tools: TOOLS.concat(QUAN_TOOLS),
   callTool,
 });
 

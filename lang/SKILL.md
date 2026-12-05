@@ -4,8 +4,8 @@ description: >
   Workspace memory layer for multi-pocket projects. Adds a workspace manifest, cross-pocket
   search, a repo map, a dated cross-pocket graph with explicit and derived edges,
   a sourced knowledge base (K notes), budgeted context assembly, audit / recap / decay /
-  forget / consolidate, and local PR/CI capture on top of the standard ContextPocket/
-  Markdown format. Per-turn recording stays in quan / xi; yuan reads and organises.
+  forget / consolidate, local PR/CI capture, and the full Quan command set scoped to a
+  selected pocket, on top of the standard ContextPocket/ Markdown format.
 version: 3.7
 format: v1
 tags: [dev-tools, context, memory, workspace, repo-map, agent-handoff]
@@ -17,11 +17,10 @@ tags: [dev-tools, context, memory, workspace, repo-map, agent-handoff]
 > `ContextPocket/` folder and T-block schema as xi / quan. Yuan adds a workspace layer;
 > it never invents a second storage format.
 >
-> **Companion**: [`SKILL.md`](../SKILL.md) is the per-turn recording contract (quan).
-> Yuan does **not** replace it. If you are recording a turn, use quan / xi.
-> This file tells you how to read, search and maintain **several pockets at once**.
+> Yuan includes the per-pocket Quan command set under `pocket <name> <Quan command>`.
+> This file also explains how to read, search and maintain **several pockets at once**.
 >
-> **Status**: 3.7 family — 11 command groups / 11 MCP tools, including workspace memory review and approved ChangeSets. The `ContextPocket-3.7-Yuan` GitHub Release is published; npm is not.
+> **Status**: 3.7 development line — 12 command groups / 48 MCP tools: 11 workspace tools plus 37 pocket-scoped Quan tools. The latest published Yuan archive is 3.6; npm distribution is not used.
 > Still not published to npm; install from a release archive or a git clone.
 
 ---
@@ -36,9 +35,9 @@ Use yuan when at least one of these is true:
 - you need a **repo map** (files + top-level symbols) next to the turn log;
 - you need **workspace-level cleanup**: audit, recap, decay, forget, consolidate, merge.
 
-Do not use yuan for everyday per-turn writes. `log append`, `log amend`,
-`absolute add`, `req add`, `decision add`, `state update` belong to quan / xi.
-Yuan reads the files those commands produce.
+Use `pocket <name> <Quan command>` for per-pocket reads, writes and analysis, including
+`log append`, `pack`, `preflight`, `policy`, `scenario` and `memory-diagnostics`.
+Use workspace-level commands for operations that span multiple pockets.
 
 ---
 
@@ -56,20 +55,21 @@ Yuan reads the files those commands produce.
 }
 ```
 
-Tools (11): `context_pocket_workspace`, `context_pocket_map`, `context_pocket_context`,
-`context_pocket_recap`, `context_pocket_audit`, `context_pocket_review`, `context_pocket_decay`,
-`context_pocket_forget`, `context_pocket_consolidate`, `context_pocket_merge`,
-`context_pocket_capture`.
+Tools (48): 11 workspace tools plus 37 `context_pocket_pocket_*` tools. Each
+pocket-scoped tool requires a registered `pocket` name.
 
 ### Mode 2 · CLI
 
 ```bash
 node <skill-dir>/bin/context-pocket-yuan.js <command> [action] [options]
+# Run a Quan command on one registered pocket:
+node <skill-dir>/bin/context-pocket-yuan.js pocket <name> <Quan command> [options]
 ```
 
-Every command accepts `--json` (one JSON line on stdout), `--dir <workspace-root>`,
-and `--help`. Exit code is non-zero only when the command reports `ok: false` or
-drift (verify / map verify).
+Commands accept `--json` (one JSON line on stdout) and `--help`. Workspace commands
+use `--dir <workspace-root>`; `pocket` accepts `--workspace-dir` when called outside
+the workspace. Pocket commands select their project by registered name and reject
+`--dir` overrides.
 
 ### Mode 3 · Pure skill (no Node)
 
@@ -140,9 +140,9 @@ context-pocket-yuan workspace list
    `api — State: …`. Repo-map rows are `[api] services/api/src/login.js — …`.
    Budget trims are always printed; never pretend a trimmed section was read.
 
-3. **Record the turn with quan / xi.** Yuan is read-mostly. After the write, the next
-   `workspace search` / `context build` sees the new turn; the index refreshes by
-   source mtime + size.
+3. **Record the turn in the relevant pocket.** Use `pocket <name> log append` (or
+   the equivalent pocket-scoped MCP tool). The next `workspace search` / `context build`
+   sees the new turn; the index refreshes by source mtime + size.
 
 ---
 
@@ -302,7 +302,8 @@ mode as a different data format; it is only a preset.
 
 ## Safety rules
 
-- **Never edit pocket Markdown from yuan.** Writes go through quan / xi.
+- **Never edit pocket Markdown directly.** Use `pocket <name> <Quan command>` or its
+  corresponding MCP tool so the selected pocket and command validation stay explicit.
 - **Default to the plan.** `decay`, `forget`, `consolidate`, `merge`, `capture` are
   dry runs until `--apply`. Read the plan out loud before applying anything destructive.
 - **Never auto-delete ADRs or requirements.** They carry ids and references; yuan

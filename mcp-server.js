@@ -28,9 +28,9 @@ const { checkMemoryQuality } = require('./lib/memory-quality');
 const { prepareChangeSet, previewChangeSet, applyChangeSet } = require('./lib/memory-changeset');
 const { listChangedFiles, listDiffFiles } = require('./lib/working-tree');
 const graphQuery = require('./lib/graph-query');
-const constitution = require('./lib/constitution');
-const counterfactual = require('./lib/counterfactual');
-const gardener = require('./lib/gardener');
+const policy = require('./lib/policy');
+const scenarioAnalysis = require('./lib/scenario-analysis');
+const memoryDiagnostics = require('./lib/memory-diagnostics');
 const intentLedger = require('./lib/intent');
 
 // MCP 是常驻进程：同一个口袋的 parseAll 结果按源文件签名缓存，减少大口袋重复解析。
@@ -576,21 +576,21 @@ const TOOLS = [
         },
         explain: {
           type: 'boolean',
-          description: 'impact only — return the grouped, evidence-backed radius report instead of the raw closure (CLI equivalent: --explain)',
+          description: 'impact only — return the grouped, evidence-backed impact report instead of the raw closure (CLI equivalent: --explain)',
           default: false,
         },
       },
     },
   },
   {
-    name: 'context_pocket_constitution',
-    description: TOOL_DESCRIPTIONS.context_pocket_constitution,
+    name: 'context_pocket_policy',
+    description: TOOL_DESCRIPTIONS.context_pocket_policy,
     inputSchema: {
       type: 'object',
       properties: {
         init: {
           type: 'boolean',
-          description: 'Write a starter constitution.md when the file is absent (an existing constitution is never overwritten)',
+          description: 'Write a starter policy.md when the file is absent (an existing policy file is never overwritten)',
           default: false,
         },
         strict: {
@@ -602,14 +602,14 @@ const TOOLS = [
     },
   },
   {
-    name: 'context_pocket_counterfactual',
-    description: TOOL_DESCRIPTIONS.context_pocket_counterfactual,
+    name: 'context_pocket_scenario',
+    description: TOOL_DESCRIPTIONS.context_pocket_scenario,
     inputSchema: {
       type: 'object',
       properties: {
         scenario: {
           type: 'object',
-          description: 'Scenario object with schema counterfactual-scenario/v1 and a branches array',
+          description: 'Scenario object with schema scenario/v1 and a branches array',
         },
         scenarioPath: {
           type: 'string',
@@ -626,8 +626,8 @@ const TOOLS = [
     },
   },
   {
-    name: 'context_pocket_gardener',
-    description: TOOL_DESCRIPTIONS.context_pocket_gardener,
+    name: 'context_pocket_memory_diagnostics',
+    description: TOOL_DESCRIPTIONS.context_pocket_memory_diagnostics,
     inputSchema: {
       type: 'object',
       properties: {
@@ -1341,14 +1341,14 @@ function handleToolCall(name, args) {
       case 'context_pocket_graph':
         result = toolGraph(args || {});
         break;
-      case 'context_pocket_constitution':
-        result = toolConstitution(args || {});
+      case 'context_pocket_policy':
+        result = toolPolicy(args || {});
         break;
-      case 'context_pocket_counterfactual':
-        result = toolCounterfactual(args || {});
+      case 'context_pocket_scenario':
+        result = toolScenario(args || {});
         break;
-      case 'context_pocket_gardener':
-        result = toolGardener(args || {});
+      case 'context_pocket_memory_diagnostics':
+        result = toolMemoryDiagnostics(args || {});
         break;
       case 'context_pocket_intent':
         result = toolIntent(args || {});
@@ -2305,13 +2305,13 @@ function toolCheckConflicts() {
 
 // --- Derived link graph (Phase 1) ---
 
-function toolConstitution(args) {
+function toolPolicy(args) {
   const pocketDir = getPocketDir();
   if (args.init) {
-    const created = constitution.initConstitution(pocketDir);
+    const created = policy.initPolicy(pocketDir);
     return { content: [{ type: 'text', text: JSON.stringify(created, null, 2) }] };
   }
-  const report = constitution.checkConstitution(pocketDir);
+  const report = policy.checkPolicy(pocketDir);
   const failed = args.strict ? report.counts.violated : report.counts.blocking;
   return {
     content: [{ type: 'text', text: JSON.stringify(report, null, 2) }],
@@ -2319,13 +2319,13 @@ function toolConstitution(args) {
   };
 }
 
-function toolCounterfactual(args) {
+function toolScenario(args) {
   const pocketDir = getPocketDir();
   const source = args.scenario || args.scenarioPath;
   if (!source) {
     return { content: [{ type: 'text', text: '❌ Error: pass scenario (object) or scenarioPath (file).' }], isError: true };
   }
-  const result = counterfactual.runCounterfactual(pocketDir, source, {
+  const result = scenarioAnalysis.runScenario(pocketDir, source, {
     task: args.task,
     depth: args.depth,
     maxNodes: args.maxNodes,
@@ -2334,11 +2334,11 @@ function toolCounterfactual(args) {
   return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
 }
 
-function toolGardener(args) {
+function toolMemoryDiagnostics(args) {
   const pocketDir = getPocketDir();
   const result = args.propose
-    ? gardener.propose(pocketDir, { now: args.now })
-    : gardener.scan(pocketDir);
+    ? memoryDiagnostics.propose(pocketDir, { now: args.now })
+    : memoryDiagnostics.scan(pocketDir);
   if (args.out && result.changeSet) {
     fs.writeFileSync(path.resolve(String(args.out)), JSON.stringify(result.changeSet, null, 2) + '\n', 'utf-8');
   }

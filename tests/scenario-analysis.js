@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * 3.7 Counterfactual Lab：隔离假设分支。
+ * 3.7 Scenario analysis：隔离契约对比。
  *
  * 钉住四件事：
  *   1. 主记忆与 Git 一个字节都不写（跑完重算摘要，不是嘴上保证）；
@@ -16,7 +16,7 @@ const os = require('os');
 const { assert, test, makePocket, ROOT, writePocketFile } = require('./harness');
 
 const { createSnapshot, hashSources, digestSources } = require(path.join(ROOT, 'lib', 'memory-snapshot'));
-const counterfactual = require(path.join(ROOT, 'lib', 'counterfactual'));
+const scenarioAnalysis = require(path.join(ROOT, 'lib', 'scenario-analysis'));
 
 function makeCleanPocket(tag) {
   const { projectDir, pocketDir } = makePocket(tag);
@@ -44,7 +44,7 @@ function openQuestionBlock() {
 }
 
 const SCENARIO = {
-  schema: 'counterfactual-scenario/v1',
+  schema: 'scenario/v1',
   task: '把 redis 换成进程内缓存',
   branches: [
     {
@@ -70,14 +70,14 @@ function pocketDigest(pocketDir) {
   return digestSources(hashSources(pocketDir));
 }
 
-function counterfactualTempDirs() {
-  return fs.readdirSync(os.tmpdir()).filter((name) => name.indexOf('cp-counterfactual-') === 0);
+function scenarioTempDirs() {
+  return fs.readdirSync(os.tmpdir()).filter((name) => name.indexOf('cp-scenario-') === 0);
 }
 
-test('counterfactual: a memory mutation moves the verdict and explains exactly why', () => {
+test('scenario: a memory mutation moves the verdict and explains exactly why', () => {
   const { pocketDir } = makeCleanPocket('cf-verdict');
   const snapshot = createSnapshot(pocketDir);
-  const result = counterfactual.runCounterfactual(pocketDir, SCENARIO, { snapshot });
+  const result = scenarioAnalysis.runScenario(pocketDir, SCENARIO, { snapshot });
 
   assert.strictEqual(result.hypothetical, true);
   assert.strictEqual(result.base.verdict, 'GO', JSON.stringify(result.base));
@@ -96,7 +96,7 @@ test('counterfactual: a memory mutation moves the verdict and explains exactly w
   assert.ok(inProcess.why.added[0].items[0].source, '条目必须带来源');
   assert.ok(inProcess.diff.reasonCodes.added.includes('MISSING_EVIDENCE'));
 
-  // 代码改动本身不改变记忆，但它会被算进影响半径。
+  // 代码改动本身不改变记忆，但它会进入影响分析。
   assert.strictEqual(inProcess.impact.length, 1);
   assert.strictEqual(inProcess.impact[0].target, 'file:src/cache.js');
   assert.ok(inProcess.impact[0].summary.reached >= 1);
@@ -113,13 +113,13 @@ test('counterfactual: a memory mutation moves the verdict and explains exactly w
   assert.strictEqual(noop.impact.length, 0);
 });
 
-test('counterfactual: the main pocket is never written and no temp branch is left behind', () => {
+test('scenario: the main pocket is never written and no temp branch is left behind', () => {
   const { pocketDir } = makeCleanPocket('cf-isolation');
   const before = pocketDigest(pocketDir);
   const beforeFiles = fs.readdirSync(pocketDir).sort();
-  const beforeTemp = counterfactualTempDirs().length;
+  const beforeTemp = scenarioTempDirs().length;
 
-  const result = counterfactual.runCounterfactual(pocketDir, SCENARIO, { snapshot: createSnapshot(pocketDir) });
+  const result = scenarioAnalysis.runScenario(pocketDir, SCENARIO, { snapshot: createSnapshot(pocketDir) });
 
   const after = pocketDigest(pocketDir);
   assert.strictEqual(after, before, '主记忆必须一个字节都不变');
@@ -127,16 +127,16 @@ test('counterfactual: the main pocket is never written and no temp branch is lef
   assert.strictEqual(result.isolation.writesGit, false);
   assert.strictEqual(result.isolation.memoryDigest, after);
   assert.deepStrictEqual(fs.readdirSync(pocketDir).sort(), beforeFiles, '不能往口袋里塞文件');
-  assert.strictEqual(counterfactualTempDirs().length, beforeTemp, '临时分支目录必须清理干净');
+  assert.strictEqual(scenarioTempDirs().length, beforeTemp, '临时分支目录必须清理干净');
 });
 
-test('counterfactual: hypothesis nodes are hypothetical and never enter the real graph', () => {
+test('scenario: hypothesis nodes are hypothetical and never enter the real graph', () => {
   const { pocketDir } = makeCleanPocket('cf-hypothetical');
   const snapshot = createSnapshot(pocketDir);
   const realTypes = new Set(snapshot.nodeGraph.nodes.map((node) => node.type));
   assert.ok(!realTypes.has('Hypothesis') && !realTypes.has('Impact'), '真实图里不许出现假设节点');
 
-  const result = counterfactual.runCounterfactual(pocketDir, SCENARIO, { snapshot });
+  const result = scenarioAnalysis.runScenario(pocketDir, SCENARIO, { snapshot });
   assert.strictEqual(result.graph.hypothetical, true);
   const types = new Set(result.graph.nodes.map((node) => node.type));
   assert.ok(types.has('Hypothesis'), JSON.stringify([...types]));
@@ -151,11 +151,11 @@ test('counterfactual: hypothesis nodes are hypothetical and never enter the real
   }
 });
 
-test('counterfactual: same snapshot and same scenario produce the same digest', () => {
+test('scenario: same snapshot and same scenario produce the same digest', () => {
   const { pocketDir } = makeCleanPocket('cf-determinism');
   const snapshot = createSnapshot(pocketDir);
-  const first = counterfactual.runCounterfactual(pocketDir, SCENARIO, { snapshot });
-  const second = counterfactual.runCounterfactual(pocketDir, SCENARIO, { snapshot });
+  const first = scenarioAnalysis.runScenario(pocketDir, SCENARIO, { snapshot });
+  const second = scenarioAnalysis.runScenario(pocketDir, SCENARIO, { snapshot });
   assert.strictEqual(first.resultDigest, second.resultDigest);
   assert.strictEqual(JSON.stringify(first.graph.nodes), JSON.stringify(second.graph.nodes));
   assert.deepStrictEqual(
@@ -164,43 +164,43 @@ test('counterfactual: same snapshot and same scenario produce the same digest', 
   );
 });
 
-test('counterfactual: mutations are data — unsupported ops, escapes and bad targets are refused', () => {
+test('scenario: mutations are data — unsupported ops, escapes and bad targets are refused', () => {
   const { pocketDir } = makeCleanPocket('cf-guards');
   const snapshot = createSnapshot(pocketDir);
-  const run = (scenario) => counterfactual.runCounterfactual(pocketDir, scenario, { snapshot });
+  const run = (scenario) => scenarioAnalysis.runScenario(pocketDir, scenario, { snapshot });
 
   assert.throws(() => run({
-    schema: 'counterfactual-scenario/v1',
+    schema: 'scenario/v1',
     task: 'x',
     branches: [{ id: 'b', mutations: [{ op: 'run-command', file: 'log.md', text: 'rm -rf /' }] }],
   }), /unsupported op/);
 
   assert.throws(() => run({
-    schema: 'counterfactual-scenario/v1',
+    schema: 'scenario/v1',
     task: 'x',
     branches: [{ id: 'b', mutations: [{ op: 'append-text', file: '../evil.md', text: 'x' }] }],
   }), /bare file name/);
 
   assert.throws(() => run({
-    schema: 'counterfactual-scenario/v1',
+    schema: 'scenario/v1',
     task: 'x',
     branches: [{ id: 'b', mutations: [{ op: 'append-text', file: 'nope.md', text: 'x' }] }],
   }), /does not exist/);
 
   assert.throws(() => run({
-    schema: 'counterfactual-scenario/v1',
+    schema: 'scenario/v1',
     branches: [{ id: 'b' }],
   }), /task is required/);
 
   assert.throws(() => run({
-    schema: 'counterfactual-scenario/v1',
+    schema: 'scenario/v1',
     task: 'x',
     branches: [{ id: 'dup' }, { id: 'dup' }],
   }), /duplicate branch id/);
 
   // replace-text 必须唯一命中，否则宁可报错也不猜改哪一处。
   assert.throws(() => run({
-    schema: 'counterfactual-scenario/v1',
+    schema: 'scenario/v1',
     task: 'x',
     branches: [{ id: 'b', mutations: [{ op: 'replace-text', file: 'log.md', before: '---', after: '===' }] }],
   }), /expected exactly one match/);

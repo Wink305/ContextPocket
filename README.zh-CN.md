@@ -5,10 +5,10 @@
 [English](README.md) · [文档](docs/) · [更新日志](CHANGELOG.md) · [安全政策](SECURITY.md)
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](LICENSE)
-[![Version: 3.7](https://img.shields.io/badge/version-3.7-blueviolet.svg)](CHANGELOG.md)
+[![Version: 3.7 开发中](https://img.shields.io/badge/version-3.7%20dev-blueviolet.svg)](CHANGELOG.md)
 [![Pocket format: v2](https://img.shields.io/badge/pocket-v2-blue.svg)](docs/format-spec.md)
 
-> **3.7 quan / xi / yuan GitHub Release 归档已发布**。这些包仍未发布到 npm；请从[发布页](https://github.com/Wink305/ContextPocket/releases)下载，或在本 checkout 执行 `npm link`。
+> **3.7 正在修订，当前尚未发布**；最新可用归档为 3.6。项目不通过 npm 分发，请从[发布页](https://github.com/Wink305/ContextPocket/releases)下载可用版本，或在本 checkout 执行 `npm link`。
 
 ## 为什么需要 ContextPocket
 
@@ -19,26 +19,26 @@ AI 会话会遗忘，项目记忆不该属于某个聊天供应商、账号或�
 - 为后续会话生成简洁交接，或按当前任务编译带引用的上下文。
 - 连接轮次、文件、需求、决策与知识，支持追查“为什么这样改”。
 - 复核更正、不确定性和证据质量，不静默改写历史。
-- 3.6 已发布版本加入稳定 CP-EVENT 身份、记录时间与事实有效时间切片、Node Graph v2、有界图查询和本地 intent 账本。3.7 工作树新增因果分析与治理；口袋格式仍为 v2，无需迁移。
+- 3.6 加入稳定 CP-EVENT 身份、记录时间与事实有效时间切片、Node Graph v2、有界图查询和本地 intent 账本。3.7 Quan 增加影响分析、场景分析、项目规则检查和记忆诊断；口袋格式仍为 v2，无需迁移。
 
 **Markdown 是唯一真相源。** 搜索索引、关系图等都是派生缓存。运行时零依赖；默认不调用模型，也不会上传项目记忆。
 
 ## 3.7 家族版本
 
-当前稳定版本为 3.7。所有版本共用 `ContextPocket/` 目录和 v2 口袋格式，切换版本不需要迁移数据。
+当前源码目标版本为 3.7，最新已发布系列为 3.6。所有版本共用 `ContextPocket/` 目录和 v2 口袋格式，切换版本不需要迁移数据。
 
 | 版本 | 包名 / 命令 | 面向场景 | 能力范围 |
 |---|---|---|---|
 | **xi 溪** | `context-pocket-xi` | 小项目、个人轻量记忆 | 5 个核心文件；11 条 CLI 命令和 MCP 工具；不写派生缓存 |
-| **quan 泉** | `context-pocket-quan` | 通用项目记忆、跨会话协作 | 10 个核心文件；37 条 CLI 命令和 MCP 工具；索引、关系图、复核、任务上下文、工作契约、影响半径、反事实、宪法与记忆园丁 |
-| **yuan 渊** | `context-pocket-yuan` | 多口袋仓库与长期攻坚 | 11 条命令和 MCP 工具；工作区、repo map、跨口袋上下文与审计 |
+| **quan 泉** | `context-pocket-quan` | 通用项目记忆、跨会话协作 | 10 个核心文件；37 条 CLI 命令和 MCP 工具；索引、关系图、复核、任务上下文、工作契约、影响分析、场景分析、项目规则检查与记忆诊断 |
+| **yuan 渊** | `context-pocket-yuan` | 多口袋仓库与长期攻坚 | 12 个命令组、48 个 MCP 工具；完整 Quan 口袋级命令集，加工作区、repo map 与跨口袋能力 |
 | **hai 海** | `context-pocket-hai` | 团队协作 | 规划中；尚无可安装命令或工具 |
 
-**quan 与 yuan 不是上下级关系，而是两个不同的轴。** quan 是**深度**：单项目、预算化上下文编译（`pack`）、开工前预检、Context Contract 与 GO / ASK / STOP、语义检索，以及 3.7 的治理层（影响半径、反事实、宪法、记忆园丁）。yuan 是**广度**：多口袋工作区、repo map、记忆生命周期（decay / forget / consolidate / audit）与跨口袋合并。xi 是**最小**：5 个核心文件、11 条命令、零缓存、只读。
+**Yuan 包含 Quan，并在此基础上扩展多口袋工作区。** quan 提供完整的单口袋命令集：预算化上下文编译（`pack`）、开工前预检与 Context Contract、语义检索、影响和场景分析、项目规则检查与记忆诊断。Yuan 通过 `pocket <name> <Quan command>` 将全部 Quan 命令限定到指定口袋，并增加多口袋工作区、repo map 与跨口袋操作。xi 仍保持最小接口：5 个核心文件、11 条命令、零缓存、只读查询。
 
-yuan **不含** 3.7 的治理层（影响半径、反事实实验室、项目宪法、记忆园丁）：`lang/lib` 下有同源副本，但 yuan 没有对应命令与 MCP 入口。详见 [Yuan README](lang/README.md)。
+Yuan 的 `pocket` 命名空间与 MCP 工具只操作指定的已注册口袋；工作区命令负责跨口袋操作。详见 [Yuan README](lang/README.md)。
 
-已发布的 3.7 归档名称为 **ContextPocket-3.7-Xi**、**ContextPocket-3.7-Quan**、**ContextPocket-3.7-Yuan**。`hai` 仍是设计方向，不是可用发行包。
+3.7 归档正在修订；目前最新可用归档为 3.6。`hai` 仍是设计方向，不是可用发行包。
 
 ## 快速开始
 
@@ -54,7 +54,7 @@ context-pocket-quan preflight "token refresh behavior" --dir /path/to/your/proje
 
 `preflight` 在开工前回答一个问题——**GO**、**ASK** 还是 **STOP**——并且只采集一次快照：Git 工作树、记忆质量门禁与上下文契约都基于同一时刻。硬约束（红线、`[veto]`、未解决的 `[failure]`、阻塞冲突）有独立预算车道，绝不会被静默截断；放不下就是 STOP，并完整列出每一条被省略的约束。`pack --contract --out task.ctxpack.md` 产出可携带的契约文件，`contract verify task.ctxpack.md` 判断它是否仍然描述当前快照。两者都是显式入口：默认 `pack` 的行为与 JSON schema 不变。
 
-`npm link` 注册 `context-pocket-quan` 和 `context-pocket-quan-mcp`。旧命令别名 `context-pocket` 与 `context-pocket-lite` 已在 3.2 移除。这些包**尚未发布到 npm registry，此前也一次都没有发布到 npm registry**；请从 GitHub Release 归档下载，或从 clone 安装。
+`npm link` 注册 `context-pocket-quan` 和 `context-pocket-quan-mcp`。旧命令别名 `context-pocket` 与 `context-pocket-lite` 已在 3.2 移除。这些包**尚未发布到 npm registry**；请从 GitHub Release 归档下载，或从 clone 安装。
 
 无需安装也可直接运行：
 
@@ -89,19 +89,19 @@ MCP 客户端使用 stdio server：
 
 `review` 从 Markdown 派生 `memory-ir/2`，包含来源、显式更正谱系，以及口袋记录 `WHEN` 日期时的时间字段。`review --check --json` 提供确定性质量门禁。候选写回采用哈希校验 ChangeSet：先预览，再明确批准变更 ID，最后验证并应用、留下审计记录；不会自动改写历史或晋升未确认知识。
 
-### 因果推演与治理（仅 quan）
+### 影响分析与项目规则（quan，也可通过 yuan 调用）
 
 `graph impact <target> --explain` 双向遍历因果图并分组输出后果：会被推翻的结论、需要重审的 ADR、会失效的测试证据，外加一份显式的证据缺口清单（弱证据、单点支撑、来源缺失、遍历截断）。每一行都能追到一条带来源的图边，不给分数。
 
-`counterfactual <scenario.json>` 在口袋的临时副本上跑隔离假设分支，并对比契约判定差异——在动代码之前就能看到判定为什么会从 GO 变成 ASK。分支不写主记忆、不写 Git 历史，所有结果都标记 `hypothetical`。
+`scenario <scenario.json>` 在临时口袋副本中比较不同记忆状态下的工作契约结果，解释判定变化；不会修改真实口袋或 Git 历史。
 
-`constitution` 求值写在 `constitution.md` 里的声明式绝对约束。规则是数据不是代码：八个固定算子、三种结果（satisfied / violated / unknown），`unknown` 表示证据不足，而不是猜出来的"通过"。
+`policy` 检查 `policy.md` 中的声明式项目规则。规则是数据，不是代码；结果为 `satisfied`、`violated` 或 `unknown`，证据不足时不会猜测为通过。
 
-`gardener` 找出漂移、孤儿、重复与矛盾，并且**只建议**：每条建议都是精确的 before/after 文本替换，以 ChangeSet 形式给出，先预览、按 ID 批准、可回滚，并复用既有的哈希链审计账本。
+`memory-diagnostics` 检查来源失效、孤立引用、重复内容和冲突。安全修正以可复核的 ChangeSet 提供；没有明确批准不会写入。
 
 ### 多口袋工作区（yuan）
 
-Yuan 可在一个工作区中组织多个口袋，使用 `api:T12` 这样的限定 ID 检索与回忆，生成仓库地图、预算化上下文并审计工作区健康。知识提案保留来源、可人工复核；生命周期操作默认先给只读计划。
+Yuan 可在一个工作区中组织多个口袋，使用 `api:T12` 这样的限定 ID 检索与回忆，生成仓库地图、预算化上下文并审计工作区健康。所有 Quan 命令也可按口袋调用，例如 `context-pocket-yuan pocket api preflight "rotate token"` 或 `context-pocket-yuan pocket api policy --strict`。知识提案保留来源、可人工复核；生命周期操作默认先给只读计划。
 
 ### 轻量记忆（xi）
 
@@ -134,7 +134,7 @@ Xi 保留更小的接口：直接扫描 Markdown、运行时派生关系图、�
 | `context-pocket-quan preflight ` | 开工前门禁：工作树 + 质量 + 上下文契约 |
 | `context-pocket-quan contract verify ` | 校验 `.ctxpack.md` 内嵌回执是否仍然成立 |
 | `context-pocket-quan graph ` / `context-pocket-quan intent ` / `context-pocket-quan check-conflicts ` | 查询 v3 图、登记本地写入意图或检查潜在冲突 |
-| `context-pocket-quan constitution ` / `context-pocket-quan counterfactual ` / `context-pocket-quan gardener ` | 求值声明式项目宪法、跑隔离假设分支或找出腐化的记忆 |
+| `context-pocket-quan policy ` / `context-pocket-quan scenario ` / `context-pocket-quan memory-diagnostics ` | 检查项目规则、比较隔离场景或诊断记忆问题 |
 | `context-pocket-quan log append ` / `context-pocket-quan log amend ` | 记录轮次或补充缺失小节 |
 | `context-pocket-quan absolute add ` / `context-pocket-quan req add ` / `context-pocket-quan decision add ` | 记录红线、需求或决策 |
 | `context-pocket-quan state update ` / `context-pocket-quan preferences update ` / `context-pocket-quan code-map update ` | 更新当前状态、偏好或代码地图 |

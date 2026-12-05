@@ -1028,13 +1028,17 @@ test('npm package metadata and file whitelist are ready for a public first publi
 
   // files 白名单：漏掉任何一项，用户拿到的包就会缺运行时真要读的文件
   const mustHave = [
-    'bin/', 'lib/', 'templates/', 'assets/', 'docs/', 'scripts/', 'edition.json',
+    'bin/', 'lib/', 'templates/', 'assets/', 'scripts/', 'edition.json',
+    'docs/COMPATIBILITY.md', 'docs/CONTEXT-RUNTIME.md', 'docs/FAQ.md',
+    'docs/MIGRATION.md', 'docs/ROADMAP.md', 'docs/format-spec.md', 'docs/handoff-scenario.md',
     'mcp-server.js', 'SKILL*.md', 'README.md', 'README.zh-CN.md', 'CHANGELOG.md', 'LICENSE',
   ];
   for (const entry of mustHave) {
     assert.ok(pkg.files.includes(entry),
       `files 白名单缺 ${entry}：首发包会少文件（新增文件后请看 CONTRIBUTING「发布流程」第 5 步）`);
   }
+  assert.ok(!pkg.files.includes('docs/'),
+    '发布包应逐项列出用户文档，避免把开发交接和历史路线材料一并打包');
   for (const rel of ['bin/context-pocket.js', 'mcp-server.js', 'lib/version.js', 'SKILL.md', 'LICENSE']) {
     assert.ok(fs.existsSync(path.join(ROOT, rel)), `首发包必需的 ${rel} 不在仓库里`);
   }
@@ -1060,14 +1064,14 @@ test('release checklist keeps the npm publish step and the not-published notices
   const zh = fs.readFileSync(path.join(ROOT, 'README.zh-CN.md'), 'utf-8');
   assert.ok(/never been published to the npm registry/.test(en),
     'README.md 必须如实写明尚未首发；npm publish 成功后请把这段换成 registry 安装命令并更新本用例');
-  assert.ok(/一次都没有发布到 npm registry/.test(zh),
+  assert.ok(/尚未发布到 npm registry/.test(zh),
     'README.zh-CN.md 必须如实写明尚未首发；npm publish 成功后请同步改这段与本用例');
 });
 
 // CI 曾只在 push main / PR 触发：tag 推上去没有任何门禁，1.5.1 就是 Release 发完
-// 才发现 main 那条 run 是红的。tags 过滤和四道命令都锁住，防止以后改 workflow 时
+// 才发现 main 那条 run 是红的。tags 过滤和全部门禁都锁住，防止以后改 workflow 时
 // 把发版这道自动闸悄悄删掉；反证确保锚点不是"永远通过"的摆设。
-test('CI workflow gates release tags with the same four checks as main', () => {
+test('CI workflow gates release tags with the same checks as main', () => {
   const rel = '.github/workflows/ci.yml';
   const wf = fs.readFileSync(path.join(ROOT, rel), 'utf-8');
 
@@ -1075,7 +1079,7 @@ test('CI workflow gates release tags with the same four checks as main', () => {
     assert.ok(/tags:\s*\[\s*'\[0-9\]\*'\s*,\s*'v\*'\s*,\s*'ContextPocket-\*'\s*\]/.test(text),
       rel + " 的 on.push 必须含 tags: ['[0-9]*', 'v*', 'ContextPocket-*']：2.0.1-hotfix1 起 tag 去 v 前缀，"
       + '裸版本号由 [0-9]* 触发、历史 v* 继续兼容，3.0 家族的 ContextPocket-* tag 也必须触发门禁');
-    for (const cmd of ['node scripts/sync-core.js', 'npm run lint', 'node tests/run.js', 'npm run smoke', 'npm run smoke-live']) {
+    for (const cmd of ['node scripts/sync-core.js', 'node scripts/sync-yuan-quan.js', 'npm run lint', 'node tests/run.js', 'npm run smoke', 'npm run smoke-live']) {
       assert.ok(text.includes(cmd), rel + ' 缺 ' + cmd + '：tag 触发了却少跑一道门禁');
     }
     assert.ok(/actions\/checkout@v5/.test(text),
@@ -1091,8 +1095,10 @@ test('CI workflow gates release tags with the same four checks as main', () => {
 
   assert.throws(() => assertGates(wf.replace(/tags:\s*\[\s*'\[0-9\]\*'\s*,\s*'v\*'\s*,\s*'ContextPocket-\*'\s*\]/, "tags: ['none']")),
     /on\.push/, 'tags 锚点必须在触发条件被改掉时真的报红');
+  assert.throws(() => assertGates(wf.replace('node scripts/sync-yuan-quan.js', 'echo skipped')),
+    /sync-yuan-quan/, 'Yuan Quan runtime sync gate 必须在移除时真的报红');
   assert.throws(() => assertGates(wf.replace('npm run smoke-live', 'echo skipped')),
-    /smoke-live/, '四道命令的锚点必须在少一道时真的报红');
+    /smoke-live/, '发布门禁必须在少一道时真的报红');
   assert.throws(() => assertGates(wf.replace("node: ['18', '20', '22']", "node: ['20']")),
     /Node 18 \/ 20 \/ 22/, '矩阵锚点必须在缩水时真的报红');
   assert.throws(() => assertGates(wf.replace('actions/checkout@v5', 'actions/checkout@v4')),

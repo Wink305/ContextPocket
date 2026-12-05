@@ -2,15 +2,15 @@
   "files": [
     "budget.js",
     "constants.js",
-    "constitution.js",
+    "policy.js",
     "context-contract.js",
     "core.js",
-    "counterfactual.js",
+    "scenario-analysis.js",
     "edition.js",
     "event-id.js",
     "fields.js",
     "files.js",
-    "gardener.js",
+    "memory-diagnostics.js",
     "graph-core.js",
     "handoff-path.js",
     "indexer.js",
@@ -59,7 +59,7 @@
       "lib",
       "lang/lib"
     ],
-    "constitution.js": [
+    "policy.js": [
       "lib",
       "lang/lib"
     ],
@@ -71,7 +71,7 @@
       "lib",
       "lang/lib"
     ],
-    "counterfactual.js": [
+    "scenario-analysis.js": [
       "lib",
       "lang/lib"
     ],
@@ -85,7 +85,7 @@
       "lite/lib",
       "lang/lib"
     ],
-    "gardener.js": [
+    "memory-diagnostics.js": [
       "lib",
       "lang/lib"
     ],

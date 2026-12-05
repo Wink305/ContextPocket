@@ -136,19 +136,18 @@ test('Lite metrics stay below the full package and exact T-id search skips unrel
     ['core files', liteCoreFiles, mainCoreFiles, 5, 10],
     ['CLI commands', liteCommands, mainCommands, 11, 37],
     ['MCP tools', liteMcpTools, mainMcpTools, 11, 37],
-    // 3.7 工作树：新增 shared/constitution.js、counterfactual.js、gardener.js
-    // （各一份 lib/ + lang/lib/ 副本）、docs/HANDOFF-3.7-CAUSAL.md，
-    // 以及 lang/README.md 扩写。按 npm pack --dry-run 实测回填；
-    // Lite 侧不变（新模块只同步 lib 与 lang/lib，不进 lite/lib）。
-    ['package files', litePack.files, mainPack.files, 34, 107],
+    // 3.7 工作树：增加 Quan 的项目规则、场景分析和记忆诊断模块、
+    // Yuan 的 Quan bridge/sync 脚本、handoff 文档与 edition README。
+    // Lite 侧不变；主包文件数按 npm pack --dry-run 实测回填。
+    ['package files', litePack.files, mainPack.files, 34, 103],
     ['cold-start module count', liteModules, mainModules, 20, null],
     // 475.4 / 82：README 收缩后是 453.9 / 77；新增 scripts/release.js（发版自动化）、
     // 3.0 转正文档、benchmark 脚本、shared/rank.js、shared/mcp-runtime.js、
     // shared/graph-core.js 与记忆沉淀的 lib/knowledge*.js 后按实测回填。
     // 3.3 加入首用引导和 Agent 写入契约后按 npm pack --dry-run 实测回填：
     // Archive sizes follow the rewritten 3.5 edition docs and current context-runtime features.
-    // 3.7 加入宪法 / 反事实 / 园丁三个模块、Node Graph v3 与 lang README 扩写后按实测回填。
-    ['package size kB', litePack.sizeKb, mainPack.sizeKb, 134.9, 603.1],
+    // Baselines reflect the current npm pack dry-run contents and compressed sizes.
+    ['package size kB', litePack.sizeKb, mainPack.sizeKb, 134.9, 482.9],
   ];
   for (const [label, liteValue, mainValue, expectedLite, expectedMain] of measured) {
     assert.ok(liteValue < mainValue, `${label}: Lite ${liteValue} must be below full ${mainValue}`);

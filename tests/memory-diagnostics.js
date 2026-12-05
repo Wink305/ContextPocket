@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * 3.7 Memory Gardener：只建议，不裁决。
+ * 3.7 Memory diagnostics：只建议，不裁决。
  *
  * 钉住四件事：
  *   1. 漂移 / 孤儿 / 重复 / 矛盾都能被发现；
@@ -15,10 +15,10 @@ const fs = require('fs');
 const { assert, test, makePocket, ROOT, writePocketFile } = require('./harness');
 
 const { createSnapshot, hashSources, digestSources } = require(path.join(ROOT, 'lib', 'memory-snapshot'));
-const gardener = require(path.join(ROOT, 'lib', 'gardener'));
+const memoryDiagnostics = require(path.join(ROOT, 'lib', 'memory-diagnostics'));
 const { applyChangeSet } = require(path.join(ROOT, 'lib', 'memory-changeset'));
 
-function makeRottenPocket(tag) {
+function makeDiagnosticPocket(tag) {
   const { projectDir, pocketDir } = makePocket(tag);
   fs.mkdirSync(path.join(projectDir, 'src'), { recursive: true });
   fs.writeFileSync(path.join(projectDir, 'src', 'a.ts'), '// a\n');
@@ -98,10 +98,10 @@ function pocketDigest(pocketDir) {
   return digestSources(hashSources(pocketDir));
 }
 
-test('gardener: detects orphans, duplicates and superseded-but-active notes without writing anything', () => {
-  const { pocketDir } = makeRottenPocket('gardener-scan');
+test('memory-diagnostics: detects orphans, duplicates and superseded-but-active notes without writing anything', () => {
+  const { pocketDir } = makeDiagnosticPocket('diagnostics-scan');
   const before = pocketDigest(pocketDir);
-  const report = gardener.scan(pocketDir);
+  const report = memoryDiagnostics.scan(pocketDir);
 
   assert.strictEqual(pocketDigest(pocketDir), before, '扫描必须只读');
   assert.strictEqual(report.ok, true);
@@ -133,13 +133,13 @@ test('gardener: detects orphans, duplicates and superseded-but-active notes with
   }
 });
 
-test('gardener: a changed source file becomes a drift finding with a stale suggestion', () => {
-  const { pocketDir } = makeRottenPocket('gardener-drift');
+test('memory-diagnostics: a changed source file becomes a drift finding with a stale suggestion', () => {
+  const { pocketDir } = makeDiagnosticPocket('diagnostics-drift');
   const snapshot = createSnapshot(pocketDir);
   // 工作树里 src/a.ts 变了 —— 这是快照的事实，不是猜的。
   snapshot.git.changedFiles = ['src/a.ts'];
 
-  const report = gardener.scan(pocketDir, { snapshot });
+  const report = memoryDiagnostics.scan(pocketDir, { snapshot });
   const drift = report.findings.filter((finding) => finding.kind === 'knowledge-source-changed');
   assert.ok(drift.length > 0, JSON.stringify(report.findings.map((finding) => finding.kind)));
   for (const finding of drift) {
@@ -148,9 +148,9 @@ test('gardener: a changed source file becomes a drift finding with a stale sugge
   }
 });
 
-test('gardener: proposals are previews only, and applying them is explicit and auditable', () => {
-  const { pocketDir } = makeRottenPocket('gardener-apply');
-  const proposal = gardener.propose(pocketDir, { now: '2026-12-05T00:00:00.000Z' });
+test('memory-diagnostics: proposals are previews only, and applying them is explicit and auditable', () => {
+  const { pocketDir } = makeDiagnosticPocket('diagnostics-apply');
+  const proposal = memoryDiagnostics.propose(pocketDir, { now: '2026-12-05T00:00:00.000Z' });
 
   assert.ok(proposal.changeSet, '可建议的发现必须产出一个 ChangeSet');
   assert.strictEqual(proposal.preview.ready, true, JSON.stringify(proposal.preview.problems));
@@ -188,9 +188,9 @@ test('gardener: proposals are previews only, and applying them is explicit and a
   assert.ok(entry.hash);
 });
 
-test('gardener: a proposal prepared against an old baseline is refused, not applied', () => {
-  const { pocketDir } = makeRottenPocket('gardener-stale');
-  const proposal = gardener.propose(pocketDir);
+test('memory-diagnostics: a proposal prepared against an old baseline is refused, not applied', () => {
+  const { pocketDir } = makeDiagnosticPocket('diagnostics-stale');
+  const proposal = memoryDiagnostics.propose(pocketDir);
   const ids = proposal.changeSet.changes.map((change) => change.id);
 
   // 人改了文件 → base hash 失效 → 应用必须被拒，而不是把旧改动盖上去。
@@ -201,9 +201,9 @@ test('gardener: a proposal prepared against an old baseline is refused, not appl
   assert.ok(fs.readFileSync(file, 'utf-8').includes('<!-- edited after prepare -->'), '文件不能被改写');
 });
 
-test('gardener: suggestions never share an anchor, so applying one cannot break another', () => {
-  const { pocketDir } = makeRottenPocket('gardener-anchor');
-  const report = gardener.scan(pocketDir);
+test('memory-diagnostics: suggestions never share an anchor, so applying one cannot break another', () => {
+  const { pocketDir } = makeDiagnosticPocket('diagnostics-anchor');
+  const report = memoryDiagnostics.scan(pocketDir);
   const anchors = report.findings
     .filter((finding) => finding.suggestion)
     .map((finding) => finding.suggestion.file + '\u0000' + finding.suggestion.before);

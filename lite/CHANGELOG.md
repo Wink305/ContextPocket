@@ -1,14 +1,10 @@
-# ContextPocket Xi — 3.7 Changelog
-
-本文件记录 Xi 的 3.7 发布状态。`ContextPocket-3.7-Xi` GitHub Release 已于 2026-12-05 发布；包仍未发布到 npm registry。
+# ContextPocket Xi — 更新日志
 
 ## [3.7] - 2026-12-05
 
-- 主包 3.7 新增反事实实验室、影响半径、项目宪法与 Memory Gardener，以及 Node Graph v3 的 Rule / Hypothesis / Impact 节点。**这些能力都不进入 Xi**：Xi 仍是 5 个核心文件、11 条命令、11 个 MCP 工具。
-- Xi 的共享核心副本保持逐字一致，但没有新命令入口；`constitution.js` / `counterfactual.js` / `gardener.js` 不进入 `lite/lib`。
-- 3.7 把 Node Graph 投影版本升到 `node-graph/v3`（`decided-in` 改判为 `depends-on`，并新增 Rule 节点）。这只影响 quan 的图与回执，Xi 不派生节点图，行为不变。
-- Xi 继续零缓存、只读：不写搜索索引、不写图缓存，也不提供契约回执、反事实分支或宪法求值。需要这些能力时用 quan。
-- 数据格式仍为 v2，3.7 不要求任何迁移；同一 pocket 在 Xi 与 quan 之间读写仍然兼容。
+Xi 3.7 对齐家族版本号，不增加命令或后台维护功能。它继续保持 5 个核心文件、11 条 CLI 命令、11 个 MCP 工具、无磁盘缓存和只读关系查询。口袋格式仍为 v2，与其他版本兼容。
+
+Xi 不包含 Quan 3.7 新增的影响分析、场景分析、项目规则检查和记忆诊断，以保持轻量定位。
 
 ## [3.6] - 2026-12-04
 

@@ -2,9 +2,9 @@
 
 > 面向复杂仓库与长周期攻坚的工作区版本：把多个项目口袋、仓库结构、时间关系和预算化上下文组织在一个本地工作区中。
 
-[主产品说明](../README.zh-CN.md) · [更新日志](../CHANGELOG.md) · [Yuan Skill](SKILL.md)
+[主产品说明](../README.zh-CN.md) · [Quan 更新日志](../CHANGELOG.md) · [Yuan 更新日志](CHANGELOG.md) · [Yuan Skill](SKILL.md)
 
-> `ContextPocket-3.7-Yuan` GitHub Release 已发布，包仍未发布到 npm。请从[发布页](https://github.com/Wink305/ContextPocket/releases)下载，或在仓库 `lang/` 目录执行 `npm link`。
+> Yuan 3.7 正在修订，尚未发布；最新可用归档为 3.6。项目不通过 npm 分发。请从[发布页](https://github.com/Wink305/ContextPocket/releases)下载可用版本，或在仓库 `lang/` 目录执行 `npm link`。
 
 ## 适合什么工作
 
@@ -14,7 +14,7 @@
 - 希望对知识更新先生成提案，再明确审批写回。
 - 需要在长期项目里主动管理记忆的生命周期，而不只是往日志里追加。
 
-Yuan 使用 `contextpocket.workspace.json` 注册多个口袋。跨口袋引用采用 `api:T12` 这样的限定坐标；各口袋仍是普通 Markdown，数据格式与 quan、xi 一致（v2）。
+Yuan 使用 `contextpocket.workspace.json` 注册多个口袋。跨口袋引用采用 `api:T12` 这样的限定坐标；每个口袋仍是普通 Markdown，数据格式与 quan、xi 一致（v2）。Yuan 同时包含完整 Quan 能力：用 `pocket <name> <Quan command>` 将任意 Quan 命令限定到一个已注册口袋。
 
 ## 安装与开始
 
@@ -22,16 +22,17 @@ Yuan 使用 `contextpocket.workspace.json` 注册多个口袋。跨口袋引用�
 cd path/to/ContextPocket/lang
 npm link
 context-pocket-yuan workspace init --name payments
-context-pocket-yuan workspace add api ./services/api
+context-pocket-yuan workspace add api ./services/api --bootstrap
+context-pocket-yuan pocket api pack "token refresh" --audit
 context-pocket-yuan workspace status
 context-pocket-yuan context build --query "token refresh" --max-tokens 6000
 ```
 
-`npm link` 暴露 `context-pocket-yuan` 和 `context-pocket-yuan-mcp`。该包**尚未发布到 npm registry**；当前使用 Release 归档或仓库源码。
+`npm link` 暴露 `context-pocket-yuan` 和 `context-pocket-yuan-mcp`。MCP 客户端也可调用 `context_pocket_workspace` 的 `action=add, bootstrap=true` 初始化并登记新口袋。该包**尚未发布到 npm registry**；当前使用 Release 归档或仓库源码。
 
-## 11 个命令组展开
+## 12 个命令组与 48 个 MCP 工具
 
-Yuan 的 11 是**命令组**，不是 11 条扁平命令；每组下面有子命令。quan 的 37 是扁平命令——**两者计数口径不同，不能用 37 比 11 得出"quan 更强"**。
+Yuan 有 12 个顶层命令组：11 个工作区命令组，加上 `pocket` 命令组。其 MCP 提供 11 个工作区工具和 37 个独立命名的口袋级 Quan 工具。每个口袋级工具都要求 `pocket` 参数；CLI 与 MCP 都将操作限定到选定口袋。
 
 | 命令组 | 子命令 | 用途 |
 |---|---|---|
@@ -46,34 +47,38 @@ Yuan 的 11 是**命令组**，不是 11 条扁平命令；每组下面有子命
 | `decay` | — | 冷记忆建议（只出计划，不自动删除） |
 | `forget` | — | 有界遗忘：显式批准后才处理 |
 | `consolidate` | — | 把多条零散记忆合并为一条有来源的结论提案 |
+| `pocket` | `<name> <Quan command>` | 对一个已注册口袋运行完整 Quan 命令集；例如 `pocket api preflight`、`pocket api policy` |
 
-时间图、跨口袋派生边、知识提案和写回都保留可追溯来源；派生边默认关闭，写操作默认先出计划。
+时间图与跨口袋派生边都保留来源，派生边默认关闭。分析和批量整理命令提供预览或计划；`log append` 等明确的记录命令会直接写入指定口袋。
 
-## Yuan 独有、quan 没有的能力
+## Yuan 的工作区能力
 
-Yuan 的 `lang/lib` 有 58 个模块、约 23,800 行，比 quan 的 53 个模块、约 22,000 行更大。这些能力 quan 完全没有：
+Yuan 面向多个项目口袋和长期工作，提供：
 
-| 能力 | 模块 | 说明 |
-|---|---|---|
-| **多口袋工作区** | `workspace.js`、`memory-workspace.js`、`merge-workspace.js`、`workspace-graph.js`、`workspace-index.js`、`workspace-knowledge.js` | 一个工作区组织多个口袋，跨口袋限定 ID、派生边与合并 |
-| **仓库地图** | `repomap.js` | 扫描源码结构与顶层符号，结果可缓存复用 |
-| **记忆生命周期** | `decay.js`、`forget.js`、`consolidate.js`、`audit.js` | 冷记忆建议、有界遗忘、合并提案、健康审计——quan 完全没有这一层 |
-| **PR / CI 摘取** | `capture.js` | 通过本机 `gh` 把 PR 与 CI 结果写成有来源的轮次 |
-| **工作区回顾** | `recap.js`、`diagnostics.js` | 按时间窗口回顾与诊断 |
-| **预算化上下文（三段）** | `context.js` | Start here 永不裁 / Facts / Related 三段预算 |
+- **多口袋工作区**：集中查看多个项目记忆，并保留跨口袋引用来源。
+- **仓库地图**：扫描项目结构，辅助理解代码组织。
+- **记忆生命周期管理**：审计、整理和遗忘建议；写入前生成提案并要求明确批准。
+- **工作区回顾**：按时间范围汇总项目进展。
+- **PR / CI 摘取**：通过本机 GitHub CLI 将 PR 与 CI 摘要记录为有来源的项目事件。
+- **预算化上下文**：按优先级组合项目规则、事实和相关材料。
 
-## Yuan 做不到什么
+Yuan 将 Quan 的单口袋功能与多口袋工作区能力组合在一起；Quan 仍适合单项目使用，Xi 则继续提供轻量只读接口。
 
-诚实边界，避免把它当成 quan 的超集：
+## 口袋级 Quan 命令
 
-- **没有 `pack`**：上下文汇总是 `context build` 的三段预算，不是 quan 的 `pack`（BM25 + 改动文件 + 图邻居 + `--audit`）。
-- **没有 `preflight`**：没有开工前门禁，也不产出工作树 + 质量 + 契约的合并判定。
-- **没有 Context Contract**：没有 `contract verify`、没有回执、没有 GO / ASK / STOP 判定与稳定原因码。
-- **没有 `--semantic`**：没有可选的本地语义检索融合。
-- **没有 3.7 治理层**：影响半径（`graph impact --explain`）、反事实实验室（`counterfactual`）、项目宪法（`constitution`）、记忆园丁（`gardener`）都只在 quan 实现。`lang/lib` 里有 `constitution.js` / `counterfactual.js` / `gardener.js` 的同源副本，但**没有命令与 MCP 入口**，等于不可用。
-- **没有索引/蒸馏/导入**：`index`、`distill`、`import`、`hooks`、`bootstrap`、`formatter`、`sync` 属于 quan。
+`pocket` 路由覆盖 Quan 的全部 37 个 CLI 命令；MCP 为每个命令提供独立的 `context_pocket_pocket_*` 工具。常见调用：
 
-因此准确的定位是：**yuan 在"广度"上最强，quan 在"深度"上最强**。两者不是上下级关系，而是两个不同的轴。
+```bash
+context-pocket-yuan pocket api pack "token refresh" --audit
+context-pocket-yuan pocket api preflight "rotate refresh token"
+context-pocket-yuan pocket api contract verify task.ctxpack.md
+context-pocket-yuan pocket api graph impact src/auth.js --explain
+context-pocket-yuan pocket api policy --strict
+context-pocket-yuan pocket api memory-diagnostics --propose
+context-pocket-yuan pocket api log append --gist "..." --user "..." --action "..."
+```
+
+选择 `pocket` 名称后不需要也不允许再传 `--dir`；目标目录来自工作区清单。新项目可用 `workspace add <name> <path> --bootstrap` 初始化并登记。跨口袋操作仍使用 Yuan 原有的工作区命令，例如 `context build`、`review`、`merge` 与 `workspace search`。
 
 ## 典型工作流
 
@@ -123,13 +128,13 @@ ChangeSet 会绑定源文件哈希；应用前重新检查文件状态，经过�
 | 家族版本 | 3.7 |
 | 展示版本 | `3.7-yuan` |
 | 口袋格式 | v2，与 quan / xi 共用 |
-| 命令组 / MCP 工具 | 11 / 11 |
-| 发布 | 3.7 GitHub Release 已发布；npm registry 尚未发布 |
+| 命令组 / MCP 工具 | 12 / 48 |
+| 发布 | 3.7 正在修订，尚未发布；当前最新可用归档为 3.6；npm registry 未发布 |
 
 ## 该选哪个版本
 
 | 你的情况 | 选它 |
 |---|---|
-| 单项目、要开工前判定能不能动手 | quan（深度：契约 / 预检 / 推演） |
-| 多服务多口袋、要 repo map 与记忆生命周期 | yuan（广度：工作区 / 地图 / 审计） |
+| 单项目、要完整 Quan 分析能力 | quan |
+| 多口袋，同时要 Quan 与工作区能力 | yuan |
 | 只要 5 个文件、零缓存、只读 | xi（最小） |

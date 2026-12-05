@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * 3.7 影响半径：从"给一个分数"变成"指到具体证据"。
+ * 3.7 影响分析：从"给一个分数"变成"指到具体证据"。
  *
  * 钉住四件事：
  *   1. 文件目标的后果写在入边上 —— 只走出边会得到空集，所以默认双向；
@@ -60,7 +60,7 @@ test('impact report: a file target reaches dependents through inbound edges and 
   const report = graphQuery.impactReport(pocketDir, 'file:src/cache.js', { snapshot, depth: 4 });
 
   assert.strictEqual(report.ok, true);
-  assert.strictEqual(report.hypothetical, true, '影响半径是预测，必须标记 hypothetical');
+  assert.strictEqual(report.hypothetical, true, '影响分析是预测，必须标记 hypothetical');
   assert.strictEqual(report.target, 'file:src/cache.js');
 
   // 关键：ADR 的依赖写在入边上（`adr:ADR-1 --depends-on--> event:T1`）。

@@ -90,9 +90,9 @@ const { describeWhen, describeWhenLine } = require('../lib/when');
 const { afterWrite } = require('../lib/lifecycle');
 const { pkgVersion } = require('../lib/version');
 const graphQuery = require('../lib/graph-query');
-const constitution = require('../lib/constitution');
-const counterfactual = require('../lib/counterfactual');
-const gardener = require('../lib/gardener');
+const policy = require('../lib/policy');
+const scenarioAnalysis = require('../lib/scenario-analysis');
+const memoryDiagnostics = require('../lib/memory-diagnostics');
 const intentLedger = require('../lib/intent');
 const { resolveEditionMode } = require('../lib/modes');
 const {
@@ -1604,7 +1604,7 @@ function cmdGraph(options, sub, positional) {
       maxNodes: options['max-nodes'],
       maxVisited: options['max-visited'],
     };
-    // --explain 走影响半径报告：分组 + 证据缺口 + 截断说明，
+    // --explain 走影响分析报告：分组 + 证据缺口 + 截断说明，
     // 默认仍是有界闭包（输出形状不变）。
     if (options.explain) {
       const report = graphQuery.impactReport(pocketDir, positional[0], limits);
@@ -1774,12 +1774,12 @@ function cmdGraph(options, sub, positional) {
 }
 
 // ============================================================
-// 命令：graph impact --explain（影响半径报告）
+// 命令：graph impact --explain（影响分析报告）
 // ============================================================
 
 function printImpactReport(report) {
   console.log('');
-  console.log(colorize('  ContextPocket · Impact radius', 'bold'));
+  console.log(colorize('  ContextPocket · Impact analysis', 'bold'));
   console.log(`  target: ${report.target}`);
   console.log(colorize(`  reached ${report.summary.reached} node(s) · depth ≤ ${report.limits.maxDepth} · ` +
     `truncated: ${report.truncated ? 'YES' : 'no'}`, 'dim'));
@@ -1815,7 +1815,7 @@ function printImpactReport(report) {
     console.log('');
   }
   if (report.truncated) {
-    console.log(colorize(`  ⚠ traversal stopped at ${JSON.stringify(report.limits)} — the real radius may be larger.`, 'yellow'));
+    console.log(colorize(`  ⚠ traversal stopped at ${JSON.stringify(report.limits)} — more impacts may exist.`, 'yellow'));
     console.log('');
   }
   console.log(colorize('  Every line above is a graph edge with a source; nothing here is a score.', 'dim'));
@@ -1823,39 +1823,39 @@ function printImpactReport(report) {
 }
 
 // ============================================================
-// 命令：constitution（项目宪法）
+// Command: policy (project rule evaluation)
 // ============================================================
 
-function cmdConstitution(options, positional) {
+function cmdPolicy(options, positional) {
   const pocketDir = ensurePocket(options);
   const wantsInit = !!options.init || (positional && positional[0] === 'init');
 
   if (wantsInit) {
-    const result = constitution.initConstitution(pocketDir);
+    const result = policy.initPolicy(pocketDir);
     if (options.json) {
       emitJson(result, 0);
       return;
     }
     console.log('');
     console.log(result.action === 'created'
-      ? colorize('  ✅ constitution.md created', 'green')
-      : colorize('  ℹ constitution.md already exists — left untouched', 'yellow'));
+      ? colorize('  ✅ policy.md created', 'green')
+      : colorize('  ℹ policy.md already exists — left untouched', 'yellow'));
     console.log(colorize('     Rules are declarative data; ContextPocket never executes them.', 'dim'));
     console.log('');
     return;
   }
 
-  const report = constitution.checkConstitution(pocketDir);
+  const report = policy.checkPolicy(pocketDir);
   if (options.json) {
     emitJson(report, report.ok ? 0 : 1);
     return;
   }
 
   console.log('');
-  console.log(colorize('  ContextPocket · Project Constitution', 'bold'));
+  console.log(colorize('  ContextPocket · Project Policy', 'bold'));
   if (!report.exists) {
-    console.log(colorize('  no constitution.md in this pocket', 'dim'));
-    console.log('     Create one with: context-pocket-quan constitution --init');
+    console.log(colorize('  no policy.md in this pocket', 'dim'));
+    console.log('     Create one with: context-pocket-quan policy --init');
     console.log('');
     return;
   }
@@ -1863,7 +1863,7 @@ function cmdConstitution(options, positional) {
     `${report.counts.violated} violated · ${report.counts.unknown} unknown`);
   console.log('');
   if (report.errors.length > 0) {
-    console.log(colorize('  ⚠ constitution errors', 'yellow'));
+    console.log(colorize('  ⚠ policy errors', 'yellow'));
     for (const error of report.errors) console.log(`    - ${error.code}: ${error.message}`);
     console.log('');
   }
@@ -1888,20 +1888,20 @@ function cmdConstitution(options, positional) {
 }
 
 // ============================================================
-// 命令：counterfactual（反事实实验室）
+// Command: scenario (isolated contract comparison)
 // ============================================================
 
-function cmdCounterfactual(options, positional) {
+function cmdScenario(options, positional) {
   const pocketDir = ensurePocket(options);
   const source = positional[0] || options.scenario;
   if (!source) {
     failJson(options, 'a scenario file is required');
     console.error(colorize('\n  ❌ Error:', 'red') + ' a scenario file is required');
-    console.error('     Usage: context-pocket-quan counterfactual <scenario.json> [--task "..."]\n');
+    console.error('     Usage: context-pocket-quan scenario <scenario.json> [--task "..."]\n');
     process.exit(1);
   }
 
-  const result = counterfactual.runCounterfactual(pocketDir, source, {
+  const result = scenarioAnalysis.runScenario(pocketDir, source, {
     task: options.task,
     depth: options.depth,
     maxNodes: options['max-nodes'],
@@ -1914,7 +1914,7 @@ function cmdCounterfactual(options, positional) {
   }
 
   console.log('');
-  console.log(colorize('  ContextPocket · Counterfactual Lab', 'bold'));
+  console.log(colorize('  ContextPocket · Scenario Analysis', 'bold'));
   console.log(`  task: ${result.task}`);
   console.log(`  base verdict: ${colorize(result.base.verdict, result.base.verdict === 'GO' ? 'green' : result.base.verdict === 'STOP' ? 'red' : 'yellow')}` +
     (result.base.reasonCodes.length ? colorize(` · ${result.base.reasonCodes.join(', ')}`, 'dim') : ''));
@@ -1947,14 +1947,14 @@ function cmdCounterfactual(options, positional) {
 }
 
 // ============================================================
-// 命令：gardener（记忆园丁）
+// Command: memory-diagnostics
 // ============================================================
 
-function cmdGardener(options) {
+function cmdMemoryDiagnostics(options) {
   const pocketDir = ensurePocket(options);
   const result = options.propose
-    ? gardener.propose(pocketDir, { now: options.now })
-    : gardener.scan(pocketDir);
+    ? memoryDiagnostics.propose(pocketDir, { now: options.now })
+    : memoryDiagnostics.scan(pocketDir);
 
   if (options.out) {
     const target = path.resolve(String(options.out));
@@ -1971,7 +1971,7 @@ function cmdGardener(options) {
   }
 
   console.log('');
-  console.log(colorize('  ContextPocket · Memory Gardener', 'bold'));
+  console.log(colorize('  ContextPocket · Memory Diagnostics', 'bold'));
   console.log(`  ${result.counts.findings} finding(s) · ${result.counts.suggestable} suggestable · ${result.counts.advisory} advisory`);
   const categories = Object.keys(result.counts.byCategory).sort();
   if (categories.length > 0) {
@@ -2007,7 +2007,7 @@ function cmdGardener(options) {
     console.log('');
     return;
   }
-  console.log(colorize('  Gardener only suggests. Preview a ChangeSet with --propose.', 'dim'));
+  console.log(colorize('  Suggestions require review; preview a ChangeSet with --propose.', 'dim'));
   console.log('');
 }
 
@@ -3707,33 +3707,33 @@ function main() {
     return;
   }
 
-  // constitution — 项目宪法：声明式绝对约束的求值（只读）
-  if (cmd === 'constitution') {
+  // policy — evaluate declarative project rules (read-only)
+  if (cmd === 'policy') {
     if (args.options.help || args.options.h) {
-      console.log(commandHelp('constitution'));
+      console.log(commandHelp('policy'));
       return;
     }
-    cmdConstitution(args.options, args.positional);
+    cmdPolicy(args.options, args.positional);
     return;
   }
 
-  // counterfactual — 隔离假设分支与契约判定差异（只读）
-  if (cmd === 'counterfactual') {
+  // scenario — compare contract results on isolated pocket copies (read-only)
+  if (cmd === 'scenario') {
     if (args.options.help || args.options.h) {
-      console.log(commandHelp('counterfactual'));
+      console.log(commandHelp('scenario'));
       return;
     }
-    cmdCounterfactual(args.options, args.positional);
+    cmdScenario(args.options, args.positional);
     return;
   }
 
-  // gardener — 漂移/孤儿/重复/矛盾，只建议不裁决
-  if (cmd === 'gardener') {
+  // memory-diagnostics — report integrity findings and optional proposals
+  if (cmd === 'memory-diagnostics') {
     if (args.options.help || args.options.h) {
-      console.log(commandHelp('gardener'));
+      console.log(commandHelp('memory-diagnostics'));
       return;
     }
-    cmdGardener(args.options);
+    cmdMemoryDiagnostics(args.options);
     return;
   }
 

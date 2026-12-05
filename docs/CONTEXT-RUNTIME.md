@@ -34,15 +34,15 @@ display metadata, never a fabricated timestamp.
 Node Graph v3 keeps 3.6 legacy IDs and adds Commit, Test, Workflow, Symbol, Rule,
 Hypothesis and Impact nodes. Test/workflow Attachment bindings are declarations,
 not pass/fail facts. `decided-in` maps to `depends-on` in v3 so an ADR is
-reachable from the turn that decided it — without that edge the impact radius
+reachable from the turn that decided it — without that edge impact analysis
 can never answer "which ADRs need re-review".
 
-Rule nodes come from `constitution.md`. A violated rule emits a `violates` edge
+Rule nodes come from `policy.md`. A violated rule emits a `violates` edge
 to the file or claim it names; a satisfied rule emits nothing, because a rule
 passing is not evidence that any claim is true.
 
-Hypothesis and Impact nodes only exist in the overlay returned by the
-counterfactual lab and `impact --explain`. They are always `status:
+Hypothesis and Impact nodes only exist in the overlay returned by
+`scenario` and `impact --explain`. They are always `status:
 hypothetical` with `provenance.hypothetical: true` and are never merged into the
 real graph.
 

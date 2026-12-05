@@ -26,10 +26,10 @@
   intent 账本、graph show/path/impact/timeline/diff/lint、CLI 34 命令。
 
 ## 本次要做（3.7 = 路线图 §5）
-1. **Counterfactual Lab**：从契约快照创建隔离假设分支，比较判定差异。
-2. **影响半径**：沿因果图算直接 + 传递影响，输出证据不足项（不是只给分数）。
-3. **Project Constitution**：关键绝对约束编译为声明式、可验证规则。
-4. **Memory Gardener**：发现漂移、孤儿、重复与矛盾，生成**可审批** ChangeSet。
+1. **场景分析**：从契约快照创建隔离场景，比较判定差异。
+2. **影响分析**：沿因果图计算直接与传递影响，并列出证据不足项。
+3. **项目规则检查**：将关键约束表示为声明式、可验证规则。
+4. **记忆诊断**：发现来源失效、孤立引用、重复与冲突，生成**可审批** ChangeSet。
 5. **Node Graph v3**：加入 Hypothesis / Impact / Rule 节点与推演、违反边。
 
 核心体验必须成立：改代码前能列出「哪些既有结论会被推翻、哪些测试证据失效、
@@ -42,7 +42,7 @@
   maxVisited 与 truncated 报告，必须继续有界终止并显式报告截断。
 - 契约 diff 扩展已有 diffContract()，不要新建第二套对比。
 - 所有推演共用同一 snapshot 与 projection kernel，禁止为 pack / review / impact 各建一套图。
-- Gardener 的建议一律走 shared/memory-changeset.js 的
+- 记忆诊断的建议一律走 ChangeSet 的
   prepare → preview → apply（显式 approvedIds + base hash 校验 + hash-chain 审计），
   复用现有锁与回滚，不要旁路写 Markdown。
 - 漂移/孤儿/重复/矛盾检测优先复用 memory-quality.js 与 repair.js 的既有判定。
@@ -52,7 +52,7 @@
 - Markdown 仍是唯一内容真值；图、IR、索引、契约都是可删重建的投影。
 - 反事实产物永远标记 hypothetical；**分支不能写主记忆，也不能写 Git 历史**。
 - 宪法规则是声明式数据，**不加载任意代码、不执行 Markdown 里的命令**。
-- Gardener 只建议，不静默改写、删除或自动裁决。
+- 记忆诊断只提供建议，不静默改写、删除或自动裁决。
 - LLM 可以解释图，不能篡改图事实。
 - 默认 pack 行为与返回 schema 一字不变；format v2 只读兼容，不启动 v3 migrate。
 - 零新增运行时依赖、离线优先、确定性（同一快照 → 字节一致）。
@@ -80,7 +80,7 @@ npm run smoke · npm run smoke-live · git diff --check
 
 ## 测试要求
 为每个新能力补测试并锁住：反事实隔离（不写主记忆/Git）、影响查询有界且报告截断、
-宪法规则可验证且不执行代码、Gardener 建议全部可预览/可审批/可回滚、
+项目规则可验证且不执行代码、记忆诊断建议全部可预览/可审批/可回滚、
 推演结果字节稳定且可重建。
 
 ## 验收（路线图 §5 退出 gate）
@@ -144,6 +144,8 @@ README 篇幅与真实能力倒挂，导致 yuan 看起来比 quan 轻。
 
 ### 任务 C：yuan 缺失契约能力——先确认方向，不要直接动手（需维护者决策）
 
+> **后续决定（2026-12-05）**：维护者已明确选择让 Yuan 保留 Quan 的全部能力。原任务 C 的“不接入”约束已被这一决定取代；实现使用 `pocket <name> <Quan command>` 与独立 MCP 工具名。能力作用于单个已注册口袋，不新增跨口袋 Contract 判定。
+
 **已实测确认的事实**：
 - yuan 的 CLI 与 MCP **都没有** `pack`、`preflight`、`contract verify`、`--semantic` 入口
   （在 lang/bin/context-pocket-yuan.js 与 lang/mcp-server-yuan.js 中检索均为空）。
@@ -162,7 +164,7 @@ README 篇幅与真实能力倒挂，导致 yuan 看起来比 quan 轻。
    分工，超出 §5 范围；
 2. 把「yuan 是否接入 Context Contract」作为**待决策项**写进 3.7 的工作记录，
    列出两种方案的代价（接入 = yuan 体积与维护面上升；不接 = yuan 用户拿不到 GO/ASK/STOP）；
-3. 如果 3.7 的反事实 / 影响半径 / 宪法只在 quan 实现，**在 CHANGELOG 与 README 里明确写明
+3. 如果 3.7 的场景分析 / 影响分析 / 项目规则检查只在 quan 实现，**在 CHANGELOG 与 README 里明确写明
    yuan 不含这些能力**，不要让 release notes 产生误解
    （已知 scripts/release.js 会让 xi / yuan 的 notes 复用主包 CHANGELOG 段落，
    这是既有行为，注意措辞不要误导）。

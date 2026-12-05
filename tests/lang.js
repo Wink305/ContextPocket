@@ -79,6 +79,74 @@ test('yuan: help <command> prints and serializes the same command help', () => {
   assert.match(error.error, /No help for command/);
 });
 
+test('yuan: pocket commands run Quan operations against only the selected registered pocket', () => {
+  const workspace = tmpProject('yuan-pocket-bridge');
+  const api = makePocketIn(workspace, 'api');
+  const web = makePocketIn(workspace, 'web');
+  addTurn(api.pocketDir, 'api seed');
+  addTurn(web.pocketDir, 'web seed');
+  parseJson(runLang(['workspace', 'init', '--name', 'bridge', '--json'], workspace));
+  parseJson(runLang(['workspace', 'add', 'api', api.projectDir, '--json'], workspace));
+  parseJson(runLang(['workspace', 'add', 'web', web.projectDir, '--json'], workspace));
+
+  const help = runLang(['help', 'pocket'], workspace);
+  assert.strictEqual(help.code, 0, help.stderr);
+  assert.match(help.stdout, /pocket <name> <Quan command>/);
+
+  const appended = runLang([
+    'pocket', 'api', 'log', 'append',
+    '--gist', 'recorded through Yuan',
+    '--user', 'remember this',
+    '--action', 'Changed app.js — recorded through Yuan',
+    '--json',
+  ], workspace);
+  assert.strictEqual(appended.code, 0, appended.stderr);
+  assert.strictEqual(parseJson(appended).ok, true);
+
+  const packed = runLang(['pocket', 'api', 'pack', 'token refresh', '--no-index', '--json'], workspace);
+  assert.strictEqual(packed.code, 0, packed.stderr);
+  assert.strictEqual(parseJson(packed).ok, true, packed.stdout);
+
+  const status = parseJson(runLang(['workspace', 'status', '--json'], workspace));
+  assert.strictEqual(status.pockets.find((pocket) => pocket.name === 'api').latestT, 2);
+  assert.strictEqual(status.pockets.find((pocket) => pocket.name === 'web').latestT, 1,
+    'the selected pocket must not redirect a write to another registered pocket');
+
+  const missing = runLang(['pocket', 'unknown', 'status', '--json'], workspace);
+  assert.strictEqual(missing.code, 1);
+  assert.match(parseJson(missing).error, /Pocket not found/);
+  const elsewhere = tmpProject('yuan-pocket-workspace-dir');
+  const located = runLang(['pocket', 'api', 'status', '--workspace-dir', workspace, '--json'], elsewhere);
+  assert.strictEqual(located.code, 0, located.stderr);
+  assert.strictEqual(parseJson(located).latestT, 2);
+  const override = runLang(['pocket', 'api', 'status', '--dir', workspace, '--json'], workspace);
+  assert.strictEqual(override.code, 1);
+  assert.match(parseJson(override).error, /selected pocket sets --dir/);
+
+  const manifestPath = path.join(workspace, 'contextpocket.workspace.json');
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  manifest.pockets.find((pocket) => pocket.name === 'api').path = path.join('..', 'outside', 'ContextPocket');
+  fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n', 'utf8');
+  const escaped = runLang(['pocket', 'api', 'status', '--json'], workspace);
+  assert.strictEqual(escaped.code, 1);
+  assert.match(parseJson(escaped).error, /Pocket path must remain inside the workspace/);
+});
+
+test('yuan: workspace add can bootstrap a new pocket before registering it', () => {
+  const workspace = tmpProject('yuan-bootstrap-pocket');
+  const project = path.join(workspace, 'new-project');
+  fs.mkdirSync(project, { recursive: true });
+  fs.writeFileSync(path.join(project, 'app.js'), '// fixture\n', 'utf-8');
+  parseJson(runLang(['workspace', 'init', '--json'], workspace));
+
+  const added = parseJson(runLang(['workspace', 'add', 'new', project, '--bootstrap', '--json'], workspace));
+  assert.strictEqual(added.ok, true);
+  assert.strictEqual(added.bootstrapped, true);
+  const status = parseJson(runLang(['pocket', 'new', 'status', '--json'], workspace));
+  assert.strictEqual(status.ok, true);
+  assert.strictEqual(status.latestT, 0);
+});
+
 test('yuan: workspace manifest registers pockets by relative path and qualified ids', () => {
   const workspace = tmpProject('yuan-ws');
   const api = makePocketIn(workspace, 'api');
@@ -943,6 +1011,11 @@ test('yuan: MCP exposes the workspace tools and serves status over stdio', () =>
     { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'context_pocket_workspace', arguments: { action: 'status' } } },
     { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'context_pocket_workspace', arguments: { action: 'index' } } },
     { jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'context_pocket_review', arguments: { check: true, pockets: 'api' } } },
+    { jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'context_pocket_pocket_status', arguments: { pocket: 'api' } } },
+    { jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'context_pocket_workspace', arguments: {
+      action: 'add', name: 'worker', path: path.join(workspace, 'worker'), bootstrap: true, language: 'en',
+    } } },
+    { jsonrpc: '2.0', id: 8, method: 'tools/call', params: { name: 'context_pocket_pocket_status', arguments: { pocket: 'worker' } } },
   ];
   const child = spawnSync(process.execPath, [MCP], {
     cwd: workspace,
@@ -954,7 +1027,7 @@ test('yuan: MCP exposes the workspace tools and serves status over stdio', () =>
   const messages = child.stdout.split('\n').filter(Boolean).map((line) => JSON.parse(line));
   assert.strictEqual(messages[0].result.serverInfo.name, 'context-pocket-yuan');
   const tools = messages[1].result.tools.map((t) => t.name).sort();
-  assert.deepStrictEqual(tools, [
+  const workspaceTools = [
     'context_pocket_audit',
     'context_pocket_capture',
     'context_pocket_consolidate',
@@ -966,7 +1039,17 @@ test('yuan: MCP exposes the workspace tools and serves status over stdio', () =>
     'context_pocket_recap',
     'context_pocket_review',
     'context_pocket_workspace',
-  ]);
+  ];
+  assert.strictEqual(tools.length, 48, 'Yuan MCP 应同时暴露工作区工具与完整 Quan pocket 命令集');
+  for (const tool of workspaceTools) assert.ok(tools.includes(tool), '缺少工作区工具 ' + tool);
+  assert.ok(tools.includes('context_pocket_pocket_pack'));
+  assert.ok(tools.includes('context_pocket_pocket_policy'));
+  assert.ok(tools.includes('context_pocket_pocket_scenario'));
+  assert.strictEqual(new Set(tools).size, tools.length, 'MCP tool names must be unique');
+  const workspaceTool = messages[1].result.tools.find((tool) => tool.name === 'context_pocket_workspace');
+  assert.ok(workspaceTool.inputSchema.properties.bootstrap, 'workspace MCP add must expose optional pocket bootstrap');
+  const pocketTool = messages[1].result.tools.find((tool) => tool.name === 'context_pocket_pocket_status');
+  assert.deepStrictEqual(pocketTool.inputSchema.required, ['pocket']);
   const status = JSON.parse(messages[2].result.content[0].text);
   assert.strictEqual(status.pockets[0].name, 'api');
   assert.strictEqual(status.health.index.present, false, 'status 必须同时带缓存健康摘要：' + JSON.stringify(status.health));
@@ -976,6 +1059,13 @@ test('yuan: MCP exposes the workspace tools and serves status over stdio', () =>
   const review = JSON.parse(messages[4].result.content[0].text);
   assert.strictEqual(review.ok, true, JSON.stringify(review));
   assert.strictEqual(review.pockets[0].quality.ok, true);
+  const pocketStatus = JSON.parse(messages[5].result.content[0].text);
+  assert.strictEqual(pocketStatus.ok, true, JSON.stringify(pocketStatus));
+  const added = JSON.parse(messages[6].result.content[0].text);
+  assert.strictEqual(added.name, 'worker');
+  const bootstrappedStatus = JSON.parse(messages[7].result.content[0].text);
+  assert.strictEqual(bootstrappedStatus.ok, true, JSON.stringify(bootstrappedStatus));
+  assert.ok(fs.existsSync(path.join(workspace, 'worker', 'ContextPocket', 'log.md')));
 });
 
 test('yuan: context --expand follows cross-pocket x-refs and caches the workspace graph', () => {

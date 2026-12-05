@@ -201,7 +201,7 @@ function lint(pocketDir, options = {}) {
 }
 
 /**
- * 影响半径报告（3.7）。
+ * 影响分析报告（3.7）。
  *
  * 和 `impact()` 的区别不是"更聪明"，而是**说清楚**：
  *   - 分组：哪些既有结论会被推翻、哪些测试证据失效、哪些 ADR 需要重审；
@@ -314,7 +314,7 @@ function impactReport(pocketDir, target, options = {}) {
     evidenceGaps.push({
       nodeId: target,
       reason: 'truncated',
-      detail: 'traversal stopped at ' + JSON.stringify(closure.limits) + '; the real radius may be larger',
+      detail: 'traversal stopped at ' + JSON.stringify(closure.limits) + '; more impacts may exist',
     });
   }
 
@@ -332,7 +332,7 @@ function impactReport(pocketDir, target, options = {}) {
   return {
     schema: 'impact-report/1',
     ok: true,
-    // 影响半径是对"如果改了会怎样"的预测，不是已经发生的事实。
+    // 影响分析是对"如果改了会怎样"的预测，不是已经发生的事实。
     hypothetical: true,
     target,
     nodes: closure.nodes,

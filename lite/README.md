@@ -4,13 +4,13 @@
 
 [English summary](../README.md#the-37-family) · [完整家族说明](../README.zh-CN.md) · [Changelog](CHANGELOG.md)
 
-> `ContextPocket-3.7-Xi` GitHub Release 已发布，包仍未发布到 npm。请从[发布页](https://github.com/Wink305/ContextPocket/releases)下载，或在仓库 `lite/` 目录执行 `npm link`。
+> Xi 3.7 正在修订，尚未发布；最新可用归档为 3.6。项目不通过 npm 分发。请从[发布页](https://github.com/Wink305/ContextPocket/releases)下载可用版本，或在仓库 `lite/` 目录执行 `npm link`。
 
 ## 设计目标
 
 Xi 面向单个项目和小型口袋。它只写 5 个核心 Markdown 文件，提供 11 条 CLI 命令和 11 个 MCP 工具；搜索扫描 Markdown，关系图在调用时派生，不维护索引或图缓存。它与 quan、yuan 共用 `ContextPocket/` 路径和 v2 数据格式，可以直接切换读取。
 
-Xi 有意不包含 quan 的索引/维护平面和 Yuan 的多口袋工作区，也不包含 3.7 的治理层（影响半径、反事实实验室、项目宪法、记忆园丁）。需要归档、合并、知识复核、任务上下文包、跨仓库地图或开工前推演时，可在同一项目根目录改用 `context-pocket-quan`（深度：契约 / 预检 / 推演）或 `context-pocket-yuan`（广度：多口袋 / repo map / 生命周期），无需转换口袋数据。quan 与 yuan 是两个不同的轴，不是上下级关系。
+Xi 有意不包含 quan 的索引与项目分析命令，也不包含 Yuan 的多口袋工作区。它保持 5 个核心文件、11 条命令、无磁盘缓存和只读查询。需要工作契约、影响分析或跨口袋功能时，可在同一项目根目录改用 `context-pocket-quan` 或 `context-pocket-yuan`，无需转换口袋数据。quan 与 yuan 是两个不同的轴，不是上下级关系。
 
 
 ## 安装

@@ -5,10 +5,10 @@
 [简体中文](README.zh-CN.md) · [Documentation](docs/) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](LICENSE)
-[![Version: 3.7](https://img.shields.io/badge/version-3.7-blueviolet.svg)](CHANGELOG.md)
+[![Version: 3.7 development](https://img.shields.io/badge/version-3.7%20development-blueviolet.svg)](CHANGELOG.md)
 [![Pocket format: v2](https://img.shields.io/badge/pocket-v2-blue.svg)](docs/format-spec.md)
 
-> The **3.7** quan / xi / yuan GitHub Release archives are published. Packages are not on npm; install an archive from the [release page](https://github.com/Wink305/ContextPocket/releases), or link this checkout with `npm link`.
+> **3.7 is being revised and is not currently published.** The latest published archives are 3.6. Packages are not distributed through npm; use the [release page](https://github.com/Wink305/ContextPocket/releases) for available archives, or link this checkout with `npm link`.
 
 ## Why ContextPocket
 
@@ -19,26 +19,26 @@ AI sessions forget. Project memory should not belong to one chat provider, accou
 - Build concise handoffs and task-specific context from cited evidence.
 - Trace relationships between turns, files, requirements, decisions and knowledge.
 - Review corrections, uncertainty and evidence quality without silently rewriting history.
-- The 3.6 release added stable CP-EVENT identities, dual recorded/valid timelines, Node Graph v2, bounded graph queries and a local intent ledger. The 3.7 release adds causal analysis and governance; neither version changes the v2 pocket format.
+- The 3.6 release added stable CP-EVENT identities, dual recorded/valid timelines, Node Graph v2, bounded graph queries and a local intent ledger. The 3.7 Quan line adds impact analysis, scenario analysis, project-rule checks and memory diagnostics; neither version changes the v2 pocket format.
 
 **Markdown is the source of truth.** Search indexes, graph data and other caches are derived. ContextPocket has no runtime dependencies, does not call a model by default, and does not upload project memory.
 
 ## The 3.7 family
 
-The current stable family is 3.7. All editions use the same `ContextPocket/` directory and v2 pocket format. Switching editions does not require a data migration.
+The current source targets 3.7; the latest published family is 3.6. All editions use the same `ContextPocket/` directory and v2 pocket format. Switching editions does not require a data migration.
 
 | Edition | Package / command | Designed for | Scope |
 |---|---|---|---|
 | **xi** | `context-pocket-xi` | Small projects and simple personal memory | 5 core files; 11 CLI commands and MCP tools; no disk caches |
-| **quan** | `context-pocket-quan` | General-purpose, cross-session project memory | 10 core files; 37 CLI commands and MCP tools; indexing, graph, review, task context, work contracts, impact radius, counterfactuals, constitution and gardener |
-| **yuan** | `context-pocket-yuan` | Multi-pocket repositories and long-running work | 11 commands and MCP tools; workspace, repo map, cross-pocket context and audit |
+| **quan** | `context-pocket-quan` | General-purpose, cross-session project memory | 10 core files; 37 CLI commands and MCP tools; indexing, graph, review, task context, work contracts, impact analysis, scenario analysis, project rules and memory diagnostics |
+| **yuan** | `context-pocket-yuan` | Multi-pocket repositories and long-running work | 12 command groups and 48 MCP tools; all Quan commands scoped to a pocket, plus workspace, repo map and cross-pocket context |
 | **hai** | `context-pocket-hai` | Team collaboration | Planned; no installable commands or tools yet |
 
-**quan and yuan are not a hierarchy — they are two different axes.** quan is *depth*: one project, budgeted context compilation (`pack`), pre-work preflight, Context Contract with GO / ASK / STOP, semantic retrieval, and the 3.7 governance layer (impact radius, counterfactuals, constitution, gardener). yuan is *breadth*: multi-pocket workspaces, repo map, memory lifecycle (decay / forget / consolidate / audit), and cross-pocket merge. xi is *minimal*: 5 core files, 11 commands, zero caches, read-only.
+**Yuan combines Quan with workspace breadth.** quan provides the full single-pocket command set: budgeted context compilation (`pack`), preflight and Context Contract, semantic retrieval, impact and scenario analysis, project rules and memory diagnostics. Yuan exposes all of those commands through `pocket <name> <Quan command>` and adds multi-pocket workspaces, repo maps and cross-pocket operations. xi stays minimal: 5 core files, 11 commands, zero caches and read-only queries.
 
-Yuan does **not** include the 3.7 governance layer (impact radius, counterfactual lab, constitution, gardener): `lang/lib` carries same-source copies, but yuan exposes no command or MCP entry for them. See [Yuan README](lang/README.md).
+Yuan's `pocket` namespace and MCP tools target only the named registered pocket; workspace commands continue to handle cross-pocket operations. See [Yuan README](lang/README.md).
 
-The published 3.7 archive names are **ContextPocket-3.7-Xi**, **ContextPocket-3.7-Quan** and **ContextPocket-3.7-Yuan**. `hai` remains a design track, not a shipping package.
+The 3.7 archives are being revised; the latest available stable archives are 3.6. `hai` remains a design track, not a shipping package.
 
 ## Quick start
 
@@ -95,19 +95,19 @@ Semantic retrieval is optional and explicitly enabled with `--semantic` or MCP `
 
 `review` derives a `memory-ir/2` view from Markdown, including source links, correction lineage and dates where the pocket records a `WHEN` date. `review --check --json` provides a deterministic quality gate. Proposed edits use hash-checked ChangeSets: preview, explicitly approve selected change IDs, then apply with validation and an audit record. No automatic rewriting or promotion of uncertain knowledge.
 
-### Causal reasoning and governance (quan only)
+### Impact analysis and project rules (quan, also available through yuan)
 
 `graph impact <target> --explain` walks the causal graph in both directions and groups the consequences: claims that would be overturned, ADRs that need re-review, test evidence that would be invalidated, plus an explicit list of evidence gaps (weak evidence, single-source claims, missing sources, truncation). Every line traces to a graph edge with a source — no scores.
 
-`counterfactual <scenario.json>` runs isolated hypothesis branches on a temp copy of the pocket and diffs the contract verdict, so you can see why it would move from GO to ASK before touching code. Branches never write main memory or Git history, and every result is marked `hypothetical`.
+`scenario <scenario.json>` compares work-contract results for alternative memory states on temporary pocket copies. It explains verdict changes before work starts; it does not modify the real pocket or Git history.
 
-`constitution` evaluates absolute constraints written as declarative data in `constitution.md`. Rules are data, never code: eight fixed operators, three outcomes (satisfied / violated / unknown), and `unknown` means the evidence is not there rather than a guessed pass.
+`policy` evaluates declarative project rules in `policy.md`. Rules are data, not code; each result is `satisfied`, `violated` or `unknown`, with insufficient evidence reported as unknown.
 
-`gardener` finds drift, orphans, duplicates and contradictions, and only ever *suggests*: every suggestion is an exact before/after text replacement offered as a ChangeSet you preview, approve by id, and can roll back through the existing hash-checked audit ledger.
+`memory-diagnostics` finds stale sources, orphan references, duplicates and conflicts. Safe corrections are returned as reviewable ChangeSets; nothing is written without explicit approval.
 
 ### Multi-pocket workspaces (yuan)
 
-Yuan combines pockets in a workspace, searches and recalls qualified IDs such as `api:T12`, maps repository structure, builds budgeted context, and audits workspace health. Knowledge proposals remain reviewable and sourced; lifecycle operations default to read-only plans.
+Yuan combines pockets in a workspace, searches and recalls qualified IDs such as `api:T12`, maps repository structure, builds budgeted context, and audits workspace health. It also exposes Quan's entire per-pocket command set—for example, `context-pocket-yuan pocket api preflight "rotate token"` or `context-pocket-yuan pocket api policy --strict`. Knowledge proposals remain reviewable and sourced; lifecycle operations default to read-only plans.
 
 ### Minimal memory (xi)
 
@@ -140,7 +140,7 @@ Xi keeps the smaller interface: Markdown scanning, runtime-derived graph relatio
 | `context-pocket-quan preflight ` | Gate work before it starts: working tree + quality + context contract |
 | `context-pocket-quan contract verify ` | Verify the embedded receipt of a `.ctxpack.md` |
 | `context-pocket-quan graph ` / `context-pocket-quan intent ` / `context-pocket-quan check-conflicts ` | Query the v3 graph, coordinate local write intent, or inspect conflicts |
-| `context-pocket-quan constitution ` / `context-pocket-quan counterfactual ` / `context-pocket-quan gardener ` | Evaluate declarative project rules, run isolated hypothesis branches, or find rotted memory |
+| `context-pocket-quan policy ` / `context-pocket-quan scenario ` / `context-pocket-quan memory-diagnostics ` | Check project rules, compare isolated scenarios, or inspect memory integrity |
 | `context-pocket-quan log append ` / `context-pocket-quan log amend ` | Record a turn or fill missing sections |
 | `context-pocket-quan absolute add ` / `context-pocket-quan req add ` / `context-pocket-quan decision add ` | Record red lines, requirements or decisions |
 | `context-pocket-quan state update ` / `context-pocket-quan preferences update ` / `context-pocket-quan code-map update ` | Update current state, preferences or the code map |

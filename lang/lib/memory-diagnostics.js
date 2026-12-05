@@ -1,10 +1,10 @@
 'use strict';
 
 /**
- * ContextPocket — Memory Gardener（3.7）
+ * ContextPocket — Memory Diagnostics（3.7）
  *
  * 记忆会烂：来源文件被删了、同一个主题写了两条、两个结论互相打架、
- * ADR 明明 supersede 了旧的却没记下来。Gardener 负责把这些找出来。
+ * ADR 明明 supersede 了旧的却没记下来。诊断命令负责把这些找出来。
  *
  * 它**只建议，不裁决**：
  *   - 每条建议都是一次可预览的文本改动（before/after 都来自当前文件原文）；
@@ -26,8 +26,8 @@ const { reviewMemory } = require('./memory-ir');
 const { prepareChangeSet, previewChangeSet } = require('./memory-changeset');
 const graphQuery = require('./graph-query');
 
-const FINDINGS_SCHEMA = 'gardener-findings/1';
-const PROPOSAL_SCHEMA = 'gardener-proposal/1';
+const FINDINGS_SCHEMA = 'memory-diagnostics-findings/v1';
+const PROPOSAL_SCHEMA = 'memory-diagnostics-proposal/v1';
 
 /** 同一份文件里，一个块只允许一条建议：两条改动会互相把 anchor 改坏。 */
 const PRIORITY = ['orphan', 'contradiction', 'drift', 'duplicate'];
@@ -120,7 +120,7 @@ function scan(pocketDir, options = {}) {
   const findings = [];
   const push = (finding) => {
     findings.push(Object.assign({
-      id: 'gardener:' + sha256(canonicalJson([finding.category, finding.kind, finding.subject || null, finding.message])).slice(7, 23),
+      id: 'memory-diagnostics:' + sha256(canonicalJson([finding.category, finding.kind, finding.subject || null, finding.message])).slice(7, 23),
       suggestion: null,
       action: 'advisory',
       nextStep: null,
@@ -411,7 +411,7 @@ function propose(pocketDir, options = {}) {
   }));
 
   // 确定性 ID：同一份建议永远得到同一个 ChangeSet id，便于对账与复跑。
-  const id = 'cs-gardener-' + sha256(canonicalJson(changes.map((change) => [change.file, change.before, change.after]))).slice(7, 23);
+  const id = 'cs-memory-diagnostics-' + sha256(canonicalJson(changes.map((change) => [change.file, change.before, change.after]))).slice(7, 23);
   const changeSet = prepareChangeSet(pocketDir, changes, {
     id,
     createdAt: options.now || new Date().toISOString(),
