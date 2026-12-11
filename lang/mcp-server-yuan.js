@@ -25,6 +25,7 @@ const {
 const { updateMap, viewMap, verifyMap } = require('./lib/repomap');
 const { indexWorkspace, searchWorkspaceIndexed } = require('./lib/workspace-index');
 const { buildContext, buildExplain } = require('./lib/context');
+const { describeSchema, storeStatus, overlapReport } = require('./lib/workspace-graph');
 const { buildRecap } = require('./lib/recap');
 const { auditWorkspace } = require('./lib/audit');
 const { reviewWorkspace } = require('./lib/memory-workspace');
@@ -59,8 +60,8 @@ const TOOLS = [
       properties: {
         action: {
           type: 'string',
-          enum: ['init', 'add', 'remove', 'list', 'status', 'search', 'recall', 'index', 'verify', 'repair', 'knowledge'],
-          description: 'list = registered pockets (default); init/add/remove manage the manifest; search/recall read across pockets; index builds the local BM25 cache; verify/repair check and safely fix the workspace',
+          enum: ['init', 'add', 'remove', 'list', 'status', 'graph', 'overlap', 'search', 'recall', 'index', 'verify', 'repair', 'knowledge'],
+          description: 'list = registered pockets (default); init/add/remove manage the manifest; graph = read-only 3.8 store status per pocket (deep=true also recomputes leaves and compares roots); overlap = read-only cross-pocket assertion overlap report (retrieval aid, never evidence); search/recall read across pockets; index builds the local BM25 cache; verify/repair check and safely fix the workspace',
           default: 'list',
         },
         name: { type: 'string', description: 'Pocket name (action=add/remove)' },
@@ -72,13 +73,14 @@ const TOOLS = [
         gitignore: { type: 'boolean', description: 'Whether bootstrap adds Pocket data to .gitignore (action=add, bootstrap=true)' },
         keyword: { type: 'string', description: 'Search keyword (action=search)' },
         ref: { type: 'string', description: 'Qualified id like api:T12 (action=recall)' },
-        limit: { type: 'integer', description: 'Max search results (default 20; 0 = all)' },
+        limit: { type: 'integer', description: 'Max results (default 20; 0 = all) for search, or max pairs (default 20; 0 = all) for action=overlap' },
         pockets: { type: 'string', description: 'Comma-separated pocket names (action=search; default: all)' },
         types: { type: 'string', description: 'Comma-separated types for search: T, FIX, ADR, R, pref, absolute' },
         noIndex: { type: 'boolean', description: 'Force a live scan instead of the local index (action=search)', default: false },
         rebuild: { type: 'boolean', description: 'Rebuild the local index from scratch (action=index)', default: false },
         editionMode: { type: 'string', enum: ['focus', 'audit', 'migrate'], description: 'Default presets for search limit (explicit limit wins)' },
-        deep: { type: 'boolean', description: 'Deep checks for verify (cross-refs, repo map, pending reviews)', default: false },
+        deep: { type: 'boolean', description: 'Deep checks for verify (cross-refs, repo map, pending reviews) or action=graph (leaf recompute + root compare)', default: false },
+        minSimilarity: { type: 'number', description: 'Minimum MinHash similarity for action=overlap (default 0.85, 0..1)' },
         apply: { type: 'boolean', description: 'Apply safe repairs only (action=repair); with action=knowledge + knowledgeAction=apply, confirm writing knowledge/', default: false },
         knowledgeAction: { type: 'string', enum: ['build', 'apply', 'list', 'view', 'verify'], description: 'Knowledge lifecycle action (action=knowledge)' },
         id: { type: 'string', description: 'Knowledge id like K-0001 (knowledgeAction=view)' },
@@ -111,7 +113,7 @@ const TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['build', 'explain'], description: 'build the context view, or explain section tokens and budget trims', default: 'build' },
+        action: { type: 'string', enum: ['build', 'explain', 'schema'], description: 'build the context view, explain section tokens and budget trims, or print the workspace graph schema (read-only)', default: 'build' },
         maxTokens: { type: 'integer', description: 'Approximate token budget (default: workspace manifest)' },
         query: { type: 'string', description: 'Include workspace search hits for this query' },
         includeRepoMap: { type: 'boolean', description: 'Include the repo map section', default: true },
@@ -288,6 +290,8 @@ function toolWorkspace(args) {
   }
   if (action === 'remove') return removePocket(root, args.name);
   if (action === 'status') return statusWorkspace(root, { health: true });
+  if (action === 'graph') return storeStatus(root, { deep: !!args.deep });
+  if (action === 'overlap') return overlapReport(root, { minSimilarity: args.minSimilarity, limit: args.limit });
   if (action === 'search') return searchWorkspaceIndexed(root, args.keyword, {
     limit: args.limit !== undefined ? args.limit : resolveMode(args).profile.searchLimit,
     pockets: args.pockets,
@@ -354,8 +358,9 @@ function toolMap(args) {
 
 function toolContext(args) {
   const action = args.action || 'build';
-  if (action !== 'build' && action !== 'explain') throw new Error('unknown context action: ' + action);
   const root = workspaceRoot(args);
+  if (action === 'schema') return describeSchema(root);
+  if (action !== 'build' && action !== 'explain') throw new Error('unknown context action: ' + action);
   const mode = resolveMode(args);
   const options = {
     maxTokens: args.maxTokens !== undefined ? args.maxTokens : mode.profile.maxTokens,

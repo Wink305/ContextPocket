@@ -19,9 +19,9 @@ are read-only with respect to memory sources.
 Semantic retrieval is opt-in. The default remains deterministic BM25. When
 enabled, semantic and lexical rankings are combined with reciprocal-rank fusion
 
-## 3.7 projection and graph runtime
+## 3.8 projection and graph runtime
 
-The projection kernel rebuilds Memory IR, Node Graph v3, contract and optional
+The projection kernel rebuilds Memory IR, node-graph/v4, contract and optional
 search/index views from one memory snapshot. It is read-only; deleting derived
 caches cannot change Markdown truth and rebuilding them must produce the same
 projection digest.
@@ -31,11 +31,11 @@ knew an event, while `validFrom` / `validTo` answer when a fact was valid in the
 project world. Missing explicit time remains unknown; legacy sequence order is
 display metadata, never a fabricated timestamp.
 
-Node Graph v3 keeps 3.6 legacy IDs and adds Commit, Test, Workflow, Symbol, Rule,
-Hypothesis and Impact nodes. Test/workflow Attachment bindings are declarations,
-not pass/fail facts. `decided-in` maps to `depends-on` in v3 so an ADR is
-reachable from the turn that decided it — without that edge impact analysis
-can never answer "which ADRs need re-review".
+node-graph/v4 keeps legacy IDs through `legacyId` and carries 14 node / 13 edge
+types, including Commit, Test, Workflow, Symbol, Rule, Hypothesis and Impact nodes.
+Test/workflow Attachment bindings are declarations, not pass/fail facts.
+`decided-in` maps to `depends-on` in v4 so an ADR is reachable from the turn that
+decided it — without that edge impact analysis can never answer "which ADRs need re-review".
 
 Rule nodes come from `policy.md`. A violated rule emits a `violates` edge
 to the file or claim it names; a satisfied rule emits nothing, because a rule
@@ -116,7 +116,7 @@ A snapshot records:
   sorted list, and a `--shortstat` summary;
 - a normalized SHA-256 (BOM stripped, CRLF→LF) for every Markdown file in the
   pocket root, plus `memoryDigest` over the sorted `(path, hash)` pairs;
-- the projection versions in use (`memory-ir/2`, `node-graph/v3`,
+- the projection versions in use (`memory-ir/2`, `node-graph/v4`,
   `context-contract/v1`);
 - one compiled Memory IR and one derived link graph, passed by reference so
   callers do not re-parse.
@@ -126,7 +126,7 @@ A snapshot records:
 identity. Normalizing line endings and the BOM keeps a checkout on Windows and
 one on Linux at the same digest; any real content change breaks it.
 
-Advancing the graph projection from v1 to v3 changes `snapshotId`, so a receipt
+Advancing the graph projection from v1 to v4 changes `snapshotId`, so a receipt
 created under 3.6 fails `contract verify` with `STALE_SNAPSHOT` after this
 projection update, even if the memory and repository are otherwise unchanged.
 This identifies a projection-version change, not memory drift.
@@ -134,7 +134,7 @@ This identifies a projection-version change, not memory drift.
 Snapshots are read-only. They never refresh the search index or the graph cache,
 and they are not a second source of truth — deleting them loses nothing.
 
-## Node Graph v1
+## Node Graph v4
 
 `shared/node-graph.js` projects the existing link graph into a typed graph. It
 does not replace legacy node ids: every node keeps `legacyId` (for example
@@ -145,9 +145,15 @@ Node types are `Event` (T-block / fix / ADR / R / K), `Claim` (memory-ir claim
 ids), `Evidence` (source file, Git snapshot), `File` (repo-relative path) and
 `Contract` (the current work contract). Edge types are `supports`, `refutes`,
 `supersedes`, `corrects`, `affects`, `verifies` and `violates`; each carries
-`source`, `evidenceStrength` and `scope`.
+`source`, `evidenceStrength` and `scope`. `occurredAt` stores the explicit event
+day independently of the legacy turn-number fields; edges also carry `span`
+(`intra` or `cross`) and `basis`, without overloading `scope`.
 
-`verifies` and `violates` are emitted only from explicit evidence. In 3.7 the
+Tags remain Event provenance and preferences remain annotation metadata; neither
+is promoted into a Claim or Evidence assertion. Yuan's workspace graph still
+uses its legacy projection; this schema change does not switch that consumer.
+
+`verifies` and `violates` are emitted only from explicit evidence. In 3.8 the
 only such evidence is a user-written `[veto]` tag, which becomes a `violates`
 edge into the Contract node. Structural legacy relations (`opened-in`,
 `tagged`, `last-changed`, `duplicate-of`) are counted as unmapped rather than
@@ -209,7 +215,7 @@ scope are reported under `drift.outOfScope` but do not invalidate the receipt �
 the rule is written down, not inferred from filenames.
 
 A receipt proves completeness and drift. It does not prove the memory is
-objectively true, and 3.7 ships no signature or identity system.
+objectively true, and 3.8 ships no signature or identity system.
 
 ## Retrieval regression evaluation
 

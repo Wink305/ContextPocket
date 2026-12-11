@@ -1,6 +1,6 @@
 # Compatibility
 
-> 本文对应 skill 3.7（Quan）。3.7 发行包正在修订；当前最新已发布系列为 3.6。
+> 本文对应 skill 3.8（Quan）。3.8 已通过统一 Release `ContextPocket-3.8` 发布；项目不通过 npm registry 分发。
 
 ContextPocket 将项目上下文保存为 Markdown，因此无需专用集成，助手也可以直接读取。自动记录和其他托管功能需要访问项目文件，并根据使用方式调用 CLI 或连接 MCP 服务。
 
@@ -12,6 +12,22 @@ ContextPocket 将项目上下文保存为 Markdown，因此无需专用集成，
 
 无法运行 CLI 或连接 MCP 的助手仍可直接读写 Markdown 文件，但不能使用相应的自动检查和工作流。
 
+## Node.js 版本要求
+
+| 版本 | `engines.node` | 说明 |
+|---|---|---|
+| **Quan** | `>=18` | 3.8 起抬升。理由：并行投影、`structuredClone`、更快的哈希与内置 Ed25519。 |
+| **Yuan** | `>=18` | 与 Quan 同步（Yuan 内嵌完整的 Quan 命令集）。 |
+| **Xi** | `>=14` | **保持不变**。轻量是产品身份；Xi 不用 worker、不用 `structuredClone`、不用新哈希。 |
+
+**弃用说明**：Quan 与 Yuan 从 3.8 起不再支持 Node 14 / 16。在这两个版本上安装会触发
+`EBADENGINE` 警告，功能本身不做降级。Xi 继续支持 14 / 16。
+
+「Xi 保持 14」由 CI 验证而不只是声明：`.github/workflows/ci.yml` 的 `xi-lite` job
+在 Node 14 与 16 上跑 `lite/tests/run.js` 的 `core` / `zero-write` / `compat` 三条套件。
+`metrics`（打包基线）在那两个 job 里只作参考 —— 它依赖 `npm pack` 的输出格式与主包体积，
+旧版 npm 的结果不可比；Xi 的打包基线由 Node 18 / 20 / 22 的 `gate` job 硬锁。
+
 ## 版本差异
 
 | 版本 | 用途 | 接口 |
@@ -21,6 +37,16 @@ ContextPocket 将项目上下文保存为 Markdown，因此无需专用集成，
 | **Yuan** | 面向 Agent 的上下文工作流 | CLI、MCP |
 
 同一版本的 CLI 命令与 MCP 工具提供对应操作。各版本功能范围不同，请查看对应 README 和更新日志。
+
+## 命令面映射（Yuan）
+
+Yuan 的 CLI 与 MCP 是同一套能力的两个入口，数量固定为 **12 个命令 / 48 个工具**：
+
+- 11 个工作区命令（`workspace`、`merge`、`capture`、`map`、`context`、`recap`、`audit`、`review`、`consolidate`、`decay`、`forget`）与同名的 `context_pocket_*` 工具一一对应。
+- `pocket <name> <Quan command>` 是唯一的扇出入口，覆盖 Quan 的 37 条单口袋命令；MCP 侧对应 37 个 `context_pocket_pocket_*` 工具，工具名由命令标签按 `_` 连接、`-` 换成 `_` 得到。
+- `help` 是元命令，不对应工具。
+
+`tests/lang.js` 里的 `yuan: CLI commands and MCP tools stay in a 12 ↔ 48 mapping` 与 `yuan: quan-pocket resolves every module it requires from lang/lib` 锁住这两点：任一侧先改、或某个同步副本漏进 `lang/lib`，门禁都会变红。
 
 ## 使用限制
 

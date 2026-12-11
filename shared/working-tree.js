@@ -1,6 +1,8 @@
 'use strict';
 
 const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
 const { spawnSync } = require('child_process');
 
 function runGit(args, cwd) {
@@ -14,19 +16,9 @@ function runGit(args, cwd) {
   return result;
 }
 
-function listChangedFiles(projectDir) {
-  const probe = runGit(['rev-parse', '--is-inside-work-tree'], projectDir);
-  if (probe.status !== 0 || probe.stdout.trim() !== 'true') {
-    return { status: 'not_git_repository', files: [] };
-  }
-
-  const result = runGit(['status', '--porcelain=v1', '-z', '--untracked-files=all'], projectDir);
-  if (result.status !== 0) {
-    throw new Error(`Git working-tree inspection failed: ${(result.stderr || '').trim() || `exit ${result.status}`}`);
-  }
-
+function parseStatusFiles(stdout) {
   const files = new Set();
-  const records = result.stdout.split('\0');
+  const records = stdout.split('\0');
   for (let i = 0; i < records.length; i++) {
     const record = records[i];
     if (!record) continue;
@@ -39,8 +31,61 @@ function listChangedFiles(projectDir) {
       if (previous && !/^(?:ContextPocket|\.contextpocket)(?:\/|$)/i.test(previous)) files.add(previous);
     }
   }
+  return [...files].sort();
+}
 
-  return { status: 'available', files: [...files].sort() };
+/**
+ * 向上找 `.git`（目录或 worktree 的 gitfile）。找不到就不必 spawn git。
+ * 只用于读路径的快速否定；真正的仓库判定仍以 git 命令为准。
+ */
+function hasGitMarker(projectDir) {
+  let current = projectDir;
+  for (;;) {
+    try {
+      if (fs.existsSync(path.join(current, '.git'))) return true;
+    } catch (error) {
+      return true;
+    }
+    const parent = path.dirname(current);
+    if (parent === current) return false;
+    current = parent;
+  }
+}
+
+/**
+ * 只回答"缓存是否还新鲜"所需的 Git 半边：一次 `git status`，不取 branch/diffStat。
+ * 打开一个新的 git 进程在 Windows 上约 80ms，读缓存不能付五次。
+ */
+function inspectWorkingTreeLight(projectDir) {
+  const empty = {
+    status: 'not_git_repository',
+    head: null,
+    files: [],
+    changedFilesHash: hashFileList([]),
+  };
+  if (!hasGitMarker(projectDir)) return empty;
+  const result = runGit(['status', '--porcelain=v1', '-z', '--untracked-files=all'], projectDir);
+  if (result.status !== 0) return empty;
+  const files = parseStatusFiles(result.stdout);
+  return {
+    status: 'available',
+    head: null,
+    files: files,
+    changedFilesHash: hashFileList(files),
+  };
+}
+
+function listChangedFiles(projectDir) {
+  const probe = runGit(['rev-parse', '--is-inside-work-tree'], projectDir);
+  if (probe.status !== 0 || probe.stdout.trim() !== 'true') {
+    return { status: 'not_git_repository', files: [] };
+  }
+
+  const result = runGit(['status', '--porcelain=v1', '-z', '--untracked-files=all'], projectDir);
+  if (result.status !== 0) {
+    throw new Error(`Git working-tree inspection failed: ${(result.stderr || '').trim() || `exit ${result.status}`}`);
+  }
+  return { status: 'available', files: parseStatusFiles(result.stdout) };
 }
 
 function listDiffFiles(projectDir, baseRef) {
@@ -129,4 +174,4 @@ function inspectWorkingTree(projectDir) {
   };
 }
 
-module.exports = { listChangedFiles, listDiffFiles, inspectWorkingTree, hashFileList };
+module.exports = { listChangedFiles, listDiffFiles, inspectWorkingTree, inspectWorkingTreeLight, hashFileList };

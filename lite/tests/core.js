@@ -149,6 +149,73 @@ test('graph derives runtime edges without creating files', () => {
   assert.strictEqual(fs.existsSync(path.join(pocketDir, 'assets')), false);
 });
 
+test('graph --as-of slices by turn id, keeps timeless nodes, and reports traversal budget', () => {
+  const { projectDir, pocketDir } = makeLitePocket('graph-as-of');
+  append(pocketDir, 'first', { action: ['Changed src/a.js'] });
+  append(pocketDir, 'second', { action: ['Changed src/b.js'] });
+
+  // 不切片：asOf 为 null，预算等于实际输出的规模（切片与截断都没有发生）。
+  const full = runCliJson(['graph', '--json'], projectDir).json;
+  assert.strictEqual(full.asOf, null);
+  assert.strictEqual(full.visitedNodes, full.nodes.length);
+  assert.strictEqual(full.visitedEdges, full.edgeCount);
+  const fullNodeIds = full.nodes.map((n) => n.id);
+  assert.ok(fullNodeIds.includes('T1') && fullNodeIds.includes('T2'));
+
+  // T1 那一刻：T2 还没发生，但 file 节点没有轮次身份，不能被 asOf 凭空砍掉。
+  const t1 = runCliJson(['graph', '--as-of', '1', '--json'], projectDir).json;
+  assert.strictEqual(t1.asOf, 1);
+  const t1NodeIds = t1.nodes.map((n) => n.id);
+  assert.ok(t1NodeIds.includes('T1'));
+  assert.strictEqual(t1NodeIds.includes('T2'), false, 'T2 must not exist as of T1');
+  assert.ok(t1NodeIds.includes('file:src/b.js'), 'timeless file nodes must survive the slice');
+  // 边的两端必须同时在场：T2 的边指向 T2 自己，T2 不在场所以边也不该在场。
+  assert.ok(t1.edges.some((e) => e.from === 'T1' && e.to === 'file:src/a.js'));
+  assert.strictEqual(t1.edges.some((e) => e.from === 'T2'), false, 'edges of absent turns must be dropped');
+  // 预算报的是「看了多少」，不是「留下多少」—— 切片后两者必须分开。
+  assert.strictEqual(t1.visitedNodes, full.visitedNodes);
+  assert.strictEqual(t1.visitedEdges, full.visitedEdges);
+  assert.ok(t1.visitedNodes > t1.nodes.length, 'budget must exceed the sliced result');
+
+  // 边界：asOf 恰好等于某个轮次时算「已生效」，不是「还没发生」。
+  const t2 = runCliJson(['graph', '--as-of', '2', '--json'], projectDir).json;
+  assert.ok(t2.nodes.map((n) => n.id).includes('T2'), 'asOf == recordedAt must be inclusive');
+  assert.strictEqual(t2.edges.length, full.edgeCount);
+
+  // asOf=0：没有任何轮次发生过，只剩与轮次无关的节点。
+  const t0 = runCliJson(['graph', '--as-of', '0', '--json'], projectDir).json;
+  assert.strictEqual(t0.edges.length, 0);
+  assert.strictEqual(t0.nodes.some((n) => n.id === 'T1'), false);
+
+  // 非法值：口径是「非负整数 T-id」，不是日期。
+  for (const bad of ['abc', '-1', '1.5']) {
+    const rejected = runCli(['graph', '--as-of', bad, '--json'], projectDir);
+    assert.strictEqual(rejected.status, 1, `--as-of ${bad} must be rejected`);
+    assert.strictEqual(JSON.parse(rejected.stdout).ok, false);
+  }
+});
+
+test('graph --as-of is sliced identically by CLI and MCP', () => {
+  const { projectDir, pocketDir } = makeLitePocket('graph-as-of-parity');
+  append(pocketDir, 'first', { action: ['Changed src/a.js'] });
+  append(pocketDir, 'second', { action: ['Changed src/b.js'] });
+
+  const cli = runCliJson(['graph', '--as-of', '1', '--json'], projectDir).json;
+  const mcp = runMcp(projectDir, [{ name: 'context_pocket_graph', arguments: { asOf: 1 } }]);
+  const text = mcp.calls[0].content[0].text;
+  assert.match(text, /As of T1/);
+  // 两个入口同源：MCP 报的切片规模必须与 CLI 一致。
+  assert.match(text, new RegExp(`- Nodes: ${cli.nodes.length} `));
+  assert.match(text, new RegExp(`- Edges: ${cli.edgeCount}`));
+  // 工具面必须真的声明了这个参数，否则调用方传不进来。
+  const declared = mcp.tools.find((tool) => tool.name === 'context_pocket_graph');
+  assert.ok(declared.inputSchema.properties.asOf, 'asOf must be advertised in inputSchema');
+
+  const bad = runMcp(projectDir, [{ name: 'context_pocket_graph', arguments: { asOf: 'nope' } }]);
+  assert.strictEqual(bad.calls[0].isError, true);
+  assert.match(bad.calls[0].content[0].text, /non-negative integer T-id/);
+});
+
 test('search and why expand walk the runtime graph and leave the direct results untouched', () => {
   const { pocketDir } = makeLitePocket('expand');
   // T1/T2 共用 src/shared.js（两跳可达）；T3 只碰 src/noise.js
@@ -595,10 +662,10 @@ test('CLI help, MCP tool list, version, unknown commands, and command-specific h
 
   const version = runCli(['--version'], projectDir);
   assert.strictEqual(version.status, 0);
-  assert.match(version.stdout, /3\.7-xi/);
+  assert.match(version.stdout, /3\.8-xi/);
   const versionJson = runCliJson(['version', '--json'], projectDir).json;
-  assert.strictEqual(versionJson.version, '3.7');
-  assert.strictEqual(versionJson.display, '3.7-xi');
+  assert.strictEqual(versionJson.version, '3.8');
+  assert.strictEqual(versionJson.display, '3.8-xi');
 
   assert.strictEqual(runCli(['unknown-command'], projectDir).status, 1);
   const commandHelp = runCli(['status', '--help'], projectDir);

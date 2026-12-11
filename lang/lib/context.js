@@ -232,9 +232,11 @@ function buildRelated(root, query, mapEnabled, graphOptions = {}, status = null,
     graphPresent = true;
     graphCrossEdges = (built.stats && built.stats.crossPocketEdges) || 0;
 
+    // 种子必须按**这张图**的 id 形态解析：legacy 是 `pocket:T1`，v4 是 `pocket:event:T1`。
+    // 自己拼 id 在收编后会静默变成空展开。
     const seeds = [...new Set(
-      seedIdsFromSearch(search ? search.results : [])
-        .concat(seedIdsFromStatus(status))
+      seedIdsFromSearch(search ? search.results : [], built.graph)
+        .concat(seedIdsFromStatus(status, built.graph))
     )].slice(0, 50);
 
     lines.push('### Graph');

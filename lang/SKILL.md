@@ -6,7 +6,7 @@ description: >
   a sourced knowledge base (K notes), budgeted context assembly, audit / recap / decay /
   forget / consolidate, local PR/CI capture, and the full Quan command set scoped to a
   selected pocket, on top of the standard ContextPocket/ Markdown format.
-version: 3.7
+version: 3.8
 format: v1
 tags: [dev-tools, context, memory, workspace, repo-map, agent-handoff]
 ---
@@ -20,7 +20,7 @@ tags: [dev-tools, context, memory, workspace, repo-map, agent-handoff]
 > Yuan includes the per-pocket Quan command set under `pocket <name> <Quan command>`.
 > This file also explains how to read, search and maintain **several pockets at once**.
 >
-> **Status**: 3.7 development line — 12 command groups / 48 MCP tools: 11 workspace tools plus 37 pocket-scoped Quan tools. The latest published Yuan archive is 3.6; npm distribution is not used.
+> **Status**: 3.8 development line — 12 command groups / 48 MCP tools: 11 workspace tools plus 37 pocket-scoped Quan tools. The latest published Yuan archive is 3.6; npm distribution is not used.
 > Still not published to npm; install from a release archive or a git clone.
 
 ---

@@ -139,7 +139,15 @@ test('Lite metrics stay below the full package and exact T-id search skips unrel
     // 3.7 工作树：增加 Quan 的项目规则、场景分析和记忆诊断模块、
     // Yuan 的 Quan bridge/sync 脚本、handoff 文档与 edition README。
     // Lite 侧不变；主包文件数按 npm pack --dry-run 实测回填。
-    ['package files', litePack.files, mainPack.files, 34, 103],
+    // 103 → 104：3.8 P0 探针新增 scripts/bench-graph.js（scripts/ 在打包白名单里）。
+    // 104 → 109：3.8 图存储接主线，lib/ 发布 graph-primitives / merkle / graph-store /
+    // graph-store-bridge / derive-blocks 五个模块（shared/ 真值仍不进 tarball）。
+    // 109 → 110：receipt v2 接进 compileContract，lib/ 与 lang/lib 各多一份 graph-receipt.js
+    // （主包只多 lib 那一份；Xi 不进，所以 Lite 侧基线不动）。
+    // 110 → 111：scripts/dualrun-workspace.js（双跑对照脚本，scripts/ 在打包白名单里）。
+    // 111 → 113：docs/ARCHITECTURE.md 加入 package.json.files 白名单（架构总览），
+    // 新建 docs/README.md 文档入口索引（README  basename 被 npm 自动纳入 tarball）。
+    ['package files', litePack.files, mainPack.files, 34, 113],
     ['cold-start module count', liteModules, mainModules, 20, null],
     // 475.4 / 82：README 收缩后是 453.9 / 77；新增 scripts/release.js（发版自动化）、
     // 3.0 转正文档、benchmark 脚本、shared/rank.js、shared/mcp-runtime.js、
@@ -147,7 +155,41 @@ test('Lite metrics stay below the full package and exact T-id search skips unrel
     // 3.3 加入首用引导和 Agent 写入契约后按 npm pack --dry-run 实测回填：
     // Archive sizes follow the rewritten 3.5 edition docs and current context-runtime features.
     // Baselines reflect the current npm pack dry-run contents and compressed sizes.
-    ['package size kB', litePack.sizeKb, mainPack.sizeKb, 134.9, 482.9],
+    // 482.9 → 496.8：docs/ROADMAP.md 按 Xi / Quan / Yuan 三个版本重写（28.8 kB → 51.0 kB）。
+    // 496.8 → 505.2：同一份路线图补回每版「目标」「不做什么」、§2 问题诊断表与 §4.2 依赖表，
+    // 并把规范化规则、增量流程、Merkle、损坏矩阵、IR 字段与算子、传播真值表、overlay 算子、
+    // provider 一致性套件、证明包结构写成可实现的规格（51.0 kB → 72.5 kB）。
+    // 文档是打包白名单里的文件，tarball 相应上涨；文件数未变（103）。
+    // 505.2 → 509.6：3.8 探针的 scripts/bench-graph.js（唯一进白名单的探针文件）。
+    // 509.6 → 514.8：同一探针补块级派生（blocks/units/单块与闭包场景、解析缓存），
+    // ROADMAP 的 3.8 状态段随之变长。只动探针与文档，运行时依赖没变。
+    // 514.8 → 560.4：图存储接主线，lib/ 发布 graph-primitives / merkle /
+    // graph-store / graph-store-bridge / derive-blocks（压缩后约 +45.6 kB）。
+    // 560.4 → 565.8：缓存图改为带快照（Evidence 节点），working-tree 增加
+    // 一次 `git status` 的轻量身份检查；bridge 与文档同步变长。
+    // 565.8 → 566.1：ROADMAP / DECISIONS / GRAPH-VERIFICATION 补快照与探针口径。
+    // 566.1 → 566.2：lib/help.js 的 graph 摘要补 stats / merkle 与双缓存口径
+    // （同步到 lang/lib/quan-help.js，主包只涨这一行文本；文件数不变）。
+    // 566.2 → 566.6：COMPATIBILITY.md 补 Yuan 的 12 ↔ 48 命令面映射规则。
+    // 566.6 → 567.0：shared/derive-blocks.js 增加 degradedHome()（非规范 ADR
+    // 标题整文件退化时仍认领 ADR 节点），修复带 ADR 口袋无法 rebuild 的回归。
+    // 567.0 → 569.1：node-graph/v4 落地后，ROADMAP 补状态注记、把现行契约的
+    // schema 标识改成 v4、3.12 的破坏性变更重编为 v5，并按 v4 重填 §6.6 与
+    // §13.1 的实测数字。只动文档，文件数不变。
+    // 134.9 → 138.3：Xi 落地 3.8 声明范围内的 `graph --as-of`（轮次时间切片）与遍历
+    // 预算上报（visitedNodes / visitedEdges）。进包的是 links.js 的 activeAtAsOf /
+    // asOfGraphView、CLI 与 MCP 两侧的切片接线，共约 227 行；tests/ 不在白名单内。
+    // 涨的是功能本身，不是文档浮动，所以这次上调基线而不是放宽容差。
+    // 569.1 → 576.8：receipt v2 接进 compileContract（graph-receipt.js 进 lib/，
+    // 内嵌回执多出 graphRoot / leafCount / proofs），文件数 109 → 110。
+    // 这是功能与产物变化，不是文档浮动，同样上调基线、不动容差。
+    // 576.8 → 583.0：双跑脚本进包（约 6.2 kB 压缩后）。同属功能与产物变化，
+    // 上调基线、不动容差。
+    // 583.0 → 583.3：工作区图切到 v5（v4 投影 + 注记层），双跑脚本从「legacy vs v4」
+    // 改成「工作区图 vs 每口袋投影」。净增不到 1 kB —— 换的是词汇，不是体量。
+    // 583.3 → 606.1：docs/ARCHITECTURE.md（39.6 kB 原文）与 docs/README.md（4.5 kB）
+    // 进包，Markdown 压缩后净增约 22.8 kB；只动文档，运行时依赖没变。
+    ['package size kB', litePack.sizeKb, mainPack.sizeKb, 138.3, 606.1],
   ];
   for (const [label, liteValue, mainValue, expectedLite, expectedMain] of measured) {
     assert.ok(liteValue < mainValue, `${label}: Lite ${liteValue} must be below full ${mainValue}`);

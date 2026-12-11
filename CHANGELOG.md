@@ -1,6 +1,24 @@
-# ContextPocket 3.7 — 更新日志
+# ContextPocket 3.8 — 更新日志
 
-本文件记录 Quan 3.7 的用户可见变更。3.7 正在修订，当前最新已发布系列为 3.6；本项目不通过 npm 发布。
+本文件记录 Quan 用户可见变更。**3.8 已通过统一 Release `ContextPocket-3.8` 发布，xi / quan / yuan 三个版本同批发放**；本项目不发布到 npm registry，安装与分发以 GitHub Release 归档或 clone 为准（见根目录 README）。
+
+## [3.8] - 2026-12-11
+
+### 图内核、存储与证明
+
+- Node Graph 升级为 `node-graph/v4`，规范化版本升为 `canonicalization/v2`。新增 epoch-day `occurredAt`，保留 `recordedAt` 的轮次语义；边新增 `span` 与 `basis`，`scope` 不再承载 `intra` / `cross`。
+- v4 会产生新的规范字节与图根；旧图缓存因版本不匹配而重建。标签与偏好仍是注记，不投影为 Claim / Evidence。
+- 新增 `assets/graph/` 分段存储（`graph-store/v1`，manifest + 六段）：CAS 节点存储、邻接下标、CRC32 与 Merkle `graphRoot`；增量按源文件内容哈希失效，单块增量与全量重建的 `graphRoot` 逐字节一致。
+- 图缓存三级验证（`constructed` / `segment-crc+root` / `deep`），写回前必须过 `verifyDeep()`；`graph verify --deep` 比对存储根与现场派生。
+- `pack --contract` 回执升级到 v2：绑定 `graphRoot`、`leafCount`、包含证明与验证级别，`contract verify` 可发现正文、快照与证据漂移。
+- Yuan 工作区图升级为 `workspace-graph/v5`：各口袋 v4 图的并集，分规范层（进 `graphRoot`）与注记层（检索聚合，不可证明但不可删）；跨口袋 `x-ref` 只允许指向 Event / File，指向 Claim 的缓存整份作废重建。
+
+### 发布说明与已知限制
+
+- **发布渠道与日期**：本项目不发布到 npm；3.8 正式发布以 `ContextPocket-3.8-*` git tag 与 GitHub Release 为准。本标题日期为开发定版日，实际发布日期以 tag / Release 为准。
+- **Node 运行时**：CI 的 `xi-lite` job 覆盖 Node 14 / 16 上 lite 的 core / zero-write / compat 测试；维护者本地仅在 Node 22 复跑全套，Node 14 / 16 未在本地实跑（`metrics` 因依赖 `npm pack` 输出格式标为 toolchain-sensitive）。
+- **10k 节点性能**：1k 夹具的冷重建、热查询与单块增量门禁全部通过；10k 仅作扩展基准记录（冷重建 814.18ms、单块增量 3.9%，热查询 p95 28.14ms 未达 ≤10ms），在出现真实 10k 口袋前不作为发布门禁。
+- **Yuan 收编范围**：早期 CLOSEOUT memo 曾把 Yuan 工作区图收编列为 3.8.1 后置项；该收编已在 2026-12-10 完成并切到 `workspace-graph/v5`（规范层进 `graphRoot`、注记层不进根），不属于未完成项。
 
 ## [3.7] - 2026-12-05
 

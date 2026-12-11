@@ -35,6 +35,7 @@ const {
   normalizeText,
 } = require('./memory-snapshot');
 const { buildNodeGraph, claimStatus } = require('./node-graph');
+const { upgradeReceipt } = require('./graph-receipt');
 
 const CONTRACT_SCHEMA = 'context-contract/v1';
 const RECEIPT_SCHEMA = 'contextpocket-receipt/v1';
@@ -339,6 +340,42 @@ function renderBackground(item) {
  * @param {boolean} [options.quality] 是否跑质量门禁（默认 true）
  * @param {string} [options.expectedSnapshotId] 期望的快照；不一致即 STOP
  */
+/**
+ * 回执 v2 的证明节点：取硬约束的事件 id，映射成**图里的节点 id**，去重、
+ * 按码点序、截断到 8 条。
+ *
+ * 为什么要映射：`item.eventId` 是 legacy 的 `T4`，图里的节点 id 是 `event:T4`。
+ * 直接拿 `T4` 去建证明会得到一条 **exclusion**（证明「T4 不在图里」）—— 技术上
+ * 验得过，但语义上是假的：我们想证明的是那个事件节点在不在，而不是一个不存在的
+ * id 不在。所以先按 `id` 或 `legacyId` 解析，解析不到就**不建证明**，不拿排除
+ * 证明充数。
+ *
+ * 为什么要有上限：证明每条都带兄弟哈希与节点 id，`proofs` 会随硬约束数量线性
+ * 膨胀，而 `.ctxpack.md` 是给人看、也可能进版本库的文件。
+ * 为什么必须排序再截断：输入顺序来自解析顺序，同一份记忆换个顺序就该得到同一份
+ * 回执字节 —— 否则「同一快照同一策略字节稳定」这条不变量当场破掉。
+ */
+const MAX_RECEIPT_PROOFS = 8;
+
+function receiptProofNodeIds(items, graph) {
+  const known = new Set();
+  const byLegacyId = new Map();
+  for (const node of (graph && graph.nodes) || []) {
+    if (!node || !node.id) continue;
+    known.add(node.id);
+    if (node.legacyId) byLegacyId.set(String(node.legacyId), node.id);
+  }
+  const ids = [];
+  for (const item of items || []) {
+    if (!item || !item.eventId) continue;
+    const raw = String(item.eventId);
+    const id = known.has(raw) ? raw : byLegacyId.get(raw);
+    if (!id) continue;
+    if (ids.indexOf(id) === -1) ids.push(id);
+  }
+  return ids.sort().slice(0, MAX_RECEIPT_PROOFS);
+}
+
 function compileContract(pocketDir, task, options = {}) {
   const query = typeof task === 'string' ? task.trim() : '';
   if (!query) throw new Error('task is required');
@@ -493,7 +530,7 @@ function compileContract(pocketDir, task, options = {}) {
     scope,
   });
 
-  const receipt = {
+  const receiptV1 = {
     schema: RECEIPT_SCHEMA,
     snapshotId: snapshot.snapshotId,
     projection: {
@@ -522,6 +559,23 @@ function compileContract(pocketDir, task, options = {}) {
     reasonCodes,
     bodySha256: sha256(body),
   };
+
+  // 回执 v2：在 v1 之上追加图身份（`graphRoot` / `leafCount` / 逐节点证明），
+  // v1 的字段一个都不动 —— 3.6 起写出的 `.ctxpack.md` 仍然可验证。
+  //
+  // 三条口径写死在这里，别在别处另算：
+  //   - 被证明的图就是**本次用来算作用域的那张图**。调用方注入 `options.graph`
+  //     时被证明的就是注入的图，所以不许把假设图（hypothesis overlay）传进来；
+  //   - `verification.level = 'constructed'`：图是本次进程从源派生的，节点与叶
+  //     一一对应。不是从缓存读进来复算的 `deep`，也不是只验段 crc 的 `segment-crc+root`；
+  //   - `prevReceiptHash` 恒为 `null`：现在没有回执账本，链上的上一节不存在。
+  //     造一个假链比不写链更坏 —— 验证方会以为它连着某份历史回执。
+  const receipt = upgradeReceipt(receiptV1, {
+    graph,
+    proofNodeIds: receiptProofNodeIds(hardIncluded, graph),
+    prevReceiptHash: null,
+    verification: { level: 'constructed', nodeLeavesChecked: true },
+  });
 
   return {
     schema: CONTRACT_SCHEMA,

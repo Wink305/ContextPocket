@@ -1350,6 +1350,85 @@ test('mcp: rank requires its prerequisite flag on recall/search/why, and passes 
   assert.ok(!whyOk.isError, whyOk.content[0].text);
 });
 
+/**
+ * §6.6「CLI 与 MCP 输出一致」的行为级测试锁。
+ *
+ * 此前 tests/mcp.js 只断言 action 枚举里有 `stats` / `merkle`（schema 层面），
+ * 没有比对过两个入口的**实际输出**。这条锁补的就是行为层：
+ * 同一个口袋、同一个快照身份下，CLI 与 MCP 必须给出同一份图身份。
+ *
+ * 为什么逐字段比而不是比整串 JSON：`statsOf` 带 `elapsedMs`（计时，天然不稳定），
+ * 整串 deepEqual 必然 flaky。所以显式排除它，其余字段逐条比。
+ *
+ * 为什么两个入口各跑一次而不是共用一次派生：CLI 与 MCP 是两条独立的调用链
+ * （bin/context-pocket.js 与 mcp-server.js），只有真跑一遍才知道两边没各写一套。
+ */
+test('mcp: graph stats / merkle give the CLI and MCP entry points the same graph identity', async () => {
+  const { projectDir, pocketDir } = makePocket('mcp-graph-parity');
+  const writer = require(path.join(ROOT, 'lib', 'writer'));
+  writer.appendLogBlock(pocketDir, {
+    gist: '初版索引',
+    when: '2026-11-01',
+    tags: ['架构'],
+    user: ['u'],
+    action: ['Changed src/a.ts — 建索引'],
+  });
+
+  const runCliJson = (args) => JSON.parse(
+    execFileSync(process.execPath, [CLI, ...args, '--dir', pocketDir, '--json'], { encoding: 'utf-8' }).trim()
+  );
+
+  // ---- stats：两边都从当前 Markdown 现场派生，不写盘 ----
+  const cliStats = runCliJson(['graph', 'stats']);
+  const mcpStats = JSON.parse(await mcpCall(projectDir, 'context_pocket_graph', { action: 'stats' }, 2));
+
+  assert.strictEqual(cliStats.ok, true, JSON.stringify(cliStats));
+  assert.strictEqual(mcpStats.ok, true, JSON.stringify(mcpStats));
+  assert.strictEqual(mcpStats.action, 'stats', 'MCP 分支必须真的走 stats，不是落到 legacy view');
+
+  // elapsedMs 是计时，逐次不同；其余字段必须逐条相同。
+  const stable = (payload) => {
+    const copy = Object.assign({}, payload);
+    delete copy.elapsedMs;
+    return copy;
+  };
+  assert.deepStrictEqual(stable(mcpStats), stable(cliStats),
+    'CLI 与 MCP 的 stats 输出必须一致（除 elapsedMs）');
+
+  // 图身份是硬锁：根与叶数相同才说明两边派生的是同一张图。
+  assert.match(cliStats.graphRoot, /^sha256:[0-9a-f]{64}$/);
+  assert.strictEqual(mcpStats.graphRoot, cliStats.graphRoot, '两个入口必须给出同一个图根');
+  assert.strictEqual(mcpStats.leafCount, cliStats.leafCount);
+  assert.strictEqual(mcpStats.graphSchema, 'node-graph/v4');
+  assert.ok(cliStats.nodes >= 1, '夹具要有节点，否则这条锁是空的：' + JSON.stringify(cliStats));
+
+  // ---- merkle：默认根 ----
+  const cliMerkle = runCliJson(['graph', 'merkle']);
+  const mcpMerkle = JSON.parse(await mcpCall(projectDir, 'context_pocket_graph', { action: 'merkle' }, 2));
+  assert.deepStrictEqual(mcpMerkle, cliMerkle, 'merkle 根输出必须一致');
+  assert.strictEqual(mcpMerkle.graphRoot, cliStats.graphRoot, 'merkle 根必须与 stats 同源');
+
+  // ---- merkle --proof：包含证明也要同源 ----
+  const proofId = 'event:T1';
+  const cliProof = runCliJson(['graph', 'merkle', '--proof', proofId]);
+  const mcpProof = JSON.parse(await mcpCall(projectDir, 'context_pocket_graph', { action: 'merkle', proof: proofId }, 2));
+  assert.deepStrictEqual(mcpProof, cliProof, '包含证明输出必须一致');
+  assert.ok(cliProof.proof, 'proof 分支要真的带证明：' + JSON.stringify(cliProof));
+  assert.strictEqual(cliProof.proof.root, cliStats.graphRoot, '证明的根必须咬合图根');
+
+  // ---- merkle --absent：不存在证明同样同源 ----
+  const absentId = 'event:T9999';
+  const cliAbsent = runCliJson(['graph', 'merkle', '--absent', absentId]);
+  const mcpAbsent = JSON.parse(await mcpCall(projectDir, 'context_pocket_graph', { action: 'merkle', absent: absentId }, 2));
+  assert.deepStrictEqual(mcpAbsent, cliAbsent, '不存在证明输出必须一致');
+  assert.ok(cliAbsent.absent, 'absent 分支要真的带证明：' + JSON.stringify(cliAbsent));
+
+  // ---- 互斥与缺参：MCP 分支的错误语义不能比 CLI 松 ----
+  const both = await mcpCallRaw(projectDir, 'context_pocket_graph', { action: 'merkle', proof: proofId, absent: absentId });
+  assert.strictEqual(both.isError, true, 'proof 与 absent 同时给必须被拒：' + JSON.stringify(both));
+  assert.match(both.content.map((c) => c.text).join('\n'), /mutually exclusive/);
+});
+
 test('mcp: tools/list advertises context_pocket_graph with action/type/limit', async () => {
   const { projectDir } = makePocket('mcp-graph-schema');
   const srv = startServer(projectDir);
@@ -1361,7 +1440,7 @@ test('mcp: tools/list advertises context_pocket_graph with action/type/limit', a
 
   assert.ok(listed, 'tools/list 要有 context_pocket_graph');
   assert.deepStrictEqual(listed.inputSchema.properties.action.enum,
-    ['view', 'rebuild', 'verify', 'show', 'path', 'impact', 'timeline', 'diff', 'lint']);
+    ['view', 'rebuild', 'verify', 'show', 'path', 'impact', 'timeline', 'diff', 'lint', 'stats', 'merkle']);
   assert.strictEqual(listed.inputSchema.properties.limit.default, 100);
   assert.strictEqual(listed.description.length > 100, true, '描述要讲清缓存语义与三个 action');
 });

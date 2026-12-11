@@ -29,6 +29,12 @@
     "merge.js",
     "migrate.js",
     "node-graph.js",
+    "graph-primitives.js",
+    "merkle.js",
+    "graph-store.js",
+    "graph-store-bridge.js",
+    "graph-receipt.js",
+    "derive-blocks.js",
     "projection-kernel.js",
     "temporal.js",
     "graph-query.js",
@@ -146,6 +152,30 @@
       "lang/lib"
     ],
     "node-graph.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "graph-primitives.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "merkle.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "graph-store.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "graph-store-bridge.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "graph-receipt.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "derive-blocks.js": [
       "lib",
       "lang/lib"
     ],

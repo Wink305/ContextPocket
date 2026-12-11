@@ -144,7 +144,7 @@ const SUBCOMMANDS_BY_COMMAND = {
   prefs: ['update'],
   'code-map': ['update'],
   codemap: ['update'],
-  graph: ['rebuild', 'verify', 'show', 'path', 'impact', 'timeline', 'diff', 'lint'],
+  graph: ['rebuild', 'verify', 'show', 'path', 'impact', 'timeline', 'diff', 'lint', 'stats', 'merkle'],
   intent: ['open', 'list', 'close'],
   contract: ['verify'],
 };
@@ -1583,7 +1583,8 @@ function cmdGraph(options, sub, positional) {
 
   if (sub === 'show') {
     if (!positional[0]) { if (options.json) emitJson({ ok: false, error: 'node-id is required' }, 1); console.error('node-id is required'); process.exit(1); }
-    const result = graphQuery.show(pocketDir, positional[0]);
+    const graph = require('../lib/graph-store-bridge').loadGraph(pocketDir).graph;
+    const result = graphQuery.show(pocketDir, positional[0], { graph });
     if (options.json) emitJson(result, result.ok ? 0 : 1);
     if (!result.ok) { console.error(result.error); process.exit(1); }
     console.log(JSON.stringify(result, null, 2));
@@ -1591,7 +1592,8 @@ function cmdGraph(options, sub, positional) {
   }
 
   if (sub === 'path') {
-    const result = graphQuery.path(pocketDir, positional[0], positional[1]);
+    const graph = require('../lib/graph-store-bridge').loadGraph(pocketDir).graph;
+    const result = graphQuery.path(pocketDir, positional[0], positional[1], { graph });
     if (options.json) emitJson(result, result.ok ? 0 : 1);
     if (!result.ok) { console.error(result.error); process.exit(1); }
     console.log(JSON.stringify(result, null, 2));
@@ -1605,13 +1607,15 @@ function cmdGraph(options, sub, positional) {
       maxVisited: options['max-visited'],
     };
     // --explain 走影响分析报告：分组 + 证据缺口 + 截断说明，
-    // 默认仍是有界闭包（输出形状不变）。
+    // 默认仍是有界闭包（输出形状不变）。报告本身要 IR，仍走一次 snapshot；
+    // 不要把 store 图塞进去，否则会多付一次全量派生。
     if (options.explain) {
       const report = graphQuery.impactReport(pocketDir, positional[0], limits);
       if (options.json) emitJson(report, report.ok ? 0 : 1);
       printImpactReport(report);
       return;
     }
+    limits.graph = require('../lib/graph-store-bridge').loadGraph(pocketDir).graph;
     const result = graphQuery.impact(pocketDir, positional[0], limits);
     if (options.json) emitJson(result, result.ok ? 0 : 1);
     console.log(JSON.stringify(result, null, 2));
@@ -1633,15 +1637,102 @@ function cmdGraph(options, sub, positional) {
   }
 
   if (sub === 'lint') {
-    const result = graphQuery.lint(pocketDir);
+    const graph = require('../lib/graph-store-bridge').loadGraph(pocketDir).graph;
+    const result = graphQuery.lint(pocketDir, { graph });
     if (options.json) emitJson(result, result.counts.errors ? 1 : 0);
     console.log(JSON.stringify(result, null, 2));
     return;
   }
 
-  // ---- graph rebuild：强制重写缓存（删掉缓存后再跑，产物必须逐字一致） ----
+  // ---- graph stats / merkle：3.8 图存储的只读视图（现场派生，不写缓存） ----
+  if (sub === 'stats' || sub === 'merkle') {
+    const bridge = require('../lib/graph-store-bridge');
+    const storeFail = (error) => {
+      const payload = {
+        ok: false,
+        action: sub,
+        code: error.code || 'E_GRAPH_STORE',
+        error: error.message,
+      };
+      if (options.json) emitJson(payload, 1);
+      console.error(colorize('\n  ❌ Error:', 'red') + ' ' + error.message + '\n');
+      process.exit(1);
+    };
+
+    if (sub === 'stats') {
+      let result;
+      try {
+        result = bridge.statsOf(pocketDir);
+      } catch (error) {
+        storeFail(error);
+      }
+      if (options.json) emitJson(result);
+      console.log('');
+      console.log(colorize('  ✅ Graph store (derived from current sources)', 'green'));
+      console.log(`     Nodes: ${result.nodes} · Edges: ${result.edges} · Units: ${result.units}`);
+      console.log(`     Sources: ${result.sources} · Leaves: ${result.leafCount} · Dangling edges: ${result.danglingEdges}`);
+      console.log(`     Root: ${result.graphRoot}`);
+      console.log(`     Serialized: ${result.serializedBytes} bytes · ${result.elapsedMs} ms`);
+      console.log('');
+      console.log(colorize('  Read-only: nothing was written; the JSONL cache is untouched.', 'dim'));
+      console.log('');
+      return;
+    }
+
+    const proofId = options.proof === undefined ? null : options.proof;
+    const absentId = options.absent === undefined ? null : options.absent;
+    if (proofId !== null && absentId !== null) {
+      storeFail(new Error('graph merkle: --proof and --absent are mutually exclusive'));
+    }
+    if ((proofId !== null && (proofId === true || String(proofId).trim() === '')) ||
+        (absentId !== null && (absentId === true || String(absentId).trim() === ''))) {
+      storeFail(new Error('graph merkle: --proof / --absent need a node id'));
+    }
+    let result;
+    try {
+      result = bridge.merkleOf(pocketDir, {
+        proof: proofId === null ? null : String(proofId).trim(),
+        absent: absentId === null ? null : String(absentId).trim(),
+      });
+    } catch (error) {
+      storeFail(error);
+    }
+    if (options.json) emitJson(result);
+    console.log('');
+    if (result.proof) {
+      console.log(colorize('  ✅ Inclusion proof', 'green'));
+      console.log(`     Node: ${result.proof.nodeId}`);
+      console.log(`     Root: ${result.proof.root}`);
+      console.log(`     Leaves: ${result.leafCount} · Siblings: ${(result.proof.siblings || []).length}`);
+    } else if (result.absent) {
+      console.log(colorize('  ✅ Exclusion proof', 'green'));
+      console.log(`     Node: ${result.absent.nodeId}`);
+      console.log(`     Root: ${result.absent.root}`);
+      console.log(`     Leaves: ${result.leafCount}`);
+    } else {
+      console.log(colorize('  ✅ Graph Merkle root', 'green'));
+      console.log(`     Root: ${result.graphRoot}`);
+      console.log(`     Leaves: ${result.leafCount}`);
+    }
+    console.log('');
+    console.log(colorize('  Read-only: nothing was written; the JSONL cache is untouched.', 'dim'));
+    console.log('');
+    return;
+  }
+
+  // ---- graph rebuild：强制重写缓存（旧 JSONL 审计视图 + 3.8 store，双写） ----
   if (sub === 'rebuild') {
     const r = writeGraphCache(pocketDir);
+    let s;
+    try {
+      s = require('../lib/graph-store-bridge').writeStore(pocketDir);
+    } catch (error) {
+      if (options.json) {
+        emitJson({ ok: false, action: 'rebuild', code: error.code || 'E_GRAPH_STORE', error: error.message }, 1);
+      }
+      console.error(colorize('\n  ❌ Error:', 'red') + ' ' + error.message + '\n');
+      process.exit(1);
+    }
     if (options.json) {
       emitJson({
         ok: true,
@@ -1651,6 +1742,14 @@ function cmdGraph(options, sub, positional) {
         edges: r.edges,
         byType: r.stats.byType,
         bytes: r.bytes,
+        store: {
+          path: s.path,
+          nodes: s.nodes,
+          edges: s.edges,
+          bytes: s.bytes,
+          graphRoot: s.manifest.graphRoot,
+          leafCount: s.manifest.leafCount,
+        },
       });
     }
     console.log('');
@@ -1658,7 +1757,8 @@ function cmdGraph(options, sub, positional) {
     console.log(`     Nodes: ${r.nodes} · Edges: ${r.edges}`);
     const parts = Object.keys(r.stats.byType).sort().map((t) => `${t} ${r.stats.byType[t]}`);
     if (parts.length) console.log(`     ${parts.join(' · ')}`);
-    console.log(`     File: ${path.relative(process.cwd(), r.path) || r.path} (${r.bytes} bytes)`);
+    console.log(`     JSONL: ${path.relative(process.cwd(), r.path) || r.path} (${r.bytes} bytes)`);
+    console.log(`     Store: ${path.relative(process.cwd(), s.path) || s.path} (${s.bytes} bytes, root ${s.manifest.graphRoot})`);
     console.log('');
     console.log(colorize('  Markdown files remain the single source of truth —', 'dim'));
     console.log(colorize('  the graph is a derived cache; delete it and rebuild anytime.', 'dim'));
@@ -1666,29 +1766,99 @@ function cmdGraph(options, sub, positional) {
     return;
   }
 
-  // ---- graph verify：缓存与源是否一致（只报不写） ----
+  // ---- graph verify：旧 JSONL 审计视图 + 3.8 store 都校验（只报不写） ----
   if (sub === 'verify') {
-    const v = verifyGraphCache(pocketDir);
-    if (options.json) {
-      // 失败必须退 1：--json 消费方（CI / hook）靠退出码分级，不能只看 ok 字段
-      emitJson(Object.assign({ ok: v.ok, action: 'verify' }, v), v.ok ? 0 : 1);
-    }
-    console.log('');
-    if (v.ok) {
-      console.log(colorize(`  ✅ Graph cache ${v.status === 'fresh' ? 'matches the sources' : 'not present'}`, 'green'));
-      if (v.stats) {
-        console.log(`     Nodes: ${v.stats.nodes} · Edges: ${v.stats.edges}`);
+    const bridge = require('../lib/graph-store-bridge');
+    const deep = !!options.deep;
+    let store;
+    try {
+      store = deep ? bridge.verifyDeepOf(pocketDir) : bridge.verifyStore(pocketDir);
+    } catch (error) {
+      if (options.json) {
+        emitJson({ ok: false, action: 'verify', deep: deep, code: error.code || 'E_GRAPH_STORE', error: error.message }, 1);
       }
-      if (v.message) {
-        console.log(colorize(`     ${v.message}`, 'dim'));
+      console.error(colorize('\n  ❌ Error:', 'red') + ' ' + error.message + '\n');
+      process.exit(1);
+    }
+    let legacy;
+    try {
+      legacy = verifyGraphCache(pocketDir);
+    } catch (error) {
+      legacy = { ok: false, status: 'corrupt', issues: [{ line: 0, problem: error.message }] };
+    }
+
+    const legacyCounts = legacy.status !== 'missing';
+    const storeCounts = deep ? store.cache === 'store' : store.status !== 'missing';
+    const ok = !!store.ok && (!legacyCounts || !!legacy.ok);
+    let status;
+    if (!store.ok) status = store.status || 'inconsistent';
+    else if (legacyCounts && !legacy.ok) status = legacy.status;
+    else if (storeCounts || legacyCounts) status = 'fresh';
+    else status = 'missing';
+
+    const payload = {
+      ok: ok,
+      action: 'verify',
+      deep: deep,
+      status: status,
+      cache: storeCounts ? 'store' : (legacyCounts ? 'legacy' : 'none'),
+      graphRoot: store.graphRoot,
+      leafCount: store.leafCount,
+      store: {
+        ok: !!store.ok,
+        status: store.status || (storeCounts ? 'fresh' : 'derived'),
+        path: store.path,
+        graphRoot: store.graphRoot,
+        stats: store.stats,
+        issues: store.issues,
+      },
+      legacy: {
+        ok: !!legacy.ok,
+        status: legacy.status,
+        path: legacy.path,
+        issues: legacy.issues,
+      },
+    };
+    if (deep) {
+      payload.nodes = store.nodes;
+      payload.edges = store.edges;
+      payload.leafCount = store.leafCount;
+      payload.issues = store.issues || [];
+    }
+    // 失败必须退 1：--json 消费方（CI / hook）靠退出码分级，不能只看 ok 字段
+    if (options.json) emitJson(payload, ok ? 0 : 1);
+
+    console.log('');
+    if (ok) {
+      const where = storeCounts ? 'store' : (legacyCounts ? 'legacy JSONL' : 'none');
+      console.log(colorize(`  ✅ Graph cache ${status === 'missing' ? 'not present' : 'matches the sources'}`, 'green'));
+      console.log(`     Checked: ${where}${deep ? ' (deep)' : ''}`);
+      if (payload.nodes !== undefined) {
+        console.log(`     Nodes: ${payload.nodes} · Edges: ${payload.edges} · Leaves: ${payload.leafCount}`);
+      } else if (store.stats) {
+        console.log(`     Nodes: ${store.stats.nodes} · Edges: ${store.stats.edges}`);
+      }
+      if (store.graphRoot) console.log(`     Root: ${store.graphRoot}`);
+      if (!storeCounts && !legacyCounts) {
+        console.log(colorize('     No cache yet. Run "context-pocket-quan graph rebuild" to create one.', 'dim'));
       }
       console.log('');
       return;
     }
+
     console.log(colorize('  ❌ Graph cache does not match the sources:', 'red'));
-    if (v.reason) console.log(`     ${v.reason}`);
-    for (const issue of (v.issues || [])) {
-      console.log(`     line ${issue.line}: ${issue.problem}`);
+    if (!store.ok) {
+      if (store.reason) console.log(`     store: ${store.reason}`);
+      for (const issue of store.issues || []) {
+        console.log(`     store: ${issue.problem || issue.message || JSON.stringify(issue)}`);
+      }
+      if (store.freshGraphRoot) console.log(`     store: fresh root is ${store.freshGraphRoot}`);
+    }
+    if (legacyCounts && !legacy.ok) {
+      if (legacy.reason) console.log(`     legacy: ${legacy.reason}`);
+      for (const issue of legacy.issues || []) {
+        console.log(`     legacy: ${issue.problem || issue.message || JSON.stringify(issue)}`);
+      }
     }
     console.log('');
     console.log('     Fix: context-pocket-quan graph rebuild');

@@ -10,7 +10,7 @@ ContextPocket 存在两套独立的版本号，各司其职：
 
 | 版本类型 | 位置 | 示例 | 说明 |
 |---------|------|------|------|
-| **Skill 版本** | 真值只有 `package.json` 的 `version`；另外六处是它的抄本——`SKILL.md` frontmatter 的 `version:`、`lib/version.js` 的 `FALLBACK_VERSION`（拿不到 package.json 时的兜底）、`CHANGELOG.md` 的 `## [<版本>] - <日期>` 节标题，以及 `docs/COMPATIBILITY.md` / `docs/FAQ.md` / `docs/MIGRATION.md` 里的版本号示例 | `3.7` | 遵循 [语义化版本](https://semver.org/lang/zh-CN/)，代表 skill 功能的迭代。静态文件自己算不出版本号，所以七处同值由 `tests/unit.js` 逐处比对：漂了就红 |
+| **Skill 版本** | 真值只有 `package.json` 的 `version`；另外六处是它的抄本——`SKILL.md` frontmatter 的 `version:`、`lib/version.js` 的 `FALLBACK_VERSION`（拿不到 package.json 时的兜底）、`CHANGELOG.md` 的 `## [<版本>] - <日期>` 节标题，以及 `docs/COMPATIBILITY.md` / `docs/FAQ.md` / `docs/MIGRATION.md` 里的版本号示例 | `3.8` | 遵循 [语义化版本](https://semver.org/lang/zh-CN/)，代表 skill 功能的迭代。静态文件自己算不出版本号，所以七处同值由 `tests/unit.js` 逐处比对：漂了就红 |
 | **数据格式版本** | `ContextPocket/readme.md` 中的 `format:` 字段 | `v2` | 代表 `ContextPocket/` 目录内数据文件的结构版本 |
 
 ### 3.0 家族：包名与命令名迁移
@@ -50,7 +50,7 @@ v1 是 ContextPocket 的首个正式数据格式，包含 10 个核心文件（`
 
 **v2 只比 v1 多一样东西**：每个 T-block 的标题下面多一条时间结构行，记下"这一轮是什么时候的事"。文件数量、小节名称、R-id / ADR 编号规则全部没动，所以 v1 的 pocket 依然是完全健康的，升级是可选的（见下面「v1 → v2 迁移」）。
 
-**记忆沉淀层（K）不改变 v2**：`knowledge.md`（quan）与工作区 `knowledge/`（yuan）都是可选文件，不存在时工具不会创建、也不会报格式错误。quan 的图缓存 `graph/4`、yuan 的工作区索引 v2 / 工作区图 v3 都是可删除重建的派生缓存，不参与 `format` 判定，因此没有对应的迁移步骤。
+**记忆沉淀层（K）不改变 v2**：`knowledge.md`（quan）与工作区 `knowledge/`（yuan）都是可选文件，不存在时工具不会创建、也不会报格式错误。quan 的 legacy links 缓存 `graph/4` 与断言投影 `node-graph/v4`（分段存储 `graph-store/v1`）、yuan 的工作区索引 v2 / 工作区图 `workspace-graph/v5` 都是可删除重建的派生缓存，不参与 `format` 判定，因此没有对应的迁移步骤。
 
 ---
 

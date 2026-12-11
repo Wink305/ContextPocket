@@ -1,6 +1,6 @@
 {
   "name": "context-pocket-yuan",
-  "version": "3.7",
+  "version": "3.8",
   "description": "ContextPocket Yuan (渊) — multi-pocket workspaces with the full Quan command set scoped to registered pockets.",
   "keywords": [
     "context",
@@ -29,7 +29,7 @@
   },
   "main": "lib/workspace.js",
   "engines": {
-    "node": ">=14"
+    "node": ">=18"
   },
   "files": [
     "bin/",

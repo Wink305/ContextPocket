@@ -31,6 +31,7 @@ const {
 const { updateMap, viewMap, verifyMap } = require('../lib/repomap');
 const { buildContext, buildExplain } = require('../lib/context');
 const { buildRecap } = require('../lib/recap');
+const { describeSchema, storeStatus, overlapReport } = require('../lib/workspace-graph');
 const { forgetWorkspace } = require('../lib/forget');
 const { consolidateWorkspace } = require('../lib/consolidate');
 const { mergeWorkspace } = require('../lib/merge-workspace');
@@ -333,6 +334,65 @@ function cmdWorkspace(options) {
     return;
   }
 
+  if (action === 'graph') {
+    const result = storeStatus(root, { deep: !!options.deep });
+    if (options.json) { emitJson(result, result.ok ? 0 : 1); return; }
+    process.stdout.write('\n  Workspace graph store' + (result.deep ? ' (deep)' : '') + '\n');
+    for (const pocket of result.pockets) {
+      let line = '    ' + pocket.name + ': ' + pocket.status;
+      if (pocket.status === 'fresh') {
+        line += ' · ' + pocket.nodes + ' node(s) · ' + pocket.edges + ' edge(s)'
+          + ' · ' + String(pocket.graphRoot || '').slice(0, 20) + '… (leaf ' + pocket.leafCount + ')';
+      } else if (pocket.status === 'missing') {
+        line += ' (run "pocket ' + pocket.name + ' graph rebuild")';
+      } else if (pocket.reason) {
+        line += ' — ' + pocket.reason;
+      }
+      process.stdout.write(line + '\n');
+      if (pocket.deep && !pocket.deep.ok && pocket.deep.issues) {
+        for (const issue of pocket.deep.issues.slice(0, 3)) {
+          process.stdout.write('      ' + (issue.problem || issue) + '\n');
+        }
+      }
+    }
+    const parts = Object.keys(result.summary)
+      .filter((key) => key !== 'pockets' && result.summary[key] > 0)
+      .sort()
+      .map((key) => key + ' ' + result.summary[key]);
+    process.stdout.write('\n    ' + result.summary.pockets + ' pocket(s) · ' + parts.join(' · ') + '\n\n');
+    if (!result.ok) process.exitCode = 1;
+    return;
+  }
+
+  if (action === 'overlap') {
+    const result = overlapReport(root, {
+      minSimilarity: options['min-similarity'],
+      limit: options.limit,
+    });
+    if (options.json) { emitJson(result, result.ok ? 0 : 1); return; }
+    process.stdout.write('\n  Workspace overlap (retrieval aid, not evidence)\n');
+    for (const pocket of result.pockets) {
+      process.stdout.write('    ' + pocket.name + ': ' + pocket.assertions + ' assertion(s)\n');
+    }
+    for (const row of result.skipped) {
+      process.stdout.write('    ' + row.name + ': skipped — ' + row.reason + '\n');
+    }
+    if (result.pairs.length === 0) {
+      process.stdout.write('\n    no pair at or above ' + result.threshold + '\n\n');
+    } else {
+      process.stdout.write('\n');
+      for (const pair of result.pairs) {
+        process.stdout.write('    ' + pair.a + ':' + pair.idA + ' ↔ ' + pair.b + ':' + pair.idB
+          + ' · exact ' + pair.jaccard + ' · minhash ' + pair.minhash
+          + ' · ' + (pair.confirmed ? 'confirmed' : 'below threshold on exact recheck') + '\n');
+      }
+      process.stdout.write('\n    ' + result.pairs.length + ' shown / ' + result.total + ' candidate(s)'
+        + (result.truncated ? ' · truncated at limit ' + result.limit : '') + '\n\n');
+    }
+    if (!result.ok) process.exitCode = 1;
+    return;
+  }
+
   if (action === 'status') {    const result = statusWorkspace(root, { health: true });
     if (options.json) { emitJson(Object.assign({ ok: true }, result)); return; }
     process.stdout.write('\n  Workspace ' + result.name + '\n');
@@ -495,8 +555,20 @@ function cmdMap(options) {
 }
 
 function cmdContext(options) {
-  const action = options.action || 'build';
   const root = workspaceRootFor(options);
+  if (options.schema) {
+    const info = describeSchema(root);
+    if (options.json) { emitJson(info); return; }
+    process.stdout.write('\n'
+      + '  workspace graph schema: ' + info.schema + '\n'
+      + '  version: ' + info.version + '  collected: ' + info.collected + '\n'
+      + '  cache: ' + info.cache.path + ' (' + (info.cache.exists ? 'present' : 'missing') + ')\n'
+      + '  nodes: ' + info.vocabulary.nodes.join(', ') + '\n'
+      + '  edges: ' + info.vocabulary.edges.join(', ') + '\n'
+      + '  ' + info.note + '\n\n');
+    return;
+  }
+  const action = options.action || 'build';
   const mode = resolveMode(options);
   const params = {
     maxTokens: options['max-tokens'] !== undefined ? options['max-tokens'] : mode.profile.maxTokens,

@@ -378,8 +378,9 @@ function verifyPacked(packageDir, pkg, edition, editionJson) {
       die('packed tarball is missing ' + file + ' — check package.json files whitelist');
     }
   }
-  if (editionJson.commands !== editionJson.tools) {
-    die('edition.json commands and tools must match for a stable release');
+  if (!Number.isInteger(editionJson.commands) || editionJson.commands < 1
+      || !Number.isInteger(editionJson.tools) || editionJson.tools < 1) {
+    die('edition.json commands and tools must be positive integers for a stable release');
   }
 }
 

@@ -17,6 +17,7 @@ const { assert, test, makePocket, ROOT, writePocketFile } = require('./harness')
 
 const { createSnapshot, hashSources, digestSources } = require(path.join(ROOT, 'lib', 'memory-snapshot'));
 const scenarioAnalysis = require(path.join(ROOT, 'lib', 'scenario-analysis'));
+const primitives = require(path.join(ROOT, 'lib', 'graph-primitives'));
 
 function makeCleanPocket(tag) {
   const { projectDir, pocketDir } = makePocket(tag);
@@ -144,10 +145,20 @@ test('scenario: hypothesis nodes are hypothetical and never enter the real graph
   for (const node of result.graph.nodes) {
     assert.strictEqual(node.status, 'hypothetical', node.id + ' 必须标记 hypothetical');
     assert.strictEqual(node.provenance.hypothetical, true, node.id + ' 的 provenance 必须自证是假设');
+    // v4 的 occurredAt 在两条节点构造路径上都必须是「null 或整数 epoch day」。
+    assert.ok(node.occurredAt === null || Number.isInteger(node.occurredAt),
+      node.id + ' 的 occurredAt 必须是 null 或整数 epoch day，实得 ' + JSON.stringify(node.occurredAt));
   }
   for (const edge of result.graph.edges) {
     assert.strictEqual(edge.provenance.hypothetical, true, edge.type + ' 边必须标记假设');
     assert.ok(['predicts', 'hypothetical'].includes(edge.type), '假设边类型只能是 predicts/hypothetical');
+    // overlay 是第二条边构造路径：`span` 缺省必须与 schema 一致（`intra`），
+    // 不能补 null —— null 过不了 EDGE_FIELD_SPEC，这条边一旦进 store 就抛 E_CANON_*。
+    assert.ok(['intra', 'cross'].includes(edge.span), edge.type + ' 边的 span 必须是 intra|cross，实得 ' + edge.span);
+    assert.ok(!['intra', 'cross'].includes(edge.scope), 'scope 不得承载 intra/cross');
+    assert.strictEqual(edge.basis, null, '假设边没有证据基准，basis 必须为 null');
+    // 真正投影一次：形状不对在这里就抛，而不是等到某天被写进缓存。
+    primitives.projectEdge(edge);
   }
 });
 

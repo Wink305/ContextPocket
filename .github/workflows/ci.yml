@@ -14,6 +14,9 @@ name: CI
 # `v*` 继续兼容历史 tag，两条都在，发版闸门不因改名而失效。
 # 3.0 起矩阵覆盖 Node 18 / 20 / 22；actions/checkout 与 setup-node 用 v5，
 # 清掉 GitHub 对 Node 20 runtime 的 deprecation 告警。
+# 3.8 起 Quan / Yuan 的 engines.node 抬到 >=18（ROADMAP §5.5），gate 矩阵不变。
+# Xi 仍声明 >=14 —— 但「保持 14」必须被验证，否则只是声明，所以另开 xi-lite job
+# 在 Node 14 / 16 上跑 lite/tests/run.js。
 
 on:
   push:
@@ -41,3 +44,31 @@ jobs:
       - run: npm run evaluate-memory
       - run: npm run smoke
       - run: npm run smoke-live
+
+  # Xi 的 engines.node 仍是 >=14（轻量是产品身份）。这个 job 只验 Xi：
+  # 不跑主包门禁（主包要求 >=18，Node 14 上必然红，红了也不代表 Xi 有问题）。
+  #
+  # lite/tests/metrics.js 会 require 主包模块、跑主包 CLI 做对照基线，并解析
+  # `npm pack --dry-run` 的 notice 行。Node 14 / 16 自带的 npm 版本较旧，
+  # 打包输出格式与压缩体积都可能与 18+ 不同 —— 所以 metrics 在这里只作
+  # 「看得见的参考」，不阻塞；Xi 的打包基线由 gate job 在 18/20/22 上硬锁。
+  xi-lite:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['14', '16']
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ matrix.node }}
+      # 与主包无关的 Xi 套件：核心行为、零写盘、与主包的派生一致性。必须全绿。
+      - run: node lite/tests/run.js core
+      - run: node lite/tests/run.js zero-write
+      - run: node lite/tests/run.js compat
+      # 打包基线对照：依赖 npm pack 的输出格式与主包体积，工具链敏感。
+      # 失败不算 Xi 回归（基线由 gate job 硬锁），但要让差异可见而不是被藏起来。
+      - name: lite packaging baseline (informational on old npm)
+        continue-on-error: true
+        run: node lite/tests/run.js metrics

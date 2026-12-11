@@ -1,7 +1,7 @@
 {
   "edition": "hai",
   "package": "context-pocket-hai",
-  "family": "3.7",
+  "family": "3.8",
   "status": "planned",
   "dataFormat": "v2",
   "plannedCommands": 45,

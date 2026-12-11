@@ -1086,6 +1086,13 @@ test('CI workflow gates release tags with the same checks as main', () => {
       rel + ' 必须用 actions/checkout@v5：v4 已进入 Node 20 deprecation 告警');
     assert.ok(/actions\/setup-node@v5/.test(text),
       rel + ' 必须用 actions/setup-node@v5：v4 已进入 Node 20 deprecation 告警');
+    // 3.8 起 CI 有两个 job（gate + xi-lite），每个 job 都自带 checkout / setup-node。
+    // 只查「出现过 v5」会被另一个 job 里的 v5 蒙混过去：回退其中一个 job 的版本，
+    // 正则仍然命中，门禁却不再报红。所以额外锁「不许出现旧版」——回退任何一处都要红。
+    assert.ok(!/actions\/checkout@v[1-4]\b/.test(text),
+      rel + ' 不得回退 actions/checkout 到 v4 及更早：每个 job 都要用 v5');
+    assert.ok(!/actions\/setup-node@v[1-4]\b/.test(text),
+      rel + ' 不得回退 actions/setup-node 到 v4 及更早：每个 job 都要用 v5');
     assert.ok(/matrix:\s*\n\s+node:\s*\[\s*'18'\s*,\s*'20'\s*,\s*'22'\s*\]/.test(text),
       rel + " 必须覆盖 Node 18 / 20 / 22 矩阵：matrix.node: ['18', '20', '22']");
     assert.ok(text.includes('node-version: ${{ matrix.node }}'),
@@ -1101,8 +1108,10 @@ test('CI workflow gates release tags with the same checks as main', () => {
     /smoke-live/, '发布门禁必须在少一道时真的报红');
   assert.throws(() => assertGates(wf.replace("node: ['18', '20', '22']", "node: ['20']")),
     /Node 18 \/ 20 \/ 22/, '矩阵锚点必须在缩水时真的报红');
-  assert.throws(() => assertGates(wf.replace('actions/checkout@v5', 'actions/checkout@v4')),
+  assert.throws(() => assertGates(wf.split('actions/checkout@v5').join('actions/checkout@v4')),
     /checkout@v5/, 'actions 版本锚点必须在回退时真的报红');
+  assert.throws(() => assertGates(wf.split('actions/setup-node@v5').join('actions/setup-node@v4')),
+    /setup-node@v5/, 'setup-node 版本锚点必须在回退时真的报红');
 });
 
 // 发版脚本曾把 tag / zip / notes 全留在人脑里：同一个版本两次打包可能内容不同。

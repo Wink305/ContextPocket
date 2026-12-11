@@ -18,6 +18,7 @@ const {
 } = require(path.join(ROOT, 'lib', 'context-contract'));
 const { createSnapshot } = require(path.join(ROOT, 'lib', 'memory-snapshot'));
 const { buildPreflight } = require(path.join(ROOT, 'lib', 'preflight'));
+const { verifyReceiptV2 } = require(path.join(ROOT, 'lib', 'graph-receipt'));
 const writer = require(path.join(ROOT, 'lib', 'writer'));
 
 const CLI = path.join(ROOT, 'bin', 'context-pocket.js');
@@ -124,6 +125,74 @@ test('context contract: the same snapshot and policy produce a byte-identical re
   assert.strictEqual(JSON.stringify(first.receipt), JSON.stringify(second.receipt));
   assert.strictEqual(first.receipt.bodySha256, second.receipt.bodySha256);
   assert.strictEqual(first.verdict, second.verdict);
+});
+
+test('context contract: the embedded receipt carries a verifiable graph identity', () => {
+  const { projectDir, pocketDir } = makeLinkedPocket('contract-receipt-v2');
+  append(pocketDir, '禁止把密钥写进日志', ['veto'], '修改 src/a.js — 脱敏');
+  const contract = buildContract(pocketDir, '初版索引', {});
+  const receipt = contract.receipt;
+
+  assert.strictEqual(receipt.v, 2, '3.8 起内嵌回执必须是 v2');
+  assert.strictEqual(receipt.kernel, 'v2');
+  assert.match(receipt.graphRoot, /^sha256:[0-9a-f]{64}$/);
+  assert.ok(receipt.leafCount > 0, '叶子数不能是 0：' + receipt.leafCount);
+  assert.strictEqual(receipt.verification.level, 'constructed', '图是本次进程派生的');
+  assert.strictEqual(receipt.prevReceiptHash, null, '没有回执账本就不许造链');
+
+  // 追加式：v1 的字段一个都不能丢，否则 3.6 的验证方会读不到东西。
+  for (const key of ['schema', 'snapshotId', 'projection', 'git', 'memoryDigest',
+    'constraints', 'omittedConstraintIds', 'scope', 'verdict', 'reasonCodes', 'bodySha256']) {
+    assert.ok(key in receipt, 'v1 字段丢了：' + key);
+  }
+
+  // 证明只针对硬约束对应的**图节点**：有序、有上限、是包含证明、且不含正文。
+  const ids = receipt.proofs.map((proof) => proof.nodeId);
+  assert.ok(ids.length > 0, '硬约束存在时至少有一条证明');
+  assert.ok(ids.length <= 8, '证明必须截断到 8 条：' + ids.length);
+  assert.deepStrictEqual(ids, ids.slice().sort(), '证明顺序必须与输入顺序无关');
+  for (const proof of receipt.proofs) {
+    assert.strictEqual(proof.kind, 'inclusion',
+      '拿 legacy id 去建证明会退化成 exclusion，那不是「这个节点在不在」：' + JSON.stringify(proof).slice(0, 200));
+  }
+  assert.ok(!JSON.stringify(receipt.proofs).includes('禁止把密钥写进日志'),
+    '证明里不许出现正文');
+
+  const offline = verifyReceiptV2(receipt, {
+    graphRoot: receipt.graphRoot,
+    leafCount: receipt.leafCount,
+    proofNodeIds: ids,
+  });
+  assert.strictEqual(offline.ok, true, '离线验证必须通过：' + JSON.stringify(offline));
+
+  // 落盘必须落在口袋**外面**：口袋里的每个 Markdown 都算记忆，写进去会让摘要变。
+  const file = path.join(projectDir, 'v2.ctxpack.md');
+  fs.writeFileSync(file, contract.text, 'utf8');
+  const verified = verifyCtxpack(pocketDir, file, { projectDir });
+  assert.strictEqual(verified.valid, true, 'v2 回执不能破坏 verifyCtxpack：' + JSON.stringify(verified));
+});
+
+test('context contract: a v1 receipt written before 3.8 still verifies', () => {
+  const { projectDir, pocketDir } = makeLinkedPocket('contract-receipt-v1-compat');
+  const contract = buildContract(pocketDir, '初版索引', {});
+
+  // 把回执降级成 3.6 的形状：只去掉 v2 追加的字段，正文一个字节都不动。
+  const legacy = Object.assign({}, contract.receipt);
+  for (const key of ['v', 'kernel', 'canonicalization', 'projectionVersion', 'graphSchema',
+    'graphRoot', 'leafCount', 'proofs', 'prevReceiptHash', 'verification']) {
+    delete legacy[key];
+  }
+  const text = contract.body + '<!-- contextpocket-receipt/v1\n'
+    + JSON.stringify(legacy, null, 2) + '\n-->\n';
+
+  const parsed = parseCtxpack(text);
+  assert.strictEqual(parsed.ok, true, JSON.stringify(parsed));
+  assert.strictEqual(parsed.receipt.v, undefined, '这份夹具必须真的是 v1');
+
+  const file = path.join(projectDir, 'legacy.ctxpack.md');
+  fs.writeFileSync(file, text, 'utf8');
+  const verified = verifyCtxpack(pocketDir, file, { projectDir });
+  assert.strictEqual(verified.valid, true, '3.6 写出的回执在 3.8 上必须继续有效：' + JSON.stringify(verified));
 });
 
 test('context contract: hard constraints are never crowded out by background', () => {

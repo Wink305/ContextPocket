@@ -560,12 +560,149 @@ function expandFrom(graph, seedIds, depth, opts) {
   return out;
 }
 
+// ============================================================
+// xi-graph/v2 输出契约（3.8）
+// ============================================================
+
+/**
+ * `graph --json` 的输出契约标识。
+ *
+ * 节点 / 边的字段形状或排序键变了就必须 bump —— 消费者按这个字符串判断
+ * 「这份 JSON 是不是我能解析的那一版」。3.8 只在既有输出上追加字段与稳定排序，
+ * 旧字段一个都没动，所以旧的消费者继续可用。
+ */
+const XI_GRAPH_SCHEMA = 'xi-graph/v2';
+
+/**
+ * 按 Unicode 码点比较两个字符串（等价于 UTF-8 字节序）。
+ *
+ * 为什么不用 `<` 也不用 localeCompare：
+ *   - `localeCompare` 的结果随 ICU 版本与语言环境变化，本机与 CI 的排序可能不同，
+ *     「同一口袋两次调用字节相同」这条锁就会在换机器时无故变红；
+ *   - 裸 `<` 比的是 UTF-16 码元，遇到代理对（U+10000 以上）与 U+E000–U+FFFF
+ *     会排反，与规范里写的「UTF-8 字节序」不是同一件事。
+ * 逐码点比较对两者都免疫，且不需要真的把字符串编码成字节。
+ */
+function compareByCodePoint(a, b) {
+  const left = String(a === undefined || a === null ? '' : a);
+  const right = String(b === undefined || b === null ? '' : b);
+  if (left === right) return 0;
+  let i = 0;
+  let j = 0;
+  while (i < left.length && j < right.length) {
+    const cpLeft = left.codePointAt(i);
+    const cpRight = right.codePointAt(j);
+    if (cpLeft !== cpRight) return cpLeft < cpRight ? -1 : 1;
+    i += cpLeft > 0xffff ? 2 : 1;
+    j += cpRight > 0xffff ? 2 : 1;
+  }
+  if (i >= left.length && j >= right.length) return 0;
+  return i >= left.length ? -1 : 1;
+}
+
+/**
+ * 把 deriveLinks 的结果投影成 xi-graph/v2 的稳定视图：
+ * 节点按 `id` 升序，边按 `(from, to, type)` 升序，比较一律走码点序。
+ *
+ * 为什么不在 deriveLinks 里改排序：deriveLinks 是 Lite 与主包共用的派生层，
+ * lite/tests/compat.js 用 deepStrictEqual 锁死两边逐字一致 —— 在那一层改排序
+ * 等于单方面改变图的形状（不变量 10）。输出契约是 Lite 自己的承诺，放在这里
+ * 既锁住了字节稳定，又不会让两个包的派生结果漂开。
+ *
+ * 纯函数：不读盘、不写盘、不用时钟，同一份输入必然得到同一份输出。
+ *
+ * @param {{nodes?: object[], edges?: object[]}} graph deriveLinks() 的结果
+ * @returns {{nodes: object[], edges: object[]}} 排序后的新数组（不改动入参）
+ */
+function stableGraphView(graph) {
+  const source = graph || {};
+  const nodes = (source.nodes || []).slice().sort((a, b) => compareByCodePoint(a.id, b.id));
+  const edges = (source.edges || []).slice().sort((a, b) => compareByCodePoint(a.from, b.from)
+    || compareByCodePoint(a.to, b.to)
+    || compareByCodePoint(a.type, b.type));
+  return { nodes, edges };
+}
+
+/**
+ * 时间切片判据：这条记录在 `asOf`（轮次 T-id）那一刻是否已经生效。
+ *
+ * 与主包 `lib/links.js` 的 `activeAt`、Lite 自己的 `rankNeighbors` 同一套规则：
+ *   - `recordedAt` / `validFrom` 晚于 asOf → 当时还不存在；
+ *   - `validTo` 不为空且 asOf 已到它 → 当时已失效。
+ * 三者都为空表示「与轮次无关」，一律保留 —— 标签、文件这类节点没有轮次身份，
+ * 拿 asOf 去砍它们会凭空丢节点。
+ *
+ * 边界（asOf 恰好等于某个轮次）：等于时算**已生效**。`recordedAt > asOf` 才排除，
+ * 所以 T3 的记录在 `--as-of 3` 下可见，在 `--as-of 2` 下不可见。
+ *
+ * @param {{recordedAt?: number|null, validFrom?: number|null, validTo?: number|null}} rec
+ * @param {number|null} asOf
+ * @returns {boolean}
+ */
+function activeAtAsOf(rec, asOf) {
+  if (asOf === null || asOf === undefined) return true;
+  const record = rec || {};
+  if (record.recordedAt !== null && record.recordedAt !== undefined && record.recordedAt > asOf) return false;
+  if (record.validFrom !== null && record.validFrom !== undefined && record.validFrom > asOf) return false;
+  return record.validTo === null || record.validTo === undefined || asOf < record.validTo;
+}
+
+/**
+ * `graph --as-of <T-id>` 的时间切片视图（3.8）。
+ *
+ * 为什么不改 deriveLinks：那是 Lite 与主包共用的派生层，`lite/tests/compat.js`
+ * 用 deepStrictEqual 锁死两边逐字一致。切片是**输出契约**的一部分，放在这里
+ * 既能回答「T<n> 那一刻图长什么样」，又不会让两个包的派生结果漂开。
+ *
+ * 边的两端必须同时在场：一条边指向一个当时还不存在的节点，这条边在那个时刻
+ * 也不该存在。孤立节点（不连任何边）按自己的时间字段判，不因没有边而被顺带砍掉。
+ *
+ * 纯函数：不读盘、不写盘、不用时钟。
+ *
+ * @param {{nodes?: object[], edges?: object[]}} view stableGraphView() 的结果
+ * @param {number|null} asOf 轮次 T-id；null 表示不切片
+ * @returns {{nodes: object[], edges: object[], visitedNodes: number, visitedEdges: number}}
+ */
+function asOfGraphView(view, asOf) {
+  const source = view || {};
+  const allNodes = source.nodes || [];
+  const allEdges = source.edges || [];
+
+  if (asOf === null || asOf === undefined) {
+    return {
+      nodes: allNodes,
+      edges: allEdges,
+      visitedNodes: allNodes.length,
+      visitedEdges: allEdges.length,
+    };
+  }
+
+  const nodes = allNodes.filter((node) => activeAtAsOf(node, asOf));
+  const present = new Set(nodes.map((node) => node.id));
+  const edges = allEdges.filter((edge) => activeAtAsOf(edge, asOf)
+    && present.has(edge.from) && present.has(edge.to));
+
+  return {
+    nodes,
+    edges,
+    // 预算上报：遍历确实走完了整张图的两个数组，这里如实报「看了多少」，
+    // 不报「留下了多少」—— 截断与切片是两件事，别混成一个数字。
+    visitedNodes: allNodes.length,
+    visitedEdges: allEdges.length,
+  };
+}
+
 module.exports = {
   deriveLinks,
   buildContext,
   formatContextLines,
   expandFrom,
   rankNeighbors,
+  stableGraphView,
+  asOfGraphView,
+  activeAtAsOf,
+  compareByCodePoint,
+  XI_GRAPH_SCHEMA,
   MAX_EXPAND_DEPTH,
   MAX_EXPAND_NODES,
   STRONG,

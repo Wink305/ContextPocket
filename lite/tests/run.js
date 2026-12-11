@@ -4,7 +4,7 @@
 const path = require('path');
 const { runAll, cleanup } = require('./harness');
 
-const SUITES = ['core.js', 'metrics.js', 'compat.js'];
+const SUITES = ['core.js', 'zero-write.js', 'metrics.js', 'compat.js'];
 const filter = process.argv[2];
 const selected = SUITES.filter((file) => !filter || file.startsWith(filter));
 

@@ -1,7 +1,7 @@
 {
   "edition": "yuan",
   "package": "context-pocket-yuan",
-  "family": "3.7",
+  "family": "3.8",
   "status": "stable",
   "dataFormat": "v2",
   "commands": 12,

@@ -1,0 +1,554 @@
+# ContextPocket 架构说明：结构框架、节点图、存储与证明
+
+> 状态：3.8 已发布工作树。`package.json` / `lang/package.json` / `lite/package.json` / `hai/package.json`
+> 的版本号均为 **3.8**；图存储（`graph-store/v1`）、规范化（`canonicalization/v2`）、回执 v2 与工作区图 v5
+> 已随统一 Release `ContextPocket-3.8` 发布，**不在 npm registry 分发**。
+> 本文回答一个问题：**这套东西的结构是什么**——图里有什么、图怎么算出来、存在哪、怎么证明、
+> 三个版本怎么共用一套内核。规则细节引用各专项文档，本文只做串联与索引，不重复抄表。
+>
+> 事实以代码与 `docs/GRAPH-SCHEMAS.md`、`docs/CANONICALIZATION.md`、`docs/GRAPH-VERIFICATION.md` 为准；
+> 写「14 个节点类型」时，读者应能在 `shared/graph-primitives.js` 一眼找到。
+
+---
+
+## 文档地图（30 秒导航）
+
+| 你想了解 | 读哪份 |
+|---|---|
+| 产品是什么、有哪些命令、怎么上手 | `README.md` / `README.zh-CN.md` |
+| 整套结构：图、存储、证明、内核（本文） | `docs/ARCHITECTURE.md` |
+| 口袋 Markdown 文件格式 v2（T-block、WHEN、CP-EVENT） | `docs/format-spec.md` |
+| 规范化字节规则、黄金向量、CAS 键与 Merkle 派生 | `docs/CANONICALIZATION.md` |
+| 工作区图 v5 两层口径与逐条边映射 | `docs/GRAPH-SCHEMAS.md` |
+| 缓存三级验证、`graphRoot` 覆盖范围、读写路径 | `docs/GRAPH-VERIFICATION.md` |
+| `pack`、快照、Context Contract、回执、语义 provider | `docs/CONTEXT-RUNTIME.md` |
+| 版本列车、3.8 七目标、性能与测试门禁 | `docs/ROADMAP.md` |
+| 3.8 每个决策的来由、代价与实测 | `docs/DECISIONS-3.8.md` |
+| 性能基准数字 | `docs/BENCH.md` |
+| 历史过程记录（诊断、双跑、交接提示词） | `docs/PROFILE-3.8.md`、`docs/PROFILE-3.8-BLOCK-LOCALITY.md`、`docs/WORKSPACE-GRAPH-DUALRUN.md`、`docs/dev-notes/` |
+
+`docs/README.md` 是同一份索引的精简入口。`docs/ROADMAP-2.0.md` 与 `docs/dev-notes/changelog-archive.md`
+是历史归档，不再代表现状。
+
+---
+
+## 1. 这套东西是什么
+
+三句话：
+
+1. ContextPocket 把 AI 编码会话中有价值的记忆写成项目本地 `ContextPocket/` 目录下的**普通 Markdown**
+   （口袋格式 `format: v2`）。Markdown 是唯一真相源，无数据库、无二进制索引、无云端。
+2. 搜索索引、legacy links 图、`node-graph/v4` 断言图、`assets/graph/` 分段存储与 `.ctxpack.md` 回执
+   都是**派生层**：可删除、可从 Markdown 重建，重建结果字节一致。
+3. **quan（泉，仓库根）** 是图内核主线；**yuan（渊，`lang/`）** 在其上加多口袋工作区与 repo map；
+   **xi（溪，`lite/`）** 是零缓存的独立精简实现；**hai（海）** 只有设计线，没有可安装实现。
+
+四层结构（谁派生谁、谁可以删、谁不能手改）：
+
+```mermaid
+flowchart TD
+  MD["① 真相源：ContextPocket/*.md（format v2，只追加/审批写入）"]
+  IDX["② 检索索引：BM25 索引 + legacy links 图（links-core，可删可重建）"]
+  GRAPH["③ 断言图：node-graph/v4（14 类节点 / 13 类边，纯投影，不可手改）"]
+  STORE["④ 存储与证明：assets/graph/ 七文件 + graphRoot + 回执（派生缓存）"]
+  MD --> IDX --> GRAPH --> STORE
+```
+
+- **① 真相源**：`ContextPocket/` 下的 Markdown。`log.md` 只追加；其余视图文件由命令生成或经 ChangeSet 审批写入。
+- **② 检索索引**：BM25 搜索索引与 legacy links 关系图，服务 `search` / `why` / `recall`，删掉重建即可。
+- **③ 断言图**：`node-graph/v4` 类型化投影，带证据强度、作用域、时间轴与来源；它是计算结果，不是手工数据。
+- **④ 存储与证明**：`assets/graph/` 分段缓存（CAS + CRC + Merkle 根）与回执；缓存可删，`lib/`、`lang/lib/`
+  里的同步副本是生成产物，同样不许手改。
+
+---
+
+## 2. 目录与模块地图
+
+| 目录 / 文件 | 职责 | 同步关系 | 能不能手改 |
+|---|---|---|---|
+| `shared/` | 单一真相源：规范化、节点图、图存储、快照、契约、links、回执、策略、变更集等 50 个清单文件 | `scripts/sync-core.js` 同步到 `lib/`（quan）与 `lang/lib/`（yuan）；`event-id.js`、`files.js` 另进 `lite/lib/` | **只改这里**；改后必须跑同步脚本 |
+| `lib/` | quan 运行时副本（`shared/` 同步产物） | 由 `sync-core.js` 生成 | 不手改（漂移会被 `tests/shared.js` 与同步门禁抓到） |
+| `lang/lib/` | yuan 运行时：共享副本 + yuan 独有模块 | 共享部分由 `sync-core.js` 生成；`sync-yuan-quan.js` 另锁 10 个 Quan 运行时模块、`help.js`→`quan-help.js`、`modes.js`→`quan-modes.js`、入口与模板 | 共享部分不手改；yuan 独有 18 个文件可在 yuan 线改 |
+| `lite/` | xi 独立精简实现：自有 `lite/lib/links.js` 等派生，不参与主体同步 | 仅 `event-id.js`、`files.js` 两个小模块随 manifest 同步 | 可独立演进，但图形状被 `lite/tests/compat.js` 锁死 |
+| `bin/context-pocket.js` | quan 入口（37 命令 / 37 工具，`lite/tests/metrics.js` 锁基线） | `sync-yuan-quan.js` 复制为 `lang/bin/quan-pocket.js` | 入口改动走同步脚本 |
+| `lang/bin/context-pocket-yuan.js` | yuan 入口（12 命令组 / 48 MCP 工具） | yuan 自有 | 可改 |
+| `lite/bin/context-pocket-lite.js` | xi 入口（11 命令 / 11 工具） | xi 自有 | 可改 |
+| `scripts/` | 门禁与工具：`sync-core.js`、`sync-yuan-quan.js`、`dualrun-workspace.js`、`release.js`、`bench-graph.js`、`bench-workspace.js`、`verify-format.js`、`pre-commit` | 随包发布（`package.json.files` 白名单） | 可改，属工具代码 |
+| `tests/` | 主套件，入口 `tests/run.js`（38 个套件）；`node tests/run.js lang` 跑 yuan 套件 | 不随包发布 | 可改 |
+| `lite/tests/` | xi 套件：`run.js`、`compat.js`、`metrics.js`、`zero-write.js`、`core.js`、`harness.js` | 不随包发布 | 可改 |
+| `templates/` | quan 的 10 个核心口袋文件模板 | `sync-yuan-quan.js` 同步到 `lang/templates/` | 改模板后跑同步 |
+| `lang/templates/`、`lite/templates/` | yuan（10 个）、xi（5 个）口袋模板 | 生成产物 / xi 自有 | 见上 |
+| `docs/` | 设计规范、决策记录、过程文档（见 §13） | 部分随包发布（`package.json.files` 白名单） | 文档改动不影响代码门禁 |
+| `hai/` | 团队版设计线：仅 `edition.json`、`package.json`、`README.md` | 无入口、无实现 | 设计稿 |
+| `assets/`（仓库根） | 仓库自身品牌资源（logo、favicon） | 与运行时无关 | 与口袋缓存区分 |
+
+> 注意区分两个 `assets/`：仓库根 `assets/` 是项目品牌资源；**运行时图缓存**在每个口袋的
+> `ContextPocket/assets/graph/`（见 §7）。
+
+关键模块体量（2026-12-10 实测行数，写「这张图有多大」时用真实数字）：
+
+```text
+shared/graph-primitives.js   963 行   规范化 + 字段表 + Merkle + 有界 BFS
+shared/node-graph.js         916 行   legacy 图 → node-graph/v4 投影
+shared/graph-store.js       1820 行   分段存储 / CAS / CRC / 增量 / 深校验
+shared/graph-receipt.js      355 行   回执 v2 升级与离线验证
+shared/memory-snapshot.js    275 行   快照：Git + 源哈希 + memoryDigest
+shared/context-contract.js   845 行   预算 / 硬约束 / GO-ASK-STOP
+shared/links-core.js         707 行   legacy links 图（检索与回放）
+lang/lib/workspace-graph.js 1534 行   工作区图 v5（规范层 + 注记层）
+lang/lib/graph-query.js      401 行   show / path / impact / timeline / diff / lint
+lite/lib/links.js            710 行   xi 的独立派生
+```
+
+---
+
+## 3. 真相源：口袋文件格式 v2 与 10 个核心文件
+
+口袋是项目本地 `ContextPocket/` 下的纯 UTF-8 Markdown，无数据库、无二进制索引。格式规范见
+`docs/format-spec.md`（T 编号硬规则、WHEN 五种形状、SESSION 重建、CP-EVENT 稳定身份、Attachments、
+知识层与兼容性）。核心文件清单以 `shared/constants.js` 的 `CORE_FILES` 为准，共 10 个：
+
+| 文件 | 作用 |
+|---|---|
+| `readme.md` | 口袋说明与 `format: v2` 声明；第三方实现据此识别格式版本 |
+| `index.md` | 口袋索引：各文件条目、T 编号范围、资产目录，bootstrap 生成 |
+| `log.md` | **事件日志主文件**。T-block 只追加、正文逐字不改；`T<n>-fix` 更正块指向被更正轮次 |
+| `state.md` | 当前状态、下一步、运行命令、环境与已知坑 |
+| `requirements.md` | 需求条目 R1–R<m>，状态 open / done / cancelled / ❓ |
+| `decisions.md` | 架构决策 ADR |
+| `preferences.md` | 偏好条目（工作区图注记层 `pref` 节点的来源） |
+| `absolute.md` | 红线与不可违背规则；Context Contract 硬约束车道的来源之一 |
+| `code-map.md` | 代码地图：文件 / 模块的人工记录 |
+| `config.md` | 可选配置（`project_type`、`mode`、`archive_at`、`language`、`gitignore` 等）；缺省走 `DEFAULT_CONFIG` |
+
+按需文件（`ON_DEMAND_FILES`，用到才创建）：
+
+- `log-archive.md`：`log.md` 的只读归档，归档动作必须由人触发，不自动发生。
+- `handoff.md`：可随时重新生成的接手卡片，**不是真值**；`generated-at` 落后于最新 T 时读侧拒绝交出「可据此开工」的段落。
+
+可选层（缺省时完全不存在，工具不得自动创建）：
+
+- 知识沉淀：quan 用单口袋 `knowledge.md`；yuan 用工作区根 `knowledge/index.md` + `knowledge/K-*.md`。
+  知识笔记是内容与 Sources 的真相源，索引与图只是派生缓存。
+- `policy.md`：声明式项目规则（`project-policy/v1` JSON 块，规则是数据不是代码），只有 `policy --init` 才创建。
+- `assets/`：轮次附件（测试、工作流、符号、提交等显式声明）。
+
+`format: v2` 是数据格式版本，与包版本（3.8）、SKILL 排版版本（v1）互不相干；抬包版本不等于抬数据格式版本。
+
+---
+
+## 4. 派生一：legacy links 图
+
+legacy links 图是**检索用关系图**，实现于 `shared/links-core.js`（707 行）与 `shared/links.js`；
+xi 有自己的独立实现 `lite/lib/links.js`（710 行），不共享代码。
+
+- **为什么还留着**：`search` / `why` / `recall`、legacy `graph`（view）审计视图、`search --expand` 与
+  `why --expand` 仍消费 links 图形态的节点 id；`memory-snapshot` 每次快照派生一次 links 图挂在快照上；
+  它也是 `node-graph/v4` 投影的输入。
+- **边的语义**：`modifies` / `mentions` / `references` / `decided-in` / `supersedes` / `last-changed` /
+  `tagged` / `opened-in` / `completed-in` / `implements`，知识层另有 `derived-from` / `covers` /
+  `supersedes` / `contradicts` / `duplicate-of`。每条边带 `source`、`tId`、`evidence`（强 / 弱）；
+  弱证据 `mentions` 只表示「提到过」，不算改动，也不能作为交接依据。
+- **什么时候被替换**：legacy `graph` 审计视图与 `search --expand` / `why --expand` 迁到 `node-graph/v4`
+  需要一层 id 适配，按 `docs/GRAPH-VERIFICATION.md` §5.1 的记录留到 3.9。在此之前，links 图不是
+  「第二套图数据库」，而是 v4 的输入层与旧命令的兼容层。
+
+---
+
+## 5. 派生二：node-graph/v4
+
+实现：`shared/node-graph.js`（916 行）；枚举与规范化原语在 `shared/graph-primitives.js`（963 行）。
+schema 常量 `GRAPH_SCHEMA = 'node-graph/v4'`，规范化版本 `canonicalization/v2`。
+
+### 5.1 节点类型与 id 规则
+
+**14 个节点类型**（`NODE_TYPES`）：
+
+```text
+Event  Claim  Evidence  File  Contract  Constraint  Decision
+Commit  Test  Workflow  Symbol  Hypothesis  Impact  Rule
+```
+
+普通口袋实际只产出前 4 类（Event / Claim / Evidence / File）；后 10 类由专门路径产出：
+Contract 来自契约编译，Rule 来自 `policy.md`，Commit / Test / Workflow / Symbol 来自轮次 Attachments
+的显式声明，Hypothesis / Impact 只存在于 `scenario` 与 `impact --explain` 的 overlay 中。
+
+id 规则（`shared/node-graph.js` 与 `docs/GRAPH-SCHEMAS.md` §2）：
+
+| 节点 | id 形态 |
+|---|---|
+| 轮次 T | `event:T1` |
+| ADR | `event:adr:ADR-1` |
+| 需求 R | `event:req:R1` |
+| 更正块 | `event:T1-fix` |
+| 断言 Claim | `claim:<内容哈希>` |
+| 源文档证据 | `evidence:file:log.md` |
+| Git 快照证据 | `evidence:git:<hash>` |
+| 仓库文件 | `file:src/a.js`（同形 id） |
+
+**Claim 的 id 是内容哈希**：断言文本一改 id 就变。因此**跨口袋引用只允许指向 Event 或 File，
+不允许指向 Claim**；`readWorkspaceGraph` 有目标类型校验，`tests/lang.js` 有夹具。
+
+### 5.2 字段表与缺省值
+
+节点 14 个字段（`NODE_FIELDS`）：
+
+```text
+id  type  contentHash  source  recordedAt  occurredAt  validFrom  validTo
+scope  status  evidenceStrength  provenance  legacyId  label
+```
+
+边 13 个字段（`EDGE_FIELDS`）：
+
+```text
+from  to  type  source  evidenceStrength  scope  recordedAt
+occurredAt  span  basis  validFrom  validTo  provenance
+```
+
+缺省值在 `shared/graph-primitives.js` 的 `NODE_FIELD_SPEC` / `EDGE_FIELD_SPEC` 中显式写出（`null` 也写，
+不省略键）：`contentHash` / `label` 默认 `''`；`source` / 各时间字段 / `provenance` / `legacyId` /
+`basis` 默认 `null`；`scope` 默认 `'pocket'`；边 `span` 默认 `'intra'`；`status` 默认 `'active'`；
+`evidenceStrength` 默认 `'strong'`。`id` / `type`（节点）与 `from` / `to` / `type`（边）必填，缺失即
+`E_CANON_REQUIRED`。
+
+**未知字段直接报错**（`E_CANON_UNKNOWN_FIELD`），不静默丢弃。丢掉未知字段会让两份不同的记录算出同一个
+身份字节——那正是身份函数最不能犯的错。枚举取值：12 个 `status`（`active` / `ended` / `corrected` /
+`superseded` / `uncertain` / `draft` / `stale` / `declared` / `unverified` / `unresolved` / `blocked` /
+`hypothetical`），3 档证据强度（`strong` / `weak` / `inferred`）。
+
+### 5.3 边类型与映射表（含被丢弃的边及原因）
+
+**13 个边类型**（`EDGE_TYPES`）：
+
+```text
+affects  depends-on  supports  refutes  verifies  violates
+supersedes  corrects  implements  assumed-in  declared  hypothetical  predicts
+```
+
+legacy links 边到 v4 的映射（`EDGE_MAP`，`shared/node-graph.js`）：
+
+| legacy 边 | v4 边 | 说明 |
+|---|---|---|
+| `modifies` / `mentions` / `implements` / `covers` / `last-changed` | `affects` | 语义确定的「影响」关系 |
+| `decided-in` | `depends-on` | ADR 在某轮被决定；该轮代码变了，决策需要重审 |
+| `supersedes` | `supersedes` | 取代关系保留 |
+| `contradicts` | `refutes` | 矛盾关系 |
+| `derived-from` | `supports` | **方向翻转**：legacy 是「笔记 → 来源」，v4 表达为「来源 --supports--> 笔记」 |
+| `references` | 仅 `via=corrects` 或 `via=fix` 时投影为 `corrects` | 普通引用是结构关系，不投影 |
+
+以下 legacy 边在单口袋 v4 投影中**一律不投影**，计入 `unmapped` 计数，不硬套语义：
+
+```text
+tagged  updated-in  x-ref  opened-in  completed-in  duplicate-of
+```
+
+原因：它们是检索用结构关系（「曾在某轮被打开」「标签挂在轮次上」），说成「支持某条结论」会污染断言身份。
+其中 `tagged` / `updated-in` / `x-ref` / `derived-from` 在 **yuan 工作区图 v5 的注记层**里由工作区投影
+重新表达（见 §8），不是被永久丢弃。
+
+### 5.4 双时间轴：recordedAt / occurredAt / validFrom / validTo
+
+- `recordedAt`：**记录时间**，v4 中保留轮次序号语义（T-id），回答「系统在哪一轮知道这件事」，决定因果顺序。
+- `occurredAt`：**发生时间**，epoch day（`floor(UTC 毫秒 / 86400000)`），来自轮次 WHEN 日期或带时区的
+  CP-EVENT `at`；回答「事件实际发生在哪一天」。
+- `validFrom` / `validTo`：**有效期**，回答「这条事实在项目世界里何时有效」；`supersedes` 与显式更正会在
+  替代发生的轮次关闭旧记录的 `validTo`。有效期与「记录时间」是两回事，不能混用。
+- 时间字段只接受 `null`、整数（单位由 schema 声明，规范化不重新解释）或日期形字符串（`YYYY-MM-DD` 或带时区
+  ISO-8601，转 epoch day）；其他字符串报 `E_CANON_TIME`。**不从文件 mtime 推断任何时间**。
+
+### 5.5 投影不改旧图：legacyId 与兼容边界
+
+每个 v4 节点保留 `legacyId`：Event 指向 `T<n>` / `adr:ADR-<n>` / `req:R<n>`，File 与 legacy 同形
+（`legacyId: null`），Claim 无 legacyId（它的身份就是内容哈希）。投影是纯派生，**不改写旧图**：
+
+- `recall` / `why` / `graph` 的旧 id 行为不变；
+- 工作区消费者按 `rawId` / `legacyId` 建别名表解析 id，图里有哪种形态就用哪种，解析不到退回 legacy 形态，
+  绝不猜指到别的节点（`docs/GRAPH-SCHEMAS.md` §5）；
+- 旧整数版本缓存（工作区图 v3 及以前）因缓存串版本不符被识别并原地重建。
+
+---
+
+## 6. 身份与规范化：字节规则、contentHash、graphRoot、Merkle 证明
+
+规范化规范件是 `docs/CANONICALIZATION.md`，实现是 `shared/graph-primitives.js`（纯函数：不读盘、不写盘、
+不用时钟、不依赖 locale 与环境变量）。要点：
+
+- **值编码**：7 个类型标签（`null` / `false` / `true` / 整数 / 字符串 / 数组 / 对象），结构分隔符固定 `0x1f`；
+  字符串先做 Unicode NFC 再编码 UTF-8，不做大小写折叠；对象键按 UTF-16 码元升序（语言无关，不用 `localeCompare`）；
+  整数十进制、无前导零、不用科学计数法；浮点、`NaN` / `Infinity`、`undefined`、循环引用一律报错。
+- **节点 / 边投影**：进入通用编码前先投影成固定 14 / 13 字段形状，缺省值显式写出，未知字段报错。
+- **派生标识**（域分离前缀 `0x00` / `0x01` / `0x02`）：
+  - 节点 CAS 键：`sha256(0x00 ‖ canonicalNodeBytes(node))`；
+  - 出边摘要：`sha256(0x02 ‖ canonicalEdgeBytes(edge))`；
+  - 节点叶哈希：`sha256(0x00 ‖ canonicalNodeBytes(node) ‖ 出边摘要列表)`，出边按 `(to, type, digest)` 升序；
+  - Merkle 内部节点：`sha256(0x01 ‖ left ‖ right)`；空树根为 `sha256(0x00)`；
+  - `graphRoot`：`"sha256:" + hex(root)`。
+- **证明**：`inclusionProof` 给出 O(log n) 兄弟路径，`verifyProof(proof, root)` 只依赖 root、proof 与 nodeId，
+  不需要图、口袋或时钟，可离线重放；另有 `exclusionProof`（用排序叶表中夹住目标的两片相邻叶证明「不存在」）。
+- **contentHash**：`shared/node-graph.js` 的 `contentHashOf` 只对 `type` / `label` / `status` / `scope`
+  的稳定 JSON 取哈希，是「这段文字是不是同一段」的辅助身份字段，与 CAS 键（含全部规范化字段）不同。
+- **跨机器一致**：`tests/canonicalization.js` 用冻结黄金向量
+  （`tests/fixtures/canonicalization/golden-vectors.json`）逐字节锁死；Node.js 14+ 即可运行。
+- **版本纪律**：当前规范化版本 `canonicalization/v2`、图 schema `node-graph/v4`；比较 `graphRoot` 之前必须先比
+  规范化版本——同一 `snapshotId` 下不同规范化版本算出的字节不可比。
+
+---
+
+## 7. 存储：assets/graph/ 的七个文件、CAS、CRC、三级验证、增量与 deps.json
+
+存储实现：`shared/graph-store.js`（1820 行），schema `graph-store/v1`、依赖表 `deps/v2`。
+位置：**每个口袋内** `ContextPocket/assets/graph/`（不进 Markdown 记忆）。
+
+### 7.1 七个文件
+
+| 文件 | 内容 |
+|---|---|
+| `strings.bin` | 字符串驻留表（stringId → 字节），节点字段存 stringId |
+| `nodes.bin` | 节点记录（规范化字节 + 有序出边摘要列表），按 CAS 键去重 |
+| `edges.bin` | 边记录 |
+| `adjacency.bin` | 邻接表，只存下标（出 / 入邻接同构） |
+| `leaves.bin` | 叶哈希表（节点 → 叶哈希） |
+| `deps.json` | 依赖表：源文件 → 产出的节点 / 边，以及 nodeToSources 反查 |
+| `manifest.json` | 每段 CRC32、节点 / 边 / 叶计数、`danglingEdges`、`graphRoot`、`leafCount`、schema 与规范化版本 |
+
+节点走 CAS：键 = `sha256(0x00 ‖ 规范化节点字节)`，同内容只存一份；邻接只存下标。
+`graph rebuild` 双写：旧审计视图 `assets/graph.jsonl`（legacy links 形态）与新 `assets/graph/`（manifest + 六段）；
+同一快照删掉重建逐字节一致。
+
+### 7.2 三级验证（规范件：`docs/GRAPH-VERIFICATION.md`）
+
+| 级别 | 谁做的 | 证明了什么 | 没证明什么 |
+|---|---|---|---|
+| `constructed` | `buildState` / `updateState` | 叶哈希由本次派生的节点与边算出，根按构造成立 | 源本身对不对（那是 Markdown 的事） |
+| `segment-crc+root` | `deserializeState`（读路径） | 段字节未被翻转（CRC32）、长度与 manifest 一致、结构可解析、依赖表自洽、叶表算出的根 == `manifest.graphRoot` | 节点内容与叶表的对应关系（成对篡改 nodes.bin + CRC 可穿过） |
+| `deep` | `verifyDeep()` / 写缓存前 | 每个节点的叶哈希从节点与边重算并逐条比对，再重算整棵树根 | 缓存之外的东西（源、投影规则正确性） |
+
+读路径在 manifest 缺失 / 版本不符（`E_CACHE_MISSING` / `E_CACHE_VERSION`）、段截断（`E_CACHE_TRUNCATED`）、
+CRC 不符或解码越界（`E_CACHE_CORRUPT`）、计数不符、依赖表不自洽、根不符时指名到 segment 拒绝。
+**写路径是闸门**：从磁盘读出的状态 `verified=false`，`serializeState()` 写回前必须过 `verifyDeep()`，
+否则抛 `E_CACHE_INCONSISTENT`；增量更新继承上一版的 `verified`。`graph verify --deep` 先 `verifyDeep`
+逐叶复算，再把 `manifest.graphRoot` 与一次现场派生的根比对，补齐「段和 manifest 一起被改」的一档。
+
+### 7.3 增量与 deps.json
+
+- `deps.json` 记录源文件 → 节点 / 边，按**源文件内容哈希**判断失效（不是 mtime + size）；
+  内容变了但 size 与 mtime 没变也会失效重建。
+- 派生要求源局部性：`derive(sources, [a]) ∪ derive(sources, [b])` 必须等于 `derive(sources, [a, b])`，
+  跨源边归属到产出它的那一个源；属性测试锁死这一点。
+- 实测（1k 夹具，v4 重跑，见 `docs/ROADMAP.md` §13.1 与 `docs/BENCH.md`）：单块增量约 **2.98 ms**
+  （冷重建 74.79 ms 的 4.0%），增量与全量重建的 `graphRoot` 逐字节相同；块局部性实测失效面 1–5 个派生节点
+  （中位 2，见 `docs/PROFILE-3.8-BLOCK-LOCALITY.md`）。
+- 新鲜度栅栏同时看 Markdown 源哈希与 Git `changedFilesHash`；读路径只跑一次 `git status`，不跑完整快照。
+  fresh 直接读 store；missing 现场派生但**不写盘**（建缓存由 `graph rebuild` 显式决定）；stale / corrupt 原地重建并写回。
+
+---
+
+## 8. 工作区图 workspace-graph/v5（yuan）
+
+实现：`lang/lib/workspace-graph.js`（1534 行），缓存文件为工作区目录下的 `.contextpocket/workspace-graph.json`。
+规范件：`docs/GRAPH-SCHEMAS.md`；决策来由：`docs/DECISIONS-3.8.md` §17。
+
+### 8.1 并集规则
+
+工作区图是**各口袋 v4 图的并集**：节点 id 加口袋前缀（`api:event:T1`、`api:file:src/a.js`），
+不写任何口袋文件，也不改 format v2。
+
+### 8.2 两层结构
+
+每个节点与每条边都带 `layer: "canonical" | "annotation"`：
+
+| 层 | 内容 | 进规范字节 | 参与 `graphRoot` | 归属 |
+|---|---|---|---|---|
+| **规范层** | `Event` / `Claim` / `Evidence` / `File`；边 `affects` / `supports` / `corrects` | 是 | 是 | 内核（与单口袋图同一套投影） |
+| **注记层** | `tag` / `pref` / `K` 节点；`tagged` / `updated-in` / `x-ref` / `derived-from` 边；6 种派生边 | 否 | 否 | Yuan 独有检索与聚合结构，不是断言 |
+
+**为什么分两层**：v4 的 `NODE_TYPES` / `EDGE_TYPES` 对 `tag`、`pref`、`K` 与 `tagged`、`updated-in`、
+`x-ref`、`derived-from`、`duplicate-*`、`shared-file`、`same-tag`、`temporal-near` 等 11 个类型没有落点，
+硬塞进 v4 等于给图身份加一批「不是断言的东西」（`DECISIONS-3.8.md` §4.2 决策 1、2）。
+
+**代价必须如实写**：注记层**不进规范字节、不参与 `graphRoot`，因此不可证明**。工作区图的 `graphRoot`
+只覆盖规范层（`docs/GRAPH-VERIFICATION.md` §5.2）。但注记层**不可删**：`same-tag` 与 `temporal-near`
+完全依赖它，删掉 tag 节点会静默少边。
+
+### 8.3 规范层逐条映射（均有测试证人）
+
+- `T` 轮次 → `Event`（`legacyId = "T<n>"`）；`ADR` → `Event` + `Claim`；`R` 需求 → `Event` + `Claim`；
+  `T<n>-fix` 更正 → `Event` + `corrects` 边；`file` → `File`（同形 id，`legacyId = null`）；
+  每个源文档 → 一个 `Evidence` 节点。
+- 规范层 38 个节点 / 14 条边与「每口袋独立投影」逐条相同（id 完全相等），没有容忍区。
+- 工作区节点额外保留 `date`（`YYYY-MM-DD`，从轮次 WHEN 解析），只用于显示、`--as-of` 切片与时间近邻。
+
+### 8.4 注记层与派生边
+
+- `tag`：来自 `Event.provenance.tags`（不二次解析 `log.md`），节点 `pocket:tag:<name>`；
+- `pref`：来自 `parser.parsePreferences`，`updated-in` 指向 `pocket:event:T<n>`；偏好不映射到 `Rule`
+  （偏好没有证据强度）；
+- `K`：来自 `knowledge/index.md`，id 保持 `kb:<id>`，`derived-from` 源端解析成 `pocket:event:T<n>`。
+- 派生边在 `--expand --graph-edges` 时计算，**4 组 6 型**：duplicate 组（`duplicate-adr` / `duplicate-req` /
+  `duplicate-pref`）、`shared-file`、`same-tag`、`temporal-near`；完全依赖注记层。
+- 派生边上限（确定性顺序截断并报告）：`MAX_GROUP = 5`、`MAX_NEAR_PER_KEY = 20`、`MAX_NEAR_PAIRS = 400`、
+  `MAX_DERIVED_EDGES = 2000`。
+- 层边界双向锁：规范层出现任何注记类型即失败；注记层出现规范类型同样算待查。
+
+### 8.5 缓存栅栏与跨口袋引用
+
+- 缓存栅栏 = 每个口袋源文件的**内容哈希**（`pocketSignature`，缺文件记 `missing`）+ 知识库签名；
+  内容变了但 size 与 mtime 没变也会重建。
+- 跨口袋显式边 `x-ref` 的目标只允许 `Event` / `File`；指向 `Claim` 的缓存被拒并**整份作废重建**，不做局部修补。
+- 双跑门禁：`node scripts/dualrun-workspace.js --strict` 把工作区图与每口袋独立投影逐条对照，
+  层边界也计入待查，有待查或规范化失败即退 1。
+
+---
+
+## 9. 上下文编译：快照 → 预算 → 硬约束 → GO/ASK/STOP → 回执
+
+规范件：`docs/CONTEXT-RUNTIME.md`；实现：`shared/memory-snapshot.js`（275 行）、
+`shared/context-contract.js`（845 行）、`shared/graph-receipt.js`（355 行）。
+
+1. **快照（snapshot）**：`createSnapshot(pocketDir)` 一次采集——Git 工作树（HEAD、branch、dirty、
+   changedFiles、`changedFilesHash`、`--shortstat`）、口袋根所有 Markdown 的规范化 SHA-256（去 BOM、
+   CRLF→LF）与按 `(path, hash)` 排序的 `memoryDigest`、投影版本（`memory-ir/2`、`node-graph/v4`、
+   `context-contract/v1`、`temporal/v1`、`projection-kernel/v1`），并只编译一次 Memory IR 与 links 图挂在快照上。
+   快照只读：不刷新搜索索引、不写图缓存，不是第二真相源。
+2. **预算（budget）**：`pack` / `preflight` 在同一快照上编译上下文；默认字符预算 `DEFAULT_MAX_CHARS = 6000`，
+   硬约束车道默认占 40%（`DEFAULT_HARD_RATIO`），待确认车道 20%（`DEFAULT_ASK_RATIO`），背景上下文用剩余预算。
+3. **硬约束（hard constraint）**：`absolute.md` 红线、`[veto]`、未解决的 `[failure]`、阻塞冲突、
+   阻塞性质量发现。硬约束优先占预算，**绝不被背景上下文挤掉**；放不下就是 STOP，原因码
+   `HARD_CONSTRAINT_OVER_BUDGET` / `HARD_CONSTRAINT_OMITTED`，`omittedConstraintIds` 列出全部被省略项，
+   `included + omitted` 恒等于快照中的完整集合。
+4. **GO / ASK / STOP**：判定优先级 STOP > ASK > GO，带稳定原因码（`STALE_SNAPSHOT`、`INVALID_RECEIPT`、
+   `HARD_CONSTRAINT_OVER_BUDGET`、`HARD_CONSTRAINT_OMITTED`、`UNRESOLVED_CONFLICT`、`MISSING_EVIDENCE`、
+   `STALE_EVIDENCE`、`QUALITY_BLOCKER`）；空记忆或只有弱证据永远不能 GO。待确认项（缺失证据、过期结论、
+   显式 `[open-question]`）触发 ASK。
+5. **回执（receipt）**：`pack --contract --out task.ctxpack.md` 写正文加 HTML 注释回执
+   （块标记 `contextpocket-receipt/v1` 自 3.6 未变）。v2 回执由 `upgradeReceipt` 追加 `v: 2`、`kernel`、
+   `canonicalization`、`graphRoot`、`leafCount`、`proofs`、`verification`：
+   - `proofs` 取硬约束的 `eventId`，先按 id / `legacyId` 映射成图节点 id（`T4` → `event:T4`），去重、
+     按码点序、截断到 8 条；解析不到就不建证明（不退化成语义为假的排除证明）；
+   - `verification.level = 'constructed'`（图是本次进程派生的）；
+   - `prevReceiptHash` 恒为 `null`——回执账本不存在，不造链。
+6. **校验**：`contract verify` 重算正文哈希与当前身份——正文不符 `INVALID_RECEIPT`；memory digest 或 HEAD
+   变化 `STALE_SNAPSHOT`；作用域内仓库文件哈希变化 `STALE_EVIDENCE`。回执证明完整性与漂移，**不证明记忆客观为真**，
+   3.8 不做签名或身份系统。
+
+契约模式只读：不刷新索引、不写图缓存，唯一写入是显式 `--out`。
+
+---
+
+## 10. 三个版本怎么共用一套内核
+
+| 版本 | 入口 | 规模（测试锁定） | 内核关系 |
+|---|---|---|---|
+| **quan 泉** | `bin/context-pocket.js` | 10 个核心 Markdown 文件；37 命令 / 37 工具 | 图内核主线，`shared/` 为单一真相源 |
+| **yuan 渊** | `lang/bin/context-pocket-yuan.js` | 12 命令组 / 48 MCP 工具 | 完整 Quan 命令经 `pocket <name> <cmd>` 限定到口袋；加工作区、repo map、跨口袋 |
+| **xi 溪** | `lite/bin/context-pocket-lite.js` | 5 个核心 Markdown 文件；11 命令 / 11 工具；零磁盘缓存 | 独立精简实现，不参与主体同步 |
+| **hai 海** | 无 | 设计线，未实现 | `hai/` 仅 edition 与 README |
+
+- **shared 同步**：`scripts/sync-core.js` 按 `shared/manifest.json`（50 个文件）把共享内核同步到 `lib/` 与
+  `lang/lib/`；`event-id.js`、`files.js` 额外同步进 `lite/lib/`。`scripts/sync-yuan-quan.js` 锁 Quan 运行时
+  模块、`help.js` / `modes.js`、入口与模板到 yuan。**不要手改 `lib/` 或 `lang/lib/` 里被同步的文件**；
+  改了 `shared/` 要跑两个同步脚本。
+- **yuan 独有面**：`lang/lib/` 中 18 个 yuan 独有模块（`workspace-graph`、`workspace`、`repomap`、
+  `workspace-knowledge`、`quan-bridge`、`audit`、`capture`、`consolidate`、`context`、`decay`、`diagnostics`、
+  `forget`、`memory-workspace`、`merge-workspace`、`recap`、`workspace-index`、`quan-help`、`quan-modes`），
+  清单与理由见 `docs/ROADMAP.md` §1.1。
+- **xi 独立 + compat 锁**：xi 有自己的 `lite/lib/links.js`（710 行），**不复用** `shared/` 图实现；
+  `lite/tests/compat.js` 用同一份口袋跑 xi 与 quan 的 `parser` / `query` / `links` / `writer`，对派生结果做
+  `deepStrictEqual`，锁「同一口袋上 Lite 图与主图逐字节相同」；`lite/tests/zero-write.js` 锁只读命令后口袋
+  逐字节不变。xi 可独立发版，但不能单方面改变图形状。
+- **数据兼容**：三个版本共用 `ContextPocket/` 目录与 format v2 口袋，切换版本不需要数据迁移。
+
+---
+
+## 11. 不变量（每条附「违反了会怎样」）
+
+1. **Markdown 是唯一真相源。** 搜索索引、links 图、v4 图、`assets/graph/` 缓存、回执都可删可重建。
+   违反：手改缓存会在下次重建时被覆盖，且无法解释来源。
+2. **同一份输入 → 同一份字节。** 规范化是纯函数，键序用 UTF-16 码元 / 码点序，与 ICU、locale、主机名、
+   绝对路径无关。违反：跨机器 `graphRoot` 不可比，增量与全量结果不一致。
+3. **未知字段报错，不静默丢弃。** `E_CANON_UNKNOWN_FIELD` 直接失败。违反：两份不同记录算出同一个身份字节。
+4. **派生边恒为 `weak`，不当证据。** 注记层派生边（duplicate / shared-file / same-tag / temporal-near）
+   是检索聚合结构。违反：聚合关系被误当断言，影响分析给出虚假确定性。
+5. **硬约束不许被预算挤掉。** 挤不下就 STOP 并列出全部被省略项，`included + omitted = 全集`。
+   违反：契约模式静默截断红线，GO 判定失真。
+6. **跨口袋引用只指向 Event / File。** `x-ref` 指向 Claim 的缓存整份作废重建。违反：Claim 内容哈希一变，
+   跨口袋引用悬空且无法稳定解析。
+7. **注记层不进 `graphRoot`，但不可删。** 它不进规范字节、不可证明；`same-tag` / `temporal-near` 依赖它。
+   违反：把「改标签」与「改事实」在身份上混为一谈；或删除注记层导致静默少边。
+8. **零新增运行时依赖。** `shared/` 与 `lite/` 只用 Node 内置模块（`crypto` / `fs` / `path` 等）。
+   违反：破坏零依赖分发、离线可跑与供应链边界。
+9. **投影不改旧图身份。** v4 节点保留 `legacyId`，`recall` / `why` / `graph` 旧 id 行为不变。
+   违反：3.6 及以前的引用、回执与脚本失效。
+10. **不用 mtime 推断事实时间或缓存失效。** 时间来自显式 WHEN / CP-EVENT；失效栅栏用源内容哈希，
+    mtime 只能作辅助且必须能被内容哈希替换。违反：内容变而 mtime / size 不变时返回旧图，或从文件时间编造事实日期。
+
+---
+
+## 12. 不做什么（明确边界）
+
+- **无向量数据库、无内置 embedding provider**：默认确定性 BM25；语义检索必须显式 `--semantic` 启用，
+  provider 是 `CONTEXTPOCKET_SEMANTIC_PROVIDER` 指向的本地可执行模块（与进程同权限，不是沙箱），
+  向量只缓存在进程内存，无网络回退、启用后出错不静默退回词法检索。
+- **无常驻服务**：CLI 与 stdio MCP server 按需启动，没有后台守护进程。
+- **无云端**：不上传口袋、不内置网络调用；项目记忆留在本地仓库。
+- **不声称「图整体可验证」**：工作区图注记层不可证明（见 §8）；单口袋 `graphRoot` 覆盖规范投影，
+  不覆盖 Markdown 源本身的真实性。
+- **不解析 AST、不做语义代码理解**：`Symbol` 节点来自 repo map 与显式 Attachments
+  （`symbol:` / `test:` / `workflow:` / `commit:` 声明关联），不是编译器分析；`test:` / `workflow:`
+  只表示声明关联，不表示测试已通过。
+- **不做「零配置」**：需要 `bootstrap` 创建口袋；yuan 需要 `workspace init` 注册工作区。
+- **不做签名 / 身份系统，不加密口袋**：回执证明完整性与漂移，不证明记忆客观为真；能读取仓库的人即可读取口袋内容。
+- **不自动执行 Markdown 里提到的任何命令**；契约模式只读，唯一写入是显式 `--out`。
+- **未实现 / 候选（只能在「以后」里出现，不得写成现状）**：
+  - `hai` 团队版：仅设计线，无命令与工具；
+  - 二进制 CSR 存储默认路径：`docs/ROADMAP.md` §6.2 的 P2 候选，当前段存储是 `strings/nodes/edges/adjacency/leaves` 二进制 + JSON；
+  - JSON 查询语言：3.9 候选，当前查询面是固定动作 `show` / `path` / `impact` / `timeline` / `diff` / `lint`；
+  - 跨工作区证明包：3.12 候选，未排期；
+  - 回执链：`prevReceiptHash` 恒为 `null`，回执账本未建。
+
+---
+
+## 13. 文档地图：每份 docs/*.md 回答什么、哪些是历史记录
+
+### 现行规范与说明
+
+| 文档 | 回答什么 |
+|---|---|
+| `README.md` / `README.zh-CN.md` | 产品入口、版本家族、快速开始、命令速查与「工作原理」摘要 |
+| `docs/ARCHITECTURE.md` | 本文：结构框架、模块地图、图模型、存储证明、内核共用与不变量 |
+| `docs/README.md` | docs 目录精简入口索引 |
+| `docs/format-spec.md` | 口袋文件格式 v2：T-block、WHEN、SESSION、CP-EVENT、Attachments、知识层、兼容性 |
+| `docs/CANONICALIZATION.md` | 规范化值编码、节点 / 边字段与缺省、CAS 键、叶哈希、Merkle 与黄金向量 |
+| `docs/GRAPH-SCHEMAS.md` | 工作区图 v5 规范层 / 注记层口径、逐条映射、派生边与测试清单 |
+| `docs/GRAPH-VERIFICATION.md` | 三级验证、读 / 写路径保证、`graphRoot` 覆盖范围、store CLI 接法 |
+| `docs/CONTEXT-RUNTIME.md` | 上下文编译、快照、Context Contract、回执、语义 provider 契约、检索评测 |
+| `docs/COMPATIBILITY.md` | 版本兼容矩阵与 Yuan 12 ↔ 48 命令面映射规则 |
+| `docs/MIGRATION.md` | 版本体系、数据格式兼容性与迁移步骤 |
+| `docs/FAQ.md` | 一次会话内较少问到的深入边缘问题 |
+| `docs/handoff-scenario.md` | 跨对话 / 跨 Agent 记忆的可复现接手剧本（场景说明，不是 benchmark） |
+
+### 路线、决策与测量
+
+| 文档 | 回答什么 | 性质 |
+|---|---|---|
+| `docs/ROADMAP.md` | 三版本定位、3.8 七条目标（§6.1）、性能与测试门禁（§13）、3.9+ 规划 | 计划 + 验收记录；§1 / §6 / §13 含现状与门禁，部分早期章节为计划语气，以代码与 `GRAPH-SCHEMAS.md` 为准 |
+| `docs/DECISIONS-3.8.md` | 3.8 待拍板事项、实测核对、决策与代价；§16 为 receipt v2 接主线，§17 为工作区图切 v5 | 决策历史（「为什么」的来源），已有结论不改 |
+| `docs/BENCH.md` | 图存储基准（1k / 10k，v4 重跑） | 测量记录，数字引用不重跑 |
+| `docs/DERIVE-BLOCKS.md` | 块级派生契约与 `deps/v2` 实现约定 | 实现契约 |
+| `docs/PLAN-3.8-FOLLOWUP.md` | 3.8 后续 A / B / C 档规划与落地状态 | 计划记录 |
+
+### 历史过程记录（不再代表现状，引用时注意时间点）
+
+| 文档 | 说明 |
+|---|---|
+| `docs/PROFILE-3.8.md` | 热查询五段剖析与增量失效面的只读诊断 |
+| `docs/PROFILE-3.8-BLOCK-LOCALITY.md` | 真实 derive 路径上的块局部性与字节稳定性诊断 |
+| `docs/WORKSPACE-GRAPH-DUALRUN.md` | 工作区图收编前的双跑差异报告（提案时状态，已被 `GRAPH-SCHEMAS.md` 与 `scripts/dualrun-workspace.js` 取代部分结论） |
+| `docs/ROADMAP-2.0.md` | 2.0 / 2.0 Lite 早期路线图，已被 `ROADMAP.md` 吸收 |
+| `docs/dev-notes/changelog-archive.md` | CHANGELOG 分层精简前的完整施工记录归档 |
+| `docs/dev-notes/handoff/HANDOFF-PROMPT-*.md` | 各轮交接提示词（含本次 `HANDOFF-PROMPT-DOCS-STRUCTURE.md`），是给下一个 AI 的任务书，不是产品文档 |
+| `docs/dev-notes/handoff/DECISION-MEMO-3.8-CLOSEOUT.md` | 3.8 收口决策 memo，数字为当时复跑实测 |
+
+> 注意：`CHANGELOG.md` 的 3.8 段以图内核与存储为主，仍可能不全；能力事实以代码、`docs/GRAPH-SCHEMAS.md`
+> 与 `docs/DECISIONS-3.8.md` 为准。当前 schema 常量为 `node-graph/v4` / `canonicalization/v2` /
+> `workspace-graph/v5` / `graph-store/v1`，版本称谓以代码与 `docs/GRAPH-SCHEMAS.md` 为准。

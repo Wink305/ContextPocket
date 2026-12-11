@@ -44,7 +44,7 @@ const HELP_GROUPS = [
       ['preflight', 'Pre-work gate: working tree + memory quality + context contract from one snapshot (optional task argument)'],
       ['contract verify <file>', 'Verify the embedded receipt of a .ctxpack.md against the current snapshot'],
       ['why <file>', 'Reverse lookup; --expand follows related graph nodes'],
-      ['graph', 'Node Graph v3: show / path / impact analysis / timeline / diff / lint; rebuild / verify manage the JSONL cache'],
+      ['graph', 'Node Graph v3: show / path / impact analysis / timeline / diff / lint / stats / merkle; rebuild and verify cover both the legacy JSONL and the 3.8 store cache'],
       ['policy', 'Evaluate declarative project rules from policy.md (satisfied / violated / unknown); --init writes a starter file'],
       ['scenario', 'Compare work-contract results for isolated scenario branches; never writes memory or Git'],
       ['memory-diagnostics', 'Find stale sources, orphan references, duplicates and conflicts; --propose creates a reviewable ChangeSet'],
@@ -420,6 +420,9 @@ const COMMAND_HELP = {
          context-pocket-quan graph timeline [--scope <scope>] [--as-of <time>]
          context-pocket-quan graph diff <contract-a> <contract-b>
          context-pocket-quan graph lint
+         context-pocket-quan graph stats
+         context-pocket-quan graph merkle [--proof <node-id> | --absent <node-id>]
+         context-pocket-quan graph verify --deep
 
   Show the link graph derived from log.md / log-archive.md /
   decisions.md / requirements.md / code-map.md: turns, files, ADRs,
@@ -443,19 +446,35 @@ const COMMAND_HELP = {
   (weak evidence, single-source claims, missing sources, truncation).
   Every line traces back to a graph edge with a source — no scores.
 
-  The graph is a derived cache at ContextPocket/assets/graph.jsonl —
-  one record per line, first line is meta. Markdown stays the single
-  source of truth: delete the cache and "graph rebuild" reproduces it
-  byte for byte. "graph" (view) rebuilds on the fly when the cache is
-  missing, stale or corrupt; "graph verify" only reports, never writes
-  (exit 1 on stale / corrupt / tampered; a missing cache passes — recall
-  --with-context derives live and never needs it).
+  Two derived caches coexist during the 3.8 migration. The legacy audit
+  view is ContextPocket/assets/graph.jsonl (one record per line, first
+  line is meta) and still backs "graph" (view) plus search --expand. The
+  3.8 store is ContextPocket/assets/graph/ (manifest.json + strings /
+  nodes / edges / adjacency / leaves / deps) and backs "graph show" /
+  "path" / "impact" / "lint": a fresh store is read directly, a stale or
+  corrupt one is rebuilt in place, and a missing one is derived without
+  writing (create it explicitly with "graph rebuild"). Markdown stays the
+  single source of truth; "graph rebuild" writes both caches, and each is
+  byte-identical after delete + rebuild. "graph verify" only reports,
+  never writes: it checks both caches (exit 1 on stale / corrupt /
+  tampered; missing passes because caches are optional).
+
+  "graph stats" / "graph merkle" derive from the current Markdown and
+  write nothing. stats reports counts, units, dangling edges and the
+  Merkle root; merkle prints the root, and --proof / --absent emit an
+  inclusion or exclusion artifact for one node id. "graph verify --deep"
+  additionally recomputes every leaf, checks adjacency and deps, and
+  compares the cache root with a fresh derivation (exit 1 on any
+  inconsistency, including a segment and manifest edited together).
 
   Options:
     --type <name>  Only edges of one type: modifies / mentions /
                    references / decided-in / supersedes / last-changed /
                    tagged / opened-in / completed-in / implements
     --explain      With impact: grouped, evidence-backed impact report
+    --proof <id>   With merkle: inclusion proof for one node id
+    --absent <id>  With merkle: exclusion proof for one node id
+    --deep         With verify: deep-check the 3.8 store projection
     --limit <N>    Max edges to list (default 100; 0 = all)
     --dir <path>   Project directory
 
@@ -1030,7 +1049,7 @@ const TOOL_DESCRIPTIONS = {
   context_pocket_contract_verify: `Verify that a .ctxpack.md still describes the current snapshot. Checks the embedded contextpocket-receipt/v1 block, bodySha256 against the Markdown body, the memory digest, Git HEAD, and the hash of every in-scope repo file. Scope is explicit rather than guessed: memory = every Markdown file in the pocket, files = repo files directly affected by the constraints in the receipt; working-tree changes outside that scope are reported but do not invalidate the receipt. Returns valid=false, verdict=STOP and reasonCodes INVALID_RECEIPT / STALE_SNAPSHOT / STALE_EVIDENCE when the receipt no longer holds. A receipt proves completeness and drift, not that the memory is objectively true; it is not a signature or identity system.`,
   context_pocket_why: `Reverse lookup: which T-blocks mentioned this file path? Inspired by ThoughtDAG why_file/why_check. Searches every section of every turn, archived turns included. Each hit carries evidence: "changed" when the path is in that turn's Action section, "mentioned" when it only appears elsewhere (Uncertain / Attachments / Conflicts / Pitfalls) — which is NOT a record of changing the file. "changed" hits come first, then "mentioned", newest first inside each group. Set expand=1..3 to append related graph nodes; asOf filters those graph facts to the requested T-id and requires expand.`,
   context_pocket_check_conflicts: `Scan for conflicts across 6 dimensions: tech stack, requirements, ADRs, style, deployment, and 🔒 absolute. Three severity levels: critical / warning / info.`,
-  context_pocket_graph: `Inspect the derived graph or run Node Graph v3 queries with action=show/path/impact/timeline/diff/lint. Query actions are read-only; impact traversal is bounded and reports truncation. Set explain=true with impact to return an evidence-linked impact analysis: affected claims, decisions to re-review, test evidence at risk, and evidence gaps. Hypothesis and Impact nodes appear only in scenario-analysis overlays, never in the real graph. The graph is derived from Markdown and can be rebuilt.`,
+  context_pocket_graph: `Inspect the derived graph or run Node Graph v3 queries with action=show/path/impact/timeline/diff/lint. Query actions are read-only; impact traversal is bounded and reports truncation. Set explain=true with impact to return an evidence-linked impact analysis: affected claims, decisions to re-review, test evidence at risk, and evidence gaps. Hypothesis and Impact nodes appear only in scenario-analysis overlays, never in the real graph. The graph is derived from Markdown and can be rebuilt. Two caches coexist during 3.8: legacy assets/graph.jsonl backs action=view and search expansion; the 3.8 store assets/graph/ backs action=show/path/impact/lint (fresh read, stale heal, missing derive without writing). action=rebuild writes both. action=verify checks both caches; with deep=true it also recomputes leaves and compares the cache root with a fresh derivation. action=stats and action=merkle derive from Markdown and write nothing; merkle accepts proof or absent for one nodeId.`,
   context_pocket_policy: `Evaluate declarative project rules in ContextPocket/policy.md. Rules are data, not executable code. Each rule returns satisfied, violated or unknown; insufficient evidence is reported as unknown. Read-only unless init=true, which creates policy.md only when absent. Returns isError=true when a blocking rule is violated; strict=true also fails on warning-level violations.`,
   context_pocket_scenario: `Compare work-contract results for alternative memory scenarios. Pass a scenario object or scenarioPath to a JSON file. Each branch runs against a temporary copy of the pocket; it cannot modify the real pocket or Git history. Mutations are data-only text edits to root Markdown files; no scripts are executed. The report includes verdict changes, reason codes and linked impact analysis. Hypothetical graph nodes are kept out of the real graph.`,
   context_pocket_memory_diagnostics: `Find stale sources, orphan references, duplicate notes and conflicting conclusions. The scan is read-only. Set propose=true to create a reviewable ChangeSet for safe textual corrections; out=<path> writes the proposal JSON. Applying it requires explicit approvedIds, rechecks base hashes, verifies the pocket, and rolls back if new errors appear. Findings without a safe correction are returned for manual review.`,

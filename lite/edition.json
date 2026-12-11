@@ -1,7 +1,7 @@
 {
   "edition": "xi",
   "package": "context-pocket-xi",
-  "family": "3.7",
+  "family": "3.8",
   "status": "stable",
   "dataFormat": "v2",
   "coreFiles": 5,

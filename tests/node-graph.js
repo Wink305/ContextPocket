@@ -1,12 +1,12 @@
 'use strict';
 
 /**
- * 3.7 Node Graph v3：节点/边形状、3.6 legacy 映射、确定性与可重建。
+ * 3.8 Node Graph v4：节点/边形状、3.6 legacy 映射、occurredAt 投影、确定性与可重建。
  */
 
 const path = require('path');
 const fs = require('fs');
-const { assert, test, makePocket, makeLinkedPocket, ROOT } = require('./harness');
+const { assert, test, makePocket, makeLinkedPocket, writePocketFile, ROOT } = require('./harness');
 const { createSnapshot } = require(path.join(ROOT, 'lib', 'memory-snapshot'));
 const { buildNodeGraph, digestGraph, NODE_FIELDS, EDGE_FIELDS } = require(path.join(ROOT, 'lib', 'node-graph'));
 const { deriveLinks } = require(path.join(ROOT, 'lib', 'links-core'));
@@ -20,11 +20,11 @@ function nodeById(graph, id) {
   return graph.nodes.find((node) => node.id === id);
 }
 
-test('node graph: every node carries the standard fields and a legacy id where one exists', () => {
+test('node graph: every node carries the v4 fields, event dates and legacy ids', () => {
   const { pocketDir } = makeLinkedPocket('node-graph-shape');
   const graph = graphOf(pocketDir);
 
-  assert.strictEqual(graph.schema, 'node-graph/v3');
+  assert.strictEqual(graph.schema, 'node-graph/v4');
   assert.ok(graph.nodes.length > 0);
   for (const node of graph.nodes) {
     for (const field of NODE_FIELDS) {
@@ -39,6 +39,7 @@ test('node graph: every node carries the standard fields and a legacy id where o
   assert.strictEqual(t1.type, 'Event');
   assert.strictEqual(t1.legacyId, 'T1');
   assert.strictEqual(t1.provenance.legacyId, 'T1');
+  assert.strictEqual(t1.occurredAt, 20758, 'WHEN date becomes an epoch day');
 
   const adr = nodeById(graph, 'event:adr:ADR-1');
   assert.ok(adr);
@@ -55,6 +56,58 @@ test('node graph: every node carries the standard fields and a legacy id where o
   for (const claim of claims) assert.ok(irClaimIds.has(claim.id), `${claim.id} 不是 IR 的 claim ID`);
 });
 
+/**
+ * `occurredAt` 的四种输入形状 —— 这是 v4 唯一新增的语义，必须逐条钉死。
+ *
+ * 规则（`docs/CANONICALIZATION.md` §3.3）：`WHEN` 的明确日期取**本地日历日**；
+ * 带时区的 `CP-EVENT at` 取该时刻所在的 **UTC 日**；没有明确日期时是 `null`，
+ * 不拿轮次号、不拿 mtime 顶上。
+ */
+test('node graph: occurredAt follows WHEN day/range/text and CP-EVENT zones, and is null without a date', () => {
+  const { pocketDir } = makePocket('node-graph-occurred-at');
+  writePocketFile(pocketDir, 'log.md', [
+    '# ContextPocket · LOG', '',
+    '--- SESSION: 2026-11-01 ---', '',
+    '## T1 · 区间 · [架构]',
+    '--- WHEN: 2026-11-01 → 2026-11-03 ---', '',
+    '### Action', '- 改 src/a.ts', '',
+    '## T2 · 只有天 · [架构]',
+    '--- WHEN: 2026-11-02 (day) ---', '',
+    '### Action', '- 改 src/a.ts', '',
+    '## T3 · 用户原话 · [架构]',
+    '--- WHEN: stated: 上周三下午 ---', '',
+    '### Action', '- 改 src/a.ts', '',
+    '## T4 · 没有时间行 · [架构]', '',
+    '### Action', '- 改 src/a.ts', '',
+    '## T5 · 带时区的 CP-EVENT · [架构]',
+    '--- CP-EVENT: evt_0123456789abcdef0123456789abcdef | at: 2026-12-03T20:30:00+08:00 ---', '',
+    '### Action', '- 改 src/a.ts', '',
+    '## T6 · 跨 UTC 日的 CP-EVENT · [架构]',
+    '--- CP-EVENT: evt_fedcba9876543210fedcba9876543210 | at: 2026-12-03T00:30:00+08:00 ---', '',
+    '### Action', '- 改 src/a.ts', '',
+  ].join('\n'));
+
+  const graph = graphOf(pocketDir);
+  const occurredAt = (id) => nodeById(graph, id).occurredAt;
+
+  // 区间取起点那一天；只有天就取那一天。
+  assert.strictEqual(occurredAt('event:T1'), 20758, 'WHEN 区间必须取起点日 2026-11-01');
+  assert.strictEqual(occurredAt('event:T2'), 20759, 'WHEN (day) 必须取 2026-11-02');
+  // 原话不做换算；没有时间行也不编一个。
+  assert.strictEqual(occurredAt('event:T3'), null, 'stated 原话没有明确日期，必须是 null');
+  assert.strictEqual(occurredAt('event:T4'), null, '没有 WHEN / CP-EVENT 时必须是 null');
+  // 带时区的时刻按 UTC 日：+08:00 的 20:30 仍是 UTC 的 12-03，00:30 已退回 UTC 的 12-02。
+  assert.strictEqual(occurredAt('event:T5'), 20790, '+08:00 20:30 落在 UTC 的 2026-12-03');
+  assert.strictEqual(occurredAt('event:T6'), 20789, '+08:00 00:30 落在 UTC 的 2026-12-02');
+
+  // recordedAt 的轮次语义不动：它仍是 T 号，不跟着变成日期。
+  for (const turn of [1, 2, 3, 4, 5, 6]) {
+    assert.strictEqual(occurredAt('event:T' + turn) === undefined, false, 'T' + turn + ' 必须有 occurredAt 字段');
+  }
+  assert.strictEqual(nodeById(graph, 'event:T1').recordedAt, 1, 'recordedAt 仍是轮次序号');
+  assert.strictEqual(nodeById(graph, 'event:T5').recordedAt, 5, 'recordedAt 不因 CP-EVENT 变成日期');
+});
+
 test('node graph: edges carry source, evidence strength and scope, and cover the required types', () => {
   const { pocketDir } = makeLinkedPocket('node-graph-edges');
   const graph = graphOf(pocketDir);
@@ -67,6 +120,8 @@ test('node graph: edges carry source, evidence strength and scope, and cover the
     assert.ok(['strong', 'weak', 'inferred', 'verified'].includes(edge.evidenceStrength),
       `${edge.type} 的 evidenceStrength 不在枚举内: ${edge.evidenceStrength}`);
     assert.ok(edge.scope, `${edge.type} ${edge.from}→${edge.to} 缺 scope`);
+    assert.ok(!['intra', 'cross'].includes(edge.scope), 'scope must not encode edge span');
+    assert.ok(['intra', 'cross'].includes(edge.span), 'span must encode edge locality');
   }
 
   const types = new Set(graph.edges.map((edge) => edge.type));
@@ -80,6 +135,26 @@ test('node graph: edges carry source, evidence strength and scope, and cover the
     edge.type === 'corrects' && edge.from === 'event:T2' && edge.to === 'event:T1');
   assert.ok(correction, JSON.stringify(graph.edges.filter((e) => e.type === 'corrects')));
   assert.strictEqual(correction.source, 'log.md');
+});
+
+test('node graph: tags and preferences remain annotations, not claims or evidence records', () => {
+  const { pocketDir } = makeLinkedPocket('node-graph-annotations');
+  writePocketFile(pocketDir, 'preferences.md', [
+    '# Preferences · T3',
+    '',
+    '- output: concise',
+    '',
+  ].join('\n'));
+
+  const graph = graphOf(pocketDir);
+  const annotations = ['架构', 'output: concise'];
+  const semanticNodes = graph.nodes.filter((node) => node.type === 'Claim' || node.type === 'Evidence');
+  for (const annotation of annotations) {
+    assert.ok(!semanticNodes.some((node) => node.label === annotation),
+      `${annotation} must remain annotation metadata`);
+  }
+  assert.ok(graph.nodes.some((node) => node.type === 'Event'
+    && node.provenance.tags.includes('架构')), 'tags remain on event provenance');
 });
 
 test('node graph: refutes comes from explicit contradiction and weak evidence stays weak', () => {

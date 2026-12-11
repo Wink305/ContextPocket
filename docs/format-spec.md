@@ -29,7 +29,7 @@
 yuan 用工作区根的 `knowledge/index.md` + `knowledge/K-*.md`（多口袋）。知识层缺省时
 完全不存在，工具不得自动创建；它的 Markdown 是内容与 Sources 的真相源，索引与图只是派生缓存。
 
-## 3.7 兼容结构（仍属 data format v2）
+## 3.7 起兼容结构（仍属 data format v2）
 
 新写入的 T-block / fix block 可以在块头后保留独立结构行：
 
@@ -53,7 +53,7 @@ commit:<sha>
 
 `test:` / `workflow:` 只表示声明关联，不表示已通过；只有显式验证结果才能生成强 `verifies`。
 
-### 可选的 `policy.md`（3.7，仍属 v2）
+### 可选的 `policy.md`（3.7 引入，仍属 v2）
 
 `policy.md` 是可选的声明式规则文件，**不是核心文件**，缺省时完全不存在；
 只有用户显式执行 `policy --init` 才会创建模板。
@@ -166,8 +166,8 @@ yuan 的 `knowledge/K-0001.md` 用 `# K-0001 · <title>` 作标题，元数据�
 - 小节：`Summary` / `Facts` / `Decisions` / `How-to` / `Pitfalls` / `Open questions` /
   `Related` / `Conflicts`，按需出现，空小节不写。
 
-缓存版本不是数据格式：quan 的图缓存为 `graph/4`，工作区索引为 v2、工作区图为 v3，
-三者都可删除重建，不影响 `format: v2` 的判定。
+缓存版本不是数据格式：quan 的 legacy links 缓存为 `graph/4`，断言投影为 `node-graph/v4`（分段存储 `graph-store/v1`），
+工作区索引为 v2、工作区图为 `workspace-graph/v5`；这些派生缓存都可删除重建，不影响 `format: v2` 的判定。
 
 ## 7. 派生视图的约束
 

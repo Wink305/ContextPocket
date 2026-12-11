@@ -19,7 +19,7 @@ const { verify } = require('./lib/validator');
 const { bootstrap } = require('./lib/bootstrap');
 const { recall, recallWindow, searchAny, why, diff } = require('./lib/query');
 const { appendLogBlock, amendLogBlock, generateHandoff } = require('./lib/writer');
-const { deriveLinks, buildContext, formatContextLines } = require('./lib/links');
+const { deriveLinks, buildContext, formatContextLines, stableGraphView, asOfGraphView } = require('./lib/links');
 const { turnFields, textOption, sectionFields, hasAnySection } = require('./lib/fields');
 const { describeWhen } = require('./lib/when');
 const { briefRecallLines } = require('./lib/formatter');
@@ -332,6 +332,11 @@ const TOOLS = [
           type: 'integer',
           description: 'Max edges shown (default: 100; 0 = all)',
           default: 100,
+        },
+        asOf: {
+          type: 'integer',
+          minimum: 0,
+          description: 'Slice the graph to turn T-id (non-negative integer). Same T-id semantics as search --as-of; omit for the full graph.',
         },
       },
     },
@@ -1022,24 +1027,48 @@ function toolGraph(args) {
   }
 
   const limit = intOption(args.limit, 100);
+  // asOf：轮次时间切片（3.8）。与 CLI 的 --as-of 同一口径 —— 非负整数 T-id。
+  let asOf = null;
+  if (args.asOf !== undefined && args.asOf !== null && String(args.asOf).trim() !== '') {
+    asOf = Number(args.asOf);
+    if (!Number.isInteger(asOf) || asOf < 0) {
+      return {
+        content: [{ type: 'text', text: '❌ Error: asOf must be a non-negative integer T-id.' }],
+        isError: true,
+      };
+    }
+  }
   // Lite：每次调用都现场派生，零写盘 —— 没有 rebuild / verify action
   // （那些管理的是 full 包的 assets/graph.jsonl 缓存）。
   const graph = deriveLinks(pocketDir);
+  // 与 CLI 共用 xi-graph/v2 的稳定顺序：节点按 id、边按 (from, to, type) 升序。
+  // 两个入口的 limit 截断必须落在同一批边上，否则命令面与工具面会各说一套。
+  const stable = stableGraphView(graph);
+  const sliced = asOfGraphView(stable, asOf);
 
-  let edges = graph.edges;
+  let edges = sliced.edges;
   if (typeFilter) edges = edges.filter((e) => e.type === typeFilter);
   const total = edges.length;
   const shown = limit === 0 ? edges : edges.slice(0, limit);
 
   const nodesByType = {};
-  for (const n of graph.nodes) nodesByType[n.type] = (nodesByType[n.type] || 0) + 1;
+  for (const n of sliced.nodes) nodesByType[n.type] = (nodesByType[n.type] || 0) + 1;
+  // 与 CLI 同口径：不切片时沿用 deriveLinks 的 stats，切片时两个数字必须自洽。
+  const statsNodes = asOf === null ? graph.stats.nodes : sliced.nodes.length;
+  const statsEdges = asOf === null ? graph.stats.edges : sliced.edges.length;
+  const statsByType = asOf === null
+    ? graph.stats.byType
+    : sliced.edges.reduce((acc, e) => { acc[e.type] = (acc[e.type] || 0) + 1; return acc; }, {});
 
   const lines = [];
   lines.push('## ContextPocket Lite · Derived link graph');
-  lines.push(`- Nodes: ${graph.stats.nodes} (${Object.keys(nodesByType).sort().map((t) => `${nodesByType[t]} ${t}`).join(', ')})`);
-  const parts = Object.keys(graph.stats.byType).sort().map((t) => `${t} ${graph.stats.byType[t]}`);
-  lines.push(`- Edges: ${graph.stats.edges}${parts.length ? ' — ' + parts.join(' · ') : ''}`);
+  lines.push(`- Nodes: ${statsNodes} (${Object.keys(nodesByType).sort().map((t) => `${nodesByType[t]} ${t}`).join(', ')})`);
+  const parts = Object.keys(statsByType).sort().map((t) => `${t} ${statsByType[t]}`);
+  lines.push(`- Edges: ${statsEdges}${parts.length ? ' — ' + parts.join(' · ') : ''}`);
   lines.push('- Derived: runtime, on every call — no cache file, nothing is written');
+  if (asOf !== null) {
+    lines.push(`- As of T${asOf}: ${sliced.nodes.length} nodes · ${sliced.edges.length} edges in scope`);
+  }
   lines.push('');
 
   const title = typeFilter

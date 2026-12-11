@@ -1,0 +1,219 @@
+{
+  "canonicalization": "canonicalization/v2",
+  "graphSchema": "node-graph/v4",
+  "note": "expectedHex 只在 <= 512 字节时给出，方便人工核对编码；长向量用 expectedLength + expectedSha256 锁死。 JSON 表达不了 -0，负零收敛那条断言写在 tests/canonicalization.js 里。",
+  "vectors": [
+    {
+      "name": "empty-string",
+      "covers": "空字符串",
+      "kind": "value",
+      "input": "",
+      "expectedLength": 7,
+      "expectedSha256": "sha256:e84aa95897c0d2b05fc0954329b61364cd4e3e8eabc4e4e2c01027fd5694045a",
+      "expectedHex": "041f000000001f"
+    },
+    {
+      "name": "newline-tab",
+      "covers": "含换行与制表符的字符串",
+      "kind": "value",
+      "input": "a\nb\tc",
+      "expectedLength": 12,
+      "expectedSha256": "sha256:10ac503bf5ca096100a122fd4686b48becda4f6dd99035b8063de9094488259f",
+      "expectedHex": "041f050000001f610a620963"
+    },
+    {
+      "name": "emoji-and-combining-mark",
+      "covers": "含 emoji 与组合字符的字符串",
+      "kind": "value",
+      "input": "é😀",
+      "expectedLength": 13,
+      "expectedSha256": "sha256:fdd8787e251ca36ec5c3ad4451fb51940f6bdca03cb5b5d836a7540157773823",
+      "expectedHex": "041f060000001fc3a9f09f9880"
+    },
+    {
+      "name": "object-key-order-a",
+      "covers": "键顺序不同的对象（写法 A）",
+      "kind": "value",
+      "input": {
+        "b": 1,
+        "a": 2
+      },
+      "expectedLength": 29,
+      "expectedSha256": "sha256:7d408c6fae1eacb577c07f1077fef1fa3dd5e27c01eca591bda7078dacf28612",
+      "expectedHex": "061f020000001f041f010000001f61031f32041f010000001f62031f31"
+    },
+    {
+      "name": "object-key-order-b",
+      "covers": "键顺序不同的对象（写法 B）",
+      "kind": "value",
+      "input": {
+        "a": 2,
+        "b": 1
+      },
+      "expectedLength": 29,
+      "expectedSha256": "sha256:7d408c6fae1eacb577c07f1077fef1fa3dd5e27c01eca591bda7078dacf28612",
+      "expectedHex": "061f020000001f041f010000001f61031f32041f010000001f62031f31"
+    },
+    {
+      "name": "node-default-fields",
+      "covers": "缺省字段：14 个键全部显式写出，null 也写",
+      "kind": "node",
+      "input": {
+        "id": "event:T1",
+        "type": "Event",
+        "label": "x"
+      },
+      "expectedLength": 302,
+      "expectedSha256": "sha256:50fca45774519b1d8b63d9bf8d732fc727eadf380628436c2600e54a2724c9f8",
+      "expectedHex": "061f0e0000001f041f0b0000001f636f6e74656e7448617368041f000000001f041f100000001f65766964656e6365537472656e677468041f060000001f7374726f6e67041f020000001f6964041f080000001f6576656e743a5431041f050000001f6c6162656c041f010000001f78041f080000001f6c6567616379496400041f0a0000001f6f63637572726564417400041f0a0000001f70726f76656e616e636500041f0a0000001f7265636f72646564417400041f050000001f73636f7065041f060000001f706f636b6574041f060000001f736f7572636500041f060000001f737461747573041f060000001f616374697665041f040000001f74797065041f050000001f4576656e74041f090000001f76616c696446726f6d00041f070000001f76616c6964546f00"
+    },
+    {
+      "name": "long-string-over-64k",
+      "covers": "超长字符串（>64KB）",
+      "kind": "value",
+      "expectedLength": 70007,
+      "expectedSha256": "sha256:4b3ee23ed019c334cbee8b32da6ff53e1b4e64267df8da351a40dc59b1c9454a",
+      "inputRepeat": {
+        "unit": "x",
+        "count": 70000
+      }
+    },
+    {
+      "name": "nul-in-string",
+      "covers": "含 \\u0000 的字符串",
+      "kind": "value",
+      "input": "a\u0000b",
+      "expectedLength": 10,
+      "expectedSha256": "sha256:62d128060056bacfd782417d187c158cca996ce292628015e883325b0596ac2b",
+      "expectedHex": "041f030000001f610062"
+    },
+    {
+      "name": "negative-and-zero",
+      "covers": "负数与零",
+      "kind": "value",
+      "input": [
+        -1,
+        0,
+        42
+      ],
+      "expectedLength": 18,
+      "expectedSha256": "sha256:8aaa1d6324c8356a6b1df2a9c6d9113c9429f9cc873ed73da26d9fd41d8c9049",
+      "expectedHex": "051f030000001f031f2d31031f30031f3432"
+    },
+    {
+      "name": "node-timezone-a",
+      "covers": "同一时刻的不同时区表示（写法 A）",
+      "kind": "node",
+      "input": {
+        "id": "event:T1",
+        "type": "Event",
+        "recordedAt": "2026-11-02T00:00:00+08:00"
+      },
+      "expectedLength": 307,
+      "expectedSha256": "sha256:1cf92ede05f93f2284e13e05e14456e797afb418697233eaafa0ebc62ae79503",
+      "expectedHex": "061f0e0000001f041f0b0000001f636f6e74656e7448617368041f000000001f041f100000001f65766964656e6365537472656e677468041f060000001f7374726f6e67041f020000001f6964041f080000001f6576656e743a5431041f050000001f6c6162656c041f000000001f041f080000001f6c6567616379496400041f0a0000001f6f63637572726564417400041f0a0000001f70726f76656e616e636500041f0a0000001f7265636f726465644174031f3230373538041f050000001f73636f7065041f060000001f706f636b6574041f060000001f736f7572636500041f060000001f737461747573041f060000001f616374697665041f040000001f74797065041f050000001f4576656e74041f090000001f76616c696446726f6d00041f070000001f76616c6964546f00"
+    },
+    {
+      "name": "node-timezone-b",
+      "covers": "同一时刻的不同时区表示（写法 B）",
+      "kind": "node",
+      "input": {
+        "id": "event:T1",
+        "type": "Event",
+        "recordedAt": "2026-11-01T16:00:00Z"
+      },
+      "expectedLength": 307,
+      "expectedSha256": "sha256:1cf92ede05f93f2284e13e05e14456e797afb418697233eaafa0ebc62ae79503",
+      "expectedHex": "061f0e0000001f041f0b0000001f636f6e74656e7448617368041f000000001f041f100000001f65766964656e6365537472656e677468041f060000001f7374726f6e67041f020000001f6964041f080000001f6576656e743a5431041f050000001f6c6162656c041f000000001f041f080000001f6c6567616379496400041f0a0000001f6f63637572726564417400041f0a0000001f70726f76656e616e636500041f0a0000001f7265636f726465644174031f3230373538041f050000001f73636f7065041f060000001f706f636b6574041f060000001f736f7572636500041f060000001f737461747573041f060000001f616374697665041f040000001f74797065041f050000001f4576656e74041f090000001f76616c696446726f6d00041f070000001f76616c6964546f00"
+    },
+    {
+      "name": "unicode-nfc",
+      "covers": "Unicode NFC 与 NFD 的同一文本（NFC 写法）",
+      "kind": "value",
+      "input": "é",
+      "expectedLength": 9,
+      "expectedSha256": "sha256:00d2aa74b9ca6beb7ae10f4180f1c7ad0e6df6eb5b003c852211cb18716e6359",
+      "expectedHex": "041f020000001fc3a9"
+    },
+    {
+      "name": "unicode-nfd",
+      "covers": "Unicode NFC 与 NFD 的同一文本（NFD 写法）",
+      "kind": "value",
+      "input": "é",
+      "expectedLength": 9,
+      "expectedSha256": "sha256:00d2aa74b9ca6beb7ae10f4180f1c7ad0e6df6eb5b003c852211cb18716e6359",
+      "expectedHex": "041f020000001fc3a9"
+    },
+    {
+      "name": "unit-separator-in-value",
+      "covers": "含 0x1f 的字段值",
+      "kind": "value",
+      "input": "a\u001fb",
+      "expectedLength": 10,
+      "expectedSha256": "sha256:c590608338dda8e4277852fc926cf8167e01adc645f5d0a671060f77e702f75c",
+      "expectedHex": "041f030000001f611f62"
+    },
+    {
+      "name": "empty-array",
+      "covers": "空数组",
+      "kind": "value",
+      "input": [],
+      "expectedLength": 7,
+      "expectedSha256": "sha256:9104e3011416495e8bf4f1162fc6b030938792fe40bb4835c8546b005921b160",
+      "expectedHex": "051f000000001f"
+    },
+    {
+      "name": "single-element-array",
+      "covers": "单元素数组",
+      "kind": "value",
+      "input": [
+        null
+      ],
+      "expectedLength": 8,
+      "expectedSha256": "sha256:58fe8be3ea2ab4d09c8080ef7f042958532b0feb0a742d286747abcfcee203f7",
+      "expectedHex": "051f010000001f00"
+    },
+    {
+      "name": "null-and-booleans",
+      "covers": "null 与小写布尔",
+      "kind": "value",
+      "input": [
+        null,
+        true,
+        false
+      ],
+      "expectedLength": 10,
+      "expectedSha256": "sha256:7fdf0c26aea6bfef32f39308d6f20ba59b6bb0c65699eab8b2e37005ec2962d4",
+      "expectedHex": "051f030000001f000201"
+    },
+    {
+      "name": "integer-over-1e21",
+      "covers": "大整数不使用科学计数法",
+      "kind": "value",
+      "input": 1e+21,
+      "expectedLength": 24,
+      "expectedSha256": "sha256:20f3cfc24771b2ff01c876940dabadb93d73f629c3e63745b97506fb8f65b794",
+      "expectedHex": "031f31303030303030303030303030303030303030303030"
+    },
+    {
+      "name": "edge-minimal",
+      "covers": "边记录：13 个键全部显式写出",
+      "kind": "edge",
+      "input": {
+        "from": "event:T1",
+        "to": "file:src/a.js",
+        "type": "affects"
+      },
+      "expectedLength": 284,
+      "expectedSha256": "sha256:3700a42f29242070bf54ae3cac2790073eba9c5f118459f3fc5fe5bc7fb9852c",
+      "expectedHex": "061f0d0000001f041f050000001f626173697300041f100000001f65766964656e6365537472656e677468041f060000001f7374726f6e67041f040000001f66726f6d041f080000001f6576656e743a5431041f0a0000001f6f63637572726564417400041f0a0000001f70726f76656e616e636500041f0a0000001f7265636f72646564417400041f050000001f73636f7065041f060000001f706f636b6574041f060000001f736f7572636500041f040000001f7370616e041f050000001f696e747261041f020000001f746f041f0d0000001f66696c653a7372632f612e6a73041f040000001f74797065041f070000001f61666665637473041f090000001f76616c696446726f6d00041f070000001f76616c6964546f00"
+    }
+  ],
+  "derived": {
+    "nodeCasKey": "sha256:c6fe5798fb572c986f018c9e6da2db2c46253df8fe2b5f2d401ab6d6125a02ee",
+    "edgeDigest": "sha256:3c00e1197535b8a2a7efd17ef899bf6b69837d69cb64260d26dc342b58f9a6da",
+    "nodeLeafHash": "sha256:06af102ac60050f612232eb241bd92eef64b736e972cd6a71d169d9eabbee18a",
+    "graphRoot": "sha256:06af102ac60050f612232eb241bd92eef64b736e972cd6a71d169d9eabbee18a",
+    "emptyGraphRoot": "sha256:6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d"
+  }
+}

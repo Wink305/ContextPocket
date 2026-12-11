@@ -26,7 +26,7 @@ const { POCKET_DIR_NAME } = require('../lib/constants');
 const { bootstrap } = require('../lib/bootstrap');
 const { verify } = require('../lib/validator');
 const { recall, recallWindow, searchAny, why, diff } = require('../lib/query');
-const { deriveLinks, buildContext, formatContextLines } = require('../lib/links');
+const { deriveLinks, buildContext, formatContextLines, stableGraphView, asOfGraphView, XI_GRAPH_SCHEMA } = require('../lib/links');
 const { turnFields, textOption, sectionFields, hasAnySection } = require('../lib/fields');
 const { describeWhen, describeWhenLine } = require('../lib/when');
 const { colorize, formatVerifyResult, formatStatus, briefRecallLines } = require('../lib/formatter');
@@ -38,7 +38,7 @@ const { pkgVersion } = require('../lib/version');
 
 // 明确"带值"的选项名（Lite 命令面用到的那个子集；规则与主包同一套）
 const VALUE_OPTIONS = new Set([
-  'action', 'attachments', 'author', 'commits', 'conflicts', 'decisions', 'dir', 'expand', 'f', 'file',
+  'action', 'as-of', 'attachments', 'author', 'commits', 'conflicts', 'decisions', 'dir', 'expand', 'f', 'file',
   'file-path', 'from', 'gist', 'gitignore', 'language', 'limit', 'offset', 'pitfall', 'pitfalls',
   'preferences', 'project-type', 'since', 't-a', 't-b', 'tags', 'to', 'type', 'uncertain', 'until', 'user', 'when',
 ]);
@@ -894,37 +894,70 @@ function cmdGraph(options) {
   }
 
   const limit = intOption(options.limit, 100);
+  // --as-of <T-id>：轮次时间切片（3.8）。口径与主包 search --as-of 一致 —— 非负整数 T-id，
+  // 不是日期：既有实现的 asOf 全是轮次语义，graph 另起一套日期口径会让两个 flag 语义分裂。
+  let asOf = null;
+  if (options['as-of'] !== undefined && options['as-of'] !== true && String(options['as-of']).trim() !== '') {
+    asOf = Number(options['as-of']);
+    if (!Number.isInteger(asOf) || asOf < 0) {
+      failJson(options, 'graph: --as-of must be a non-negative integer T-id (e.g. --as-of 3).');
+      console.error(colorize('\n  ❌ Error:', 'red') + ' --as-of must be a non-negative integer T-id.\n');
+      process.exit(1);
+    }
+  }
   // Lite：每次调用都现场派生，零写盘 —— 没有缓存，也就没有 rebuild / verify
   const graph = deriveLinks(pocketDir);
+  // 输出走 xi-graph/v2 契约：节点按 id、边按 (from, to, type) 升序，码点序比较。
+  // deriveLinks 的排序（localeCompare）留给派生层，CLI / MCP 的「显示哪几条」必须
+  // 用同一份顺序，否则 --limit 在两个入口会截出不同的边（不变量 4）。
+  const stable = stableGraphView(graph);
+  // 时间切片在稳定顺序之上做，顺序与截断语义都不受影响。
+  const sliced = asOfGraphView(stable, asOf);
 
-  let edges = graph.edges;
+  let edges = sliced.edges;
   if (typeFilter) edges = edges.filter((e) => e.type === typeFilter);
   const total = edges.length;
   const shown = limit === 0 ? edges : edges.slice(0, limit);
 
   if (options.json) {
     emitJson({
+      schema: XI_GRAPH_SCHEMA,
       ok: true,
       action: 'view',
       derived: 'runtime',
       stats: graph.stats,
-      nodes: graph.nodes,
+      nodes: sliced.nodes,
       edges: shown,
       edgeCount: total,
       truncated: limit === 0 ? false : total > shown.length,
       type: typeFilter,
+      asOf,
+      // 预算上报（3.8）：遍历实际看过的节点 / 边数。切片后留下的数量由 nodes / edges 表达，
+      // 这两个数字回答的是「花了多少」，两者不要混用。
+      visitedNodes: sliced.visitedNodes,
+      visitedEdges: sliced.visitedEdges,
     });
   }
 
   const nodesByType = {};
-  for (const n of graph.nodes) nodesByType[n.type] = (nodesByType[n.type] || 0) + 1;
+  for (const n of sliced.nodes) nodesByType[n.type] = (nodesByType[n.type] || 0) + 1;
+  // 不切片时逐字沿用 deriveLinks 的 stats（既有输出与基线都不动）；
+  // 切片时两个数字必须自洽 —— 否则会出现「Nodes: 12」配一个只含 5 个节点的分类括号。
+  const statsNodes = asOf === null ? graph.stats.nodes : sliced.nodes.length;
+  const statsEdges = asOf === null ? graph.stats.edges : sliced.edges.length;
+  const statsByType = asOf === null
+    ? graph.stats.byType
+    : sliced.edges.reduce((acc, e) => { acc[e.type] = (acc[e.type] || 0) + 1; return acc; }, {});
 
   console.log('');
   console.log(colorize('  ContextPocket Lite · Derived link graph', 'bold'));
   console.log('  ' + colorize('─'.repeat(40), 'dim'));
-  console.log(`  Nodes: ${graph.stats.nodes} (${Object.keys(nodesByType).sort().map((t) => `${nodesByType[t]} ${t}`).join(', ')})`);
-  console.log(`  Edges: ${graph.stats.edges} — ${Object.keys(graph.stats.byType).sort().map((t) => `${t} ${graph.stats.byType[t]}`).join(' · ')}`);
+  console.log(`  Nodes: ${statsNodes} (${Object.keys(nodesByType).sort().map((t) => `${nodesByType[t]} ${t}`).join(', ')})`);
+  console.log(`  Edges: ${statsEdges} — ${Object.keys(statsByType).sort().map((t) => `${t} ${statsByType[t]}`).join(' · ')}`);
   console.log(colorize('  runtime-derived · zero cache files written', 'dim'));
+  if (asOf !== null) {
+    console.log(colorize(`  as of T${asOf}: ${sliced.nodes.length} nodes · ${sliced.edges.length} edges in scope`, 'cyan'));
+  }
   console.log('');
 
   if (typeFilter) {

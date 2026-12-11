@@ -1,10 +1,10 @@
-# ContextPocket Yuan（渊）3.7
+# ContextPocket Yuan（渊）3.8
 
 > 面向复杂仓库与长周期攻坚的工作区版本：把多个项目口袋、仓库结构、时间关系和预算化上下文组织在一个本地工作区中。
 
 [主产品说明](../README.zh-CN.md) · [Quan 更新日志](../CHANGELOG.md) · [Yuan 更新日志](CHANGELOG.md) · [Yuan Skill](SKILL.md)
 
-> Yuan 3.7 正在修订，尚未发布；最新可用归档为 3.6。项目不通过 npm 分发。请从[发布页](https://github.com/Wink305/ContextPocket/releases)下载可用版本，或在仓库 `lang/` 目录执行 `npm link`。
+> Yuan 3.8 已随统一 Release `ContextPocket-3.8` 发布；项目不通过 npm 分发。请从[发布页](https://github.com/Wink305/ContextPocket/releases)下载归档，或在仓库 `lang/` 目录执行 `npm link`。
 
 ## 适合什么工作
 
@@ -113,7 +113,7 @@ context-pocket-yuan merge --from ../legacy --dry-run
 
 所有写操作默认先出计划；`--dry-run` 与预览不是可选项，而是默认行为的一部分。
 
-## 3.7 记忆复核与安全边界
+## 记忆复核与安全边界（3.7 引入）
 
 Yuan 从 Markdown 编译 `memory-ir/2`，在存在明确 `WHEN` 日期时增加日期化的主张有效期。更正和 ADR 取代关系作为显式谱系；后续文件变化只提示复核，不自动判定记忆过期。
 
@@ -125,11 +125,11 @@ ChangeSet 会绑定源文件哈希；应用前重新检查文件状态，经过�
 
 | 项目 | 状态 |
 |---|---|
-| 家族版本 | 3.7 |
-| 展示版本 | `3.7-yuan` |
+| 家族版本 | 3.8 |
+| 展示版本 | `3.8-yuan` |
 | 口袋格式 | v2，与 quan / xi 共用 |
 | 命令组 / MCP 工具 | 12 / 48 |
-| 发布 | 3.7 正在修订，尚未发布；当前最新可用归档为 3.6；npm registry 未发布 |
+| 发布 | 3.8 已随统一 Release `ContextPocket-3.8` 发布；npm registry 未发布 |
 
 ## 该选哪个版本
 

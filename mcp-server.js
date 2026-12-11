@@ -548,7 +548,7 @@ const TOOLS = [
       properties: {
         action: {
           type: 'string',
-          enum: ['view', 'rebuild', 'verify', 'show', 'path', 'impact', 'timeline', 'diff', 'lint'],
+          enum: ['view', 'rebuild', 'verify', 'show', 'path', 'impact', 'timeline', 'diff', 'lint', 'stats', 'merkle'],
           description: 'Legacy view/rebuild/verify and graph v2 show/path/impact/timeline/diff/lint queries; all query actions share the CLI layer.',
           default: 'view',
         },
@@ -563,6 +563,9 @@ const TOOLS = [
         asOf: { type: 'string' },
         contractA: { type: 'string' },
         contractB: { type: 'string' },
+        proof: { type: 'string', description: 'With action=merkle: inclusion proof for this node id (CLI equivalent: --proof)' },
+        absent: { type: 'string', description: 'With action=merkle: exclusion proof for this node id (CLI equivalent: --absent)' },
+        deep: { type: 'boolean', description: 'With action=verify: deep-check the 3.8 store projection instead of the JSONL cache (CLI equivalent: --deep)', default: false },
         type: {
           type: 'string',
           enum: ['modifies', 'mentions', 'references', 'decided-in', 'supersedes', 'last-changed',
@@ -2373,36 +2376,66 @@ function toolGraph(args) {
   const pocketDir = getPocketDir();
   const action = args.action === undefined ? 'view' : String(args.action);
   if (['show', 'path', 'impact', 'timeline', 'diff', 'lint'].includes(action)) {
+    const wantsGraph = ['show', 'path', 'lint'].includes(action) ||
+      (action === 'impact' && !args.explain);
+    const graph = wantsGraph
+      ? require(path.join(__dirname, 'lib', 'graph-store-bridge')).loadGraph(pocketDir).graph
+      : null;
     let query;
-    if (action === 'show') query = graphQuery.show(pocketDir, args.nodeId);
-    else if (action === 'path') query = graphQuery.path(pocketDir, args.from, args.to);
+    if (action === 'show') query = graphQuery.show(pocketDir, args.nodeId, { graph });
+    else if (action === 'path') query = graphQuery.path(pocketDir, args.from, args.to, { graph });
     else if (action === 'impact') {
       query = args.explain
         ? graphQuery.impactReport(pocketDir, args.target, {
           depth: args.depth,
           maxNodes: args.maxNodes,
           maxVisited: args.maxVisited,
+          graph: graph,
         })
         : graphQuery.impact(pocketDir, args.target, {
           depth: args.depth,
           maxNodes: args.maxNodes,
           maxVisited: args.maxVisited,
+          graph: graph,
         });
     }
     else if (action === 'timeline') query = graphQuery.timeline(pocketDir, { scope: args.scope, asOf: args.asOf });
     else if (action === 'diff') query = graphQuery.diffContract(args.contractA, args.contractB);
-    else query = graphQuery.lint(pocketDir);
+    else query = graphQuery.lint(pocketDir, { graph });
     return { content: [{ type: 'text', text: JSON.stringify(query, null, 2) }], isError: query.ok === false };
   }
+  if (action === 'stats' || action === 'merkle') {
+    const bridge = require(path.join(__dirname, 'lib', 'graph-store-bridge'));
+    let payload;
+    try {
+      if (action === 'stats') {
+        payload = bridge.statsOf(pocketDir);
+      } else {
+        if (args.proof && args.absent) {
+          throw new Error('graph merkle: proof and absent are mutually exclusive');
+        }
+        payload = bridge.merkleOf(pocketDir, { proof: args.proof, absent: args.absent });
+      }
+    } catch (error) {
+      payload = { ok: false, action: action, code: error.code || 'E_GRAPH_STORE', error: error.message };
+    }
+    return {
+      content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }],
+      isError: payload.ok === false,
+    };
+  }
+
   const typeFilter = args.type === undefined || args.type === null || String(args.type).trim() === ''
     ? null
     : String(args.type).trim();
 
   if (action === 'rebuild') {
     const r = writeGraphCache(pocketDir);
+    const s = require(path.join(__dirname, 'lib', 'graph-store-bridge')).writeStore(pocketDir);
     const lines = [];
-    lines.push(`✅ **Graph cache rebuilt** — ${r.nodes} nodes · ${r.edges} edges · ${r.bytes} bytes`);
-    lines.push(`- File: ${path.relative(process.cwd(), r.path) || r.path}`);
+    lines.push(`✅ **Graph cache rebuilt** — ${r.nodes} nodes · ${r.edges} edges`);
+    lines.push(`- JSONL: ${path.relative(process.cwd(), r.path) || r.path} (${r.bytes} bytes)`);
+    lines.push(`- Store: ${path.relative(process.cwd(), s.path) || s.path} (${s.bytes} bytes, root ${s.manifest.graphRoot})`);
     const parts = Object.keys(r.stats.byType).sort().map((t) => `${t} ${r.stats.byType[t]}`);
     if (parts.length) lines.push(`- ${parts.join(' · ')}`);
     lines.push('');
@@ -2412,18 +2445,41 @@ function toolGraph(args) {
   }
 
   if (action === 'verify') {
-    const v = verifyGraphCache(pocketDir);
+    const bridge = require(path.join(__dirname, 'lib', 'graph-store-bridge'));
+    const deep = !!args.deep;
+    let store;
+    try {
+      store = deep ? bridge.verifyDeepOf(pocketDir) : bridge.verifyStore(pocketDir);
+    } catch (error) {
+      store = { ok: false, action: 'verify', deep: deep, status: 'error', code: error.code || 'E_GRAPH_STORE', error: error.message };
+    }
+    const legacy = verifyGraphCache(pocketDir);
+    const legacyCounts = legacy.status !== 'missing';
+    const ok = !!store.ok && (!legacyCounts || !!legacy.ok);
     const lines = [];
-    if (v.ok) {
-      lines.push(`✅ **Graph cache ${v.status === 'fresh' ? 'matches the sources' : 'not present'}**`);
-      if (v.stats) lines.push(`- Nodes: ${v.stats.nodes} · Edges: ${v.stats.edges}`);
-      if (v.message) lines.push(`- ${v.message}`);
+    if (ok) {
+      lines.push(`✅ **Graph cache ${store.status === 'missing' ? 'not present' : 'matches the sources'}**`);
+      if (deep) {
+        lines.push(`- Nodes: ${store.nodes} · Edges: ${store.edges} · Leaves: ${store.leafCount}`);
+      } else if (store.stats) {
+        lines.push(`- Nodes: ${store.stats.nodes} · Edges: ${store.stats.edges}`);
+      }
+      if (store.graphRoot) lines.push(`- Root: ${store.graphRoot}`);
+      lines.push(`- Legacy JSONL: ${legacy.status}`);
       return { content: [{ type: 'text', text: lines.join('\n') }] };
     }
     lines.push('❌ **Graph cache does not match the sources:**');
-    if (v.reason) lines.push(`- ${v.reason}`);
-    for (const issue of (v.issues || [])) {
-      lines.push(`- line ${issue.line}: ${issue.problem}`);
+    if (!store.ok) {
+      if (store.reason) lines.push(`- store: ${store.reason}`);
+      for (const issue of store.issues || []) {
+        lines.push(`- store: ${issue.problem || issue.message || JSON.stringify(issue)}`);
+      }
+    }
+    if (legacyCounts && !legacy.ok) {
+      if (legacy.reason) lines.push(`- legacy: ${legacy.reason}`);
+      for (const issue of legacy.issues || []) {
+        lines.push(`- legacy: ${issue.problem || issue.message || JSON.stringify(issue)}`);
+      }
     }
     lines.push('');
     lines.push('Fix: call this tool with action="rebuild" (or `context-pocket-quan graph rebuild`).');

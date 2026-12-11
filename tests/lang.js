@@ -132,6 +132,450 @@ test('yuan: pocket commands run Quan operations against only the selected regist
   assert.match(parseJson(escaped).error, /Pocket path must remain inside the workspace/);
 });
 
+test('yuan: pocket graph actions reach the 3.8 store bridge over CLI and MCP', () => {
+  const workspace = tmpProject('yuan-pocket-graph');
+  const api = makePocketIn(workspace, 'api');
+  addTurn(api.pocketDir, 'graph seed');
+  parseJson(runLang(['workspace', 'init', '--name', 'graphws', '--json'], workspace));
+  parseJson(runLang(['workspace', 'add', 'api', api.projectDir, '--json'], workspace));
+
+  // 少了 lang/lib 的 5 个 store 模块时，下面每一条都会是 MODULE_NOT_FOUND；
+  // 这里逐条走真实 CLI，任何一条退非 0 都算回归。
+  const rebuilt = runLang(['pocket', 'api', 'graph', 'rebuild', '--json'], workspace);
+  assert.strictEqual(rebuilt.code, 0, rebuilt.stderr);
+  const rebuiltJson = parseJson(rebuilt);
+  assert.strictEqual(rebuiltJson.ok, true, rebuilt.stdout);
+  assert.ok(rebuiltJson.store && rebuiltJson.store.nodes >= 1, 'rebuild 必须同时写 store：' + rebuilt.stdout);
+
+  const stats = parseJson(runLang(['pocket', 'api', 'graph', 'stats', '--json'], workspace));
+  assert.strictEqual(stats.ok, true, JSON.stringify(stats));
+  assert.strictEqual(stats.schema, 'graph-store-bridge/v1');
+  assert.strictEqual(stats.storeSchema, 'graph-store/v1');
+  assert.strictEqual(stats.graphSchema, 'node-graph/v4');
+  assert.ok(stats.nodes >= 1, JSON.stringify(stats));
+  assert.match(stats.graphRoot, /^sha256:[0-9a-f]{64}$/);
+
+  const shown = parseJson(runLang(['pocket', 'api', 'graph', 'show', 'event:T1', '--json'], workspace));
+  assert.strictEqual(shown.ok, true, JSON.stringify(shown));
+  assert.strictEqual(shown.node.id, 'event:T1', 'show 必须走 store 图，不是 legacy view');
+
+  const pathResult = parseJson(runLang(['pocket', 'api', 'graph', 'path', 'event:T1', 'event:T1', '--json'], workspace));
+  assert.strictEqual(pathResult.ok, true, JSON.stringify(pathResult));
+  assert.deepStrictEqual(pathResult.path, ['event:T1']);
+
+  const impact = parseJson(runLang(['pocket', 'api', 'graph', 'impact', 'event:T1', '--depth', '1', '--json'], workspace));
+  assert.strictEqual(impact.ok, true, JSON.stringify(impact));
+  assert.strictEqual(impact.target, 'event:T1');
+
+  const lint = parseJson(runLang(['pocket', 'api', 'graph', 'lint', '--json'], workspace));
+  assert.strictEqual(lint.ok, true, JSON.stringify(lint));
+  assert.strictEqual(lint.counts.errors, 0);
+
+  const verified = parseJson(runLang(['pocket', 'api', 'graph', 'verify', '--deep', '--json'], workspace));
+  assert.strictEqual(verified.ok, true, JSON.stringify(verified));
+  assert.strictEqual(verified.store.status, 'fresh');
+  assert.strictEqual(verified.legacy.status, 'fresh');
+
+  const proof = parseJson(runLang(['pocket', 'api', 'graph', 'merkle', '--proof', 'event:T1', '--json'], workspace));
+  assert.strictEqual(proof.ok, true, JSON.stringify(proof));
+  assert.strictEqual(proof.proof.nodeId, 'event:T1');
+  assert.strictEqual(proof.graphRoot, stats.graphRoot, 'store 根必须与 stats 一致');
+
+  const requests = [
+    { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05' } },
+    { jsonrpc: '2.0', id: 2, method: 'tools/call', params: {
+      name: 'context_pocket_pocket_graph', arguments: { pocket: 'api', positionals: ['stats'] },
+    } },
+    { jsonrpc: '2.0', id: 3, method: 'tools/call', params: {
+      name: 'context_pocket_pocket_graph', arguments: { pocket: 'api', positionals: ['verify', '--deep'] },
+    } },
+    { jsonrpc: '2.0', id: 4, method: 'tools/list' },
+  ];
+  const child = spawnSync(process.execPath, [MCP], {
+    cwd: workspace,
+    input: requests.map((r) => JSON.stringify(r)).join('\n') + '\n',
+    encoding: 'utf-8',
+    timeout: 20000,
+  });
+  assert.strictEqual(child.status, 0, child.stderr);
+  const messages = child.stdout.split('\n').filter(Boolean).map((line) => JSON.parse(line));
+  const mcpStats = JSON.parse(messages[1].result.content[0].text);
+  assert.notStrictEqual(messages[1].result.isError, true, 'MCP graph stats 不该报错：' + messages[1].result.content[0].text);
+  assert.strictEqual(mcpStats.ok, true, JSON.stringify(mcpStats));
+  assert.ok(mcpStats.byType && mcpStats.byType.Evidence >= 1,
+    'store 图必须带 Evidence 节点（3.8 修掉的缺口）：' + JSON.stringify(mcpStats.byType));
+  assert.ok(mcpStats.byType.Event >= 1, 'Event 节点不能丢：' + JSON.stringify(mcpStats.byType));
+  assert.strictEqual(mcpStats.graphRoot, stats.graphRoot, 'MCP 与 CLI 必须派生同一张图');
+  const mcpVerify = JSON.parse(messages[2].result.content[0].text);
+  assert.strictEqual(mcpVerify.ok, true, JSON.stringify(mcpVerify));
+  assert.strictEqual(mcpVerify.store.status, 'fresh');
+  const graphTool = messages[3].result.tools.find((tool) => tool.name === 'context_pocket_pocket_graph');
+  assert.ok(graphTool, 'Yuan MCP 必须暴露 context_pocket_pocket_graph');
+  assert.match(graphTool.description, /stats/, 'graph 工具描述必须提到 stats（3.8 新 action）');
+  assert.match(graphTool.description, /store/, 'graph 工具描述必须说明 3.8 store 缓存');
+});
+
+test('yuan: quan-pocket resolves every module it requires from lang/lib', () => {
+  const source = fs.readFileSync(path.join(ROOT, 'lang', 'bin', 'quan-pocket.js'), 'utf8');
+  const names = [...new Set([...source.matchAll(/require\(['"]\.\.\/lib\/([^'"]+)['"]\)/g)]
+    .map((match) => match[1]))];
+  assert.ok(names.length >= 30, 'quan-pocket 的 lib 依赖数异常：' + names.length);
+
+  const resolved = (name) => {
+    const bare = path.join(ROOT, 'lang', 'lib', name);
+    return fs.existsSync(bare) || fs.existsSync(bare + '.js');
+  };
+  const missing = names.filter((name) => !resolved(name));
+  // 3.8 的回归就是这条：bin 同步到 lang/bin，但 5 个 store 模块没进 lang/lib，
+  // 于是 graph 的每个 action 都在运行期 MODULE_NOT_FOUND。
+  assert.deepStrictEqual(missing, [], 'lang/lib 缺少 quan-pocket 需要的模块：' + missing.join(', '));
+
+  // 除两处改名与一处 require 改写外，副本必须与 lib/ 逐字一致。
+  const renamed = new Set(['quan-help', 'quan-modes']);
+  const transformed = new Set(['formatter']);
+  const drifted = names.filter((name) => {
+    if (renamed.has(name)) return false;
+    const target = name.endsWith('.js') ? name : name + '.js';
+    const from = path.join(ROOT, 'lib', target);
+    const to = path.join(ROOT, 'lang', 'lib', target);
+    if (!fs.existsSync(from)) return false;
+    return transformed.has(name)
+      ? false
+      : !fs.readFileSync(from).equals(fs.readFileSync(to));
+  });
+  assert.deepStrictEqual(drifted, [], 'lang/lib 副本与 lib/ 漂开：' + drifted.join(', '));
+});
+
+test('yuan: CLI commands and MCP tools stay in a 12 ↔ 48 mapping', () => {
+  const workspace = tmpProject('yuan-command-surface');
+  parseJson(runLang(['workspace', 'init', '--name', 'surface', '--json'], workspace));
+
+  const help = parseJson(runLang(['help', '--json'], workspace));
+  const cliCommands = help.groups.reduce((all, group) => all.concat(group.commands.map((c) => c.command)), []);
+  assert.strictEqual(cliCommands.length, 12, 'Yuan CLI 命令数变了：' + cliCommands.join(', '));
+  assert.strictEqual(new Set(cliCommands).size, 12, 'Yuan CLI 命令名重复');
+  assert.ok(cliCommands.includes('pocket'), 'pocket 是 Quan 命令的唯一扇出入口');
+
+  // Yuan 的 Quan 命令面必须与 Quan 的帮助表逐条一致：Yuan 落后一拍就会在这里红。
+  const quanGroups = require(path.join(ROOT, 'lib', 'help')).HELP_GROUPS;
+  const yuanGroups = require(path.join(ROOT, 'lang', 'lib', 'quan-help')).HELP_GROUPS;
+  assert.deepStrictEqual(yuanGroups, quanGroups, 'lang/lib/quan-help.js 与 lib/help.js 的命令面不一致');
+
+  const bridge = require(path.join(ROOT, 'lang', 'lib', 'quan-bridge'));
+  assert.strictEqual(bridge.QUAN_COMMANDS.length, 37, 'Quan pocket 命令数变了');
+  for (const command of bridge.QUAN_COMMANDS) {
+    const expected = 'context_pocket_pocket_' + command.tokens.join('_').replace(/-/g, '_');
+    assert.strictEqual(command.toolName, expected, command.label + ' 的工具名不符合命名规则');
+  }
+
+  const expectedTools = cliCommands
+    .filter((command) => command !== 'pocket')
+    .map((command) => 'context_pocket_' + command)
+    .concat(bridge.QUAN_TOOLS.map((tool) => tool.name));
+  assert.strictEqual(expectedTools.length, 48, '预期工具数应为 11 个工作区工具 + 37 个 pocket 工具');
+  assert.strictEqual(new Set(expectedTools).size, 48, '工具名重复：' + expectedTools.join(', '));
+
+  const child = spawnSync(process.execPath, [MCP], {
+    cwd: workspace,
+    input: [
+      { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05' } },
+      { jsonrpc: '2.0', id: 2, method: 'tools/list' },
+    ].map((r) => JSON.stringify(r)).join('\n') + '\n',
+    encoding: 'utf-8',
+    timeout: 15000,
+  });
+  assert.strictEqual(child.status, 0, child.stderr);
+  const messages = child.stdout.split('\n').filter(Boolean).map((line) => JSON.parse(line));
+  const actualTools = messages[1].result.tools.map((tool) => tool.name);
+  assert.deepStrictEqual(actualTools.slice().sort(), expectedTools.slice().sort(),
+    'MCP 工具面与 CLI 命令面不对称');
+
+  const edition = JSON.parse(fs.readFileSync(path.join(ROOT, 'lang', 'edition.json'), 'utf8'));
+  assert.strictEqual(edition.commands, cliCommands.length, 'edition.json 的命令数与 CLI 不一致');
+  assert.strictEqual(edition.tools, actualTools.length, 'edition.json 的工具数与 MCP 不一致');
+  for (const tool of messages[1].result.tools) {
+    assert.ok(tool.description && tool.description.length > 20, tool.name + ' 缺少描述');
+  }
+});
+
+test('yuan: context --schema reports the two-layer graph contract without writing', () => {
+  const workspace = tmpProject('yuan-context-schema');
+  const api = makePocketIn(workspace, 'api');
+  addTurn(api.pocketDir, 'schema seed');
+  parseJson(runLang(['workspace', 'init', '--name', 'schema', '--json'], workspace));
+  parseJson(runLang(['workspace', 'add', 'api', api.projectDir, '--json'], workspace));
+  const cachePath = path.join(workspace, '.contextpocket', 'workspace-graph.json');
+
+  const before = parseJson(runLang(['context', '--schema', '--json'], workspace));
+  assert.strictEqual(before.ok, true);
+  assert.strictEqual(before.schema, 'workspace-graph/v5');
+  assert.strictEqual(before.version, 'workspace-graph/v5');
+  assert.strictEqual(before.collected, false, '--schema 只读描述，不收集图');
+  assert.strictEqual(before.migrated, true, 'v5 起工作区图就是 node-graph/v4 投影');
+  assert.deepStrictEqual(before.pockets, ['api']);
+  assert.strictEqual(before.cache.exists, false);
+  // 两层必须分开声明：规范层进图根，注记层不进。
+  assert.deepStrictEqual(before.layers.canonical.nodes, ['Event', 'Claim', 'Evidence', 'File']);
+  assert.strictEqual(before.layers.canonical.graphRoot, true);
+  assert.deepStrictEqual(before.layers.annotation.nodes, ['tag', 'pref', 'K']);
+  assert.strictEqual(before.layers.annotation.graphRoot, false);
+  assert.ok(before.vocabulary.nodes.includes('Event'), JSON.stringify(before.vocabulary.nodes));
+  assert.ok(before.vocabulary.nodes.includes('pref'));
+  assert.ok(before.vocabulary.edges.includes('temporal-near'), JSON.stringify(before.vocabulary.edges));
+  assert.strictEqual(fs.existsSync(cachePath), false, 'context --schema 不能顺手建缓存');
+
+  parseJson(runLang(['context', '--expand', '1', '--max-tokens', '2000', '--json'], workspace));
+  assert.ok(fs.existsSync(cachePath), 'context --expand 1 应建立工作区图缓存');
+
+  const after = parseJson(runLang(['context', '--schema', '--json'], workspace));
+  assert.strictEqual(after.cache.exists, true);
+  assert.strictEqual(after.cache.version, 'workspace-graph/v5');
+  assert.strictEqual(after.cache.stale, false);
+  assert.ok(after.cache.nodes >= 1, JSON.stringify(after.cache));
+  // 观测到的类型必须落在声明里：词汇表写漏会在这里红。
+  const declaredNodes = new Set(after.vocabulary.nodes);
+  const declaredEdges = new Set(after.vocabulary.edges);
+  for (const type of Object.keys(after.cache.byNodeType || {})) {
+    assert.ok(declaredNodes.has(type), '节点类型 ' + type + ' 不在声明的词汇表里');
+  }
+  for (const type of Object.keys(after.cache.byEdgeType || {})) {
+    assert.ok(declaredEdges.has(type), '边类型 ' + type + ' 不在声明的词汇表里');
+  }
+
+  const human = runLang(['context', '--schema'], workspace);
+  assert.strictEqual(human.code, 0, human.stderr);
+  assert.match(human.stdout, /workspace-graph\/v5/);
+  assert.match(human.stdout, /collected: false/);
+  assert.match(human.stdout, /temporal-near/);
+
+  const child = spawnSync(process.execPath, [MCP], {
+    cwd: workspace,
+    input: [
+      { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05' } },
+      { jsonrpc: '2.0', id: 2, method: 'tools/call', params: {
+        name: 'context_pocket_context', arguments: { action: 'schema' },
+      } },
+    ].map((r) => JSON.stringify(r)).join('\n') + '\n',
+    encoding: 'utf-8',
+    timeout: 15000,
+  });
+  assert.strictEqual(child.status, 0, child.stderr);
+  const messages = child.stdout.split('\n').filter(Boolean).map((line) => JSON.parse(line));
+  const mcpSchema = JSON.parse(messages[1].result.content[0].text);
+  assert.strictEqual(mcpSchema.schema, after.schema, 'MCP 与 CLI 的 schema 标识必须一致');
+  assert.strictEqual(mcpSchema.collected, false);
+  assert.deepStrictEqual(mcpSchema.vocabulary.nodes, after.vocabulary.nodes);
+});
+
+test('yuan: workspace graph declares a string schema and orders by code point', () => {
+  const workspace = tmpProject('yuan-graph-v4');
+  const api = makePocketIn(workspace, 'api');
+  addTurn(api.pocketDir, 'first');
+  addTurn(api.pocketDir, 'second');
+  parseJson(runLang(['workspace', 'init', '--name', 'g4', '--json'], workspace));
+  parseJson(runLang(['workspace', 'add', 'api', api.projectDir, '--json'], workspace));
+
+  parseJson(runLang(['context', '--expand', '1', '--max-tokens', '4000', '--json'], workspace));
+  const cachePath = path.join(workspace, '.contextpocket', 'workspace-graph.json');
+  const firstBytes = fs.readFileSync(cachePath);
+  const first = JSON.parse(firstBytes.toString('utf8'));
+  assert.strictEqual(first.version, 'workspace-graph/v5', '缓存必须写字符串 schema');
+  assert.ok(!('schema' in first) || first.schema === first.version);
+
+  const { compareByCodePoint } = require(path.join(ROOT, 'lang', 'lib', 'graph-primitives'));
+  const ids = first.nodes.map((node) => node.id);
+  assert.deepStrictEqual(ids, ids.slice().sort(compareByCodePoint), '节点必须按码点序写盘');
+  const edgeKeys = first.edges.map((edge) => [edge.from, edge.to, String(edge.type)]);
+  const sortedEdgeKeys = edgeKeys.slice().sort((a, b) => compareByCodePoint(a[0], b[0])
+    || compareByCodePoint(a[1], b[1]) || compareByCodePoint(a[2], b[2]));
+  assert.deepStrictEqual(edgeKeys, sortedEdgeKeys, '边必须按 from/to/type 的码点序写盘');
+
+  // 同一源第二次构建：不重写缓存，字节必须完全一致（时间戳也不许动）。
+  parseJson(runLang(['context', '--expand', '1', '--max-tokens', '4000', '--json'], workspace));
+  assert.ok(firstBytes.equals(fs.readFileSync(cachePath)), '没有源变化时不应重写 workspace-graph.json');
+
+  // 旧整数版本 3 必须被识别并重建，不做静默兼容。
+  const legacy = JSON.parse(firstBytes.toString('utf8'));
+  legacy.version = 3;
+  fs.writeFileSync(cachePath, JSON.stringify(legacy, null, 2) + '\n', 'utf8');
+  parseJson(runLang(['context', '--expand', '1', '--max-tokens', '4000', '--json'], workspace));
+  const rebuilt = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
+  assert.strictEqual(rebuilt.version, 'workspace-graph/v5', '旧整数版本缓存必须被重建成 v5');
+  assert.deepStrictEqual(rebuilt.nodes.map((n) => n.id), ids, '重建后的节点集合不能变');
+
+  // 比较器本身：码点序，不是 UTF-16 码元序，也不受 ICU 影响。
+  assert.deepStrictEqual(['b', 'A', 'a', 'T2', 'T10'].sort(compareByCodePoint), ['A', 'T10', 'T2', 'a', 'b']);
+  assert.strictEqual(compareByCodePoint('\u{1F600}', '\uFFFF'), 1, '代理对必须按码点排');
+  assert.strictEqual(compareByCodePoint(null, 'a'), -1);
+  assert.strictEqual(compareByCodePoint('a', 'a'), 0);
+});
+
+test('yuan: workspace graph reports per-pocket store status without rebuilding', () => {
+  const workspace = tmpProject('yuan-ws-graph-status');
+  const api = makePocketIn(workspace, 'api');
+  const web = makePocketIn(workspace, 'web');
+  addTurn(api.pocketDir, 'status seed one');
+  addTurn(web.pocketDir, 'status seed two');
+  parseJson(runLang(['workspace', 'init', '--name', 'g5', '--json'], workspace));
+  parseJson(runLang(['workspace', 'add', 'api', api.projectDir, '--json'], workspace));
+  parseJson(runLang(['workspace', 'add', 'web', web.projectDir, '--json'], workspace));
+  const storeDir = path.join(api.pocketDir, 'assets', 'graph');
+
+  // 1) 一个缓存都没有：两个 missing，但不算失败，且绝不许代为建缓存。
+  const empty = runLang(['workspace', 'graph', '--json'], workspace);
+  assert.strictEqual(empty.code, 0, empty.stderr);
+  const emptyJson = parseJson(empty);
+  assert.strictEqual(emptyJson.ok, true);
+  assert.deepStrictEqual(emptyJson.pockets.map((p) => p.status), ['missing', 'missing']);
+  assert.strictEqual(emptyJson.summary.missing, 2);
+  assert.strictEqual(fs.existsSync(storeDir), false, 'workspace graph 不能顺手建缓存');
+
+  // 2) 只给 api 建 store：api fresh、web missing，数字必须与 pocket 侧 rebuild 一致。
+  const rebuilt = parseJson(runLang(['pocket', 'api', 'graph', 'rebuild', '--json'], workspace));
+  assert.strictEqual(rebuilt.ok, true, JSON.stringify(rebuilt));
+  const fresh = parseJson(runLang(['workspace', 'graph', '--json'], workspace));
+  assert.deepStrictEqual(fresh.pockets.map((p) => p.status), ['fresh', 'missing']);
+  assert.strictEqual(fresh.pockets[0].nodes, rebuilt.store.nodes);
+  assert.strictEqual(fresh.pockets[0].edges, rebuilt.store.edges);
+  assert.strictEqual(fresh.pockets[0].graphRoot, rebuilt.store.graphRoot);
+  assert.strictEqual(fresh.pockets[0].leafCount, rebuilt.store.leafCount);
+
+  // 3) --deep 复用同一套校验：fresh 的叶重算必须过，missing 不报失败。
+  const deep = parseJson(runLang(['workspace', 'graph', '--deep', '--json'], workspace));
+  assert.strictEqual(deep.pockets[0].deep.ok, true);
+  assert.strictEqual(deep.pockets[0].deep.status, 'fresh');
+  assert.strictEqual(deep.pockets[1].deep.status, 'missing');
+  assert.strictEqual(deep.ok, true);
+
+  // 4) 改源文件 → stale，仍是只读、ok 不为 false。
+  fs.appendFileSync(path.join(api.pocketDir, 'log.md'), '\n<!-- stale probe -->\n', 'utf8');
+  const stale = parseJson(runLang(['workspace', 'graph', '--json'], workspace));
+  assert.strictEqual(stale.pockets[0].status, 'stale');
+  assert.ok(stale.pockets[0].reason, 'stale 必须给出原因');
+  assert.strictEqual(stale.ok, true, 'stale 不是失败');
+
+  // 5) 段文件被改坏 → corrupt，exit 1、ok:false。
+  parseJson(runLang(['pocket', 'api', 'graph', 'rebuild', '--json'], workspace));
+  fs.appendFileSync(path.join(storeDir, 'nodes.bin'), Buffer.from([0x20]));
+  const corrupt = runLang(['workspace', 'graph', '--json'], workspace);
+  assert.strictEqual(corrupt.code, 1, 'corrupt 必须以非 0 退出');
+  const corruptJson = parseJson(corrupt);
+  assert.strictEqual(corruptJson.ok, false);
+  assert.strictEqual(corruptJson.pockets[0].status, 'corrupt');
+  assert.ok(corruptJson.pockets[0].issues.length > 0);
+
+  // 6) MCP 与 CLI 同源：同一个 action=graph 返回同一 summary（这里趁 store 还是坏的）。
+  const child = spawnSync(process.execPath, [MCP], {
+    cwd: workspace,
+    input: [
+      { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05' } },
+      { jsonrpc: '2.0', id: 2, method: 'tools/call', params: {
+        name: 'context_pocket_workspace', arguments: { action: 'graph', deep: true },
+      } },
+    ].map((r) => JSON.stringify(r)).join('\n') + '\n',
+    encoding: 'utf-8',
+    timeout: 15000,
+  });
+  assert.strictEqual(child.status, 0, child.stderr);
+  const messages = child.stdout.split('\n').filter(Boolean).map((line) => JSON.parse(line));
+  const result = messages[1].result;
+  assert.notStrictEqual(result.isError, true, JSON.stringify(result));
+  const mcp = JSON.parse(result.content[0].text);
+  assert.strictEqual(mcp.ok, false, 'MCP 必须同样报出 corrupt');
+  assert.deepStrictEqual(mcp.summary, corruptJson.summary);
+  assert.deepStrictEqual(mcp.pockets.map((p) => p.status), corruptJson.pockets.map((p) => p.status));
+});
+
+test('yuan: workspace overlap reports cross-pocket assertions read-only', () => {
+  const workspace = tmpProject('yuan-ws-overlap');
+  const api = makePocketIn(workspace, 'api');
+  const web = makePocketIn(workspace, 'web');
+  const offline = '必须支持离线模式，断网时也能查询本地缓存数据';
+  const latency = '所有接口必须在 200ms 内返回';
+  writer.addRequirement(api.pocketDir, { text: offline });
+  writer.addRequirement(web.pocketDir, { text: offline });
+  writer.addRequirement(api.pocketDir, { text: latency });
+  writer.addRequirement(web.pocketDir, { text: latency });
+  writer.addDecision(web.pocketDir, { title: '使用 SQLite 作为本地缓存', decision: '不引入 Redis' });
+  parseJson(runLang(['workspace', 'init', '--name', 'ov', '--json'], workspace));
+  parseJson(runLang(['workspace', 'add', 'api', api.projectDir, '--json'], workspace));
+  parseJson(runLang(['workspace', 'add', 'web', web.projectDir, '--json'], workspace));
+
+  const result = runLang(['workspace', 'overlap', '--json'], workspace);
+  assert.strictEqual(result.code, 0, result.stderr);
+  const json = parseJson(result);
+  assert.strictEqual(json.ok, true, JSON.stringify(json));
+  assert.strictEqual(json.action, 'overlap');
+  assert.strictEqual(json.threshold, 0.85);
+  assert.strictEqual(json.limit, 20);
+  assert.deepStrictEqual(json.pockets, [{ name: 'api', assertions: 2 }, { name: 'web', assertions: 3 }]);
+  assert.deepStrictEqual(json.skipped, []);
+  assert.strictEqual(json.total, 2, '两条同文需求应各成一对');
+  assert.strictEqual(json.truncated, false);
+  assert.match(json.note, /not evidence/);
+  for (const pair of json.pairs) {
+    assert.strictEqual(pair.a, 'api');
+    assert.strictEqual(pair.b, 'web');
+    assert.strictEqual(pair.typeA, 'Claim');
+    assert.strictEqual(pair.typeB, 'Claim');
+    assert.strictEqual(pair.jaccard, 1);
+    assert.strictEqual(pair.minhash, 1);
+    assert.ok(pair.confirmed, '精确复核通过必须标 confirmed');
+    assert.strictEqual(pair.idA, pair.idB, '同文 Claim 的内容哈希 id 相同');
+  }
+  const ids = json.pairs.map((pair) => pair.idA);
+  const { compareByCodePoint } = require(path.join(ROOT, 'lang', 'lib', 'graph-primitives'));
+  assert.deepStrictEqual(ids, ids.slice().sort(compareByCodePoint), '输出必须按 idA 码点序');
+  assert.ok(!ids.some((id) => id.indexOf('event:adr:') === 0), '只有单边的 ADR 不成对');
+
+  // 只读：既不建单口袋 store，也不建工作区图缓存。
+  assert.strictEqual(fs.existsSync(path.join(api.pocketDir, 'assets', 'graph')), false, 'overlap 不能建 store 缓存');
+  assert.strictEqual(fs.existsSync(path.join(web.pocketDir, 'assets', 'graph')), false, 'overlap 不能建 store 缓存');
+  assert.strictEqual(fs.existsSync(path.join(workspace, '.contextpocket', 'workspace-graph.json')), false,
+    'overlap 不能建工作区图缓存');
+
+  // 确定性：同一快照两次输出逐字节一致。
+  const again = runLang(['workspace', 'overlap', '--json'], workspace);
+  assert.strictEqual(again.stdout, result.stdout, '同一快照下报告必须逐字节稳定');
+
+  // 截断：limit 只影响展示，total 与 truncated 如实报。
+  const limited = parseJson(runLang(['workspace', 'overlap', '--limit', '1', '--json'], workspace));
+  assert.strictEqual(limited.pairs.length, 1);
+  assert.strictEqual(limited.total, 2);
+  assert.strictEqual(limited.truncated, true);
+  const all = parseJson(runLang(['workspace', 'overlap', '--limit', '0', '--json'], workspace));
+  assert.strictEqual(all.pairs.length, 2);
+  assert.strictEqual(all.truncated, false);
+
+  // 人类可读必须把"检索辅助、非证据"写在标题里。
+  const human = runLang(['workspace', 'overlap'], workspace);
+  assert.strictEqual(human.code, 0, human.stderr);
+  assert.match(human.stdout, /retrieval aid, not evidence/);
+  assert.match(human.stdout, /confirmed/);
+
+  // MCP 同源：action=overlap + limit 与 CLI 同 summary。
+  const child = spawnSync(process.execPath, [MCP], {
+    cwd: workspace,
+    input: [
+      { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05' } },
+      { jsonrpc: '2.0', id: 2, method: 'tools/call', params: {
+        name: 'context_pocket_workspace', arguments: { action: 'overlap', limit: 1 },
+      } },
+    ].map((r) => JSON.stringify(r)).join('\n') + '\n',
+    encoding: 'utf-8',
+    timeout: 15000,
+  });
+  assert.strictEqual(child.status, 0, child.stderr);
+  const messages = child.stdout.split('\n').filter(Boolean).map((line) => JSON.parse(line));
+  const mcpResult = messages[1].result;
+  assert.notStrictEqual(mcpResult.isError, true, JSON.stringify(mcpResult));
+  const mcp = JSON.parse(mcpResult.content[0].text);
+  assert.strictEqual(mcp.total, 2);
+  assert.strictEqual(mcp.pairs.length, 1);
+  assert.strictEqual(mcp.truncated, true);
+  assert.deepStrictEqual(mcp.pockets, json.pockets);
+});
+
 test('yuan: workspace add can bootstrap a new pocket before registering it', () => {
   const workspace = tmpProject('yuan-bootstrap-pocket');
   const project = path.join(workspace, 'new-project');
@@ -155,8 +599,8 @@ test('yuan: workspace manifest registers pockets by relative path and qualified 
   addTurn(web.pocketDir, 'web layout');
 
   const version = parseJson(runLang(['version', '--json'], workspace));
-  assert.strictEqual(version.version, '3.7');
-  assert.strictEqual(version.display, '3.7-yuan');
+  assert.strictEqual(version.version, '3.8');
+  assert.strictEqual(version.display, '3.8-yuan');
   assert.strictEqual(version.edition, 'yuan');
 
   assert.strictEqual(parseJson(runLang(['workspace', 'init', '--name', 'payments', '--json'], workspace)).name, 'payments');
@@ -1107,8 +1551,9 @@ test('yuan: context --expand follows cross-pocket x-refs and caches the workspac
   assert.ok(expanded.sources.graph.neighbors >= 1, JSON.stringify(expanded.sources.graph));
   assert.ok(expanded.sources.graph.crossPocketEdges >= 1, JSON.stringify(expanded.sources.graph));
   assert.ok(expanded.content.includes('### Graph'), expanded.content);
-  assert.ok(expanded.content.includes('- web:T1 · web endpoint (1 hop, cross)'), expanded.content);
-  assert.ok(expanded.content.includes('Path: api:T1 → x-ref → web:T1 [api:T1 · 2026-11-02]'),
+  // 收编后 id 是 v4 形态：pocket:event:T<n>。测试锁住形态，防止静默回退。
+  assert.ok(expanded.content.includes('- web:event:T1 · web endpoint (1 hop, cross)'), expanded.content);
+  assert.ok(expanded.content.includes('Path: api:event:T1 → x-ref → web:event:T1 [api:event:T1 · 2026-11-02]'),
     expanded.content);
 
   assert.ok(fs.existsSync(cachePath), '--expand 必须建立工作区图缓存');
@@ -1124,12 +1569,15 @@ test('yuan: context --expand follows cross-pocket x-refs and caches the workspac
   assert.ok(tight.trimmed.includes('Related'), JSON.stringify(tight.trimmed));
   assert.ok(!tight.content.includes('### Graph'), 'Graph 必须随 Related 一起被裁掉：' + tight.content);
   const cache = JSON.parse(fs.readFileSync(cachePath, 'utf-8'));
-  assert.strictEqual(cache.version, 3);
+  assert.strictEqual(cache.version, 'workspace-graph/v5');
   assert.deepStrictEqual(cache.pockets.api.crossRefs, [
     { fromT: 1, toPocket: 'web', toT: 1, date: '2026-11-02' },
   ]);
   assert.ok(cache.edges.some((edge) => edge.type === 'x-ref'
-    && edge.from === 'api:T1' && edge.to === 'web:T1'), JSON.stringify(cache.edges));
+    && edge.from === 'api:event:T1' && edge.to === 'web:event:T1'), JSON.stringify(cache.edges));
+  // 两层必须可分辨：规范层参与图根，注记层不参与。
+  assert.ok(cache.nodes.every((node) => node.layer === 'canonical' || node.layer === 'annotation'),
+    '每个节点都要声明自己在哪一层');
 
   const status = parseJson(runLang(['workspace', 'status', '--json'], workspace));
   assert.strictEqual(status.health.graph.present, true, JSON.stringify(status.health));
@@ -1147,14 +1595,14 @@ test('yuan: context --expand follows cross-pocket x-refs and caches the workspac
     '--expand', '1', '--as-of', '2026-10-31', '--json',
   ], workspace));
   assert.strictEqual(before.sources.graph.asOf, '2026-10-31');
-  assert.ok(!before.content.includes('web:T1'), 'as-of 之前的节点不能出现：' + before.content);
+  assert.ok(!before.content.includes('web:event:T1'), 'as-of 之前的节点不能出现：' + before.content);
 
   const atRef = parseJson(runLang([
     'context', 'build', '--max-tokens', '50000', '--query', 'calls',
     '--expand', '1', '--as-of', 'web:T2', '--json',
   ], workspace));
   assert.strictEqual(atRef.sources.graph.asOf, '2026-11-03', 'pocket:Tn 必须用该轮 WHEN 解析');
-  assert.ok(atRef.content.includes('web:T1'), atRef.content);
+  assert.ok(atRef.content.includes('web:event:T1'), atRef.content);
 
   const asOfOnly = runLang(['context', 'build', '--as-of', '2026-11-02', '--json'], workspace);
   assert.strictEqual(asOfOnly.code, 1);
@@ -1182,6 +1630,25 @@ test('yuan: context --expand follows cross-pocket x-refs and caches the workspac
   assert.ok(refreshed.content.includes('### Graph'), refreshed.content);
   const freshAgain = parseJson(runLang(['workspace', 'status', '--json'], workspace));
   assert.strictEqual(freshAgain.health.graph.fresh, true, JSON.stringify(freshAgain.health.graph));
+
+  const workspaceGraph = require(path.join(ROOT, 'lang', 'lib', 'workspace-graph'));
+  const corrupted = JSON.parse(fs.readFileSync(cachePath, 'utf-8'));
+  const claimId = 'web:claim:forbidden-target';
+  corrupted.nodes.push({ id: claimId, type: 'Claim' });
+  const xRef = corrupted.edges.find((edge) => edge.type === 'x-ref');
+  assert.ok(xRef, 'fixture must contain an x-ref edge');
+  xRef.to = claimId;
+  fs.writeFileSync(cachePath, JSON.stringify(corrupted));
+  assert.strictEqual(workspaceGraph.readWorkspaceGraph(workspace), null,
+    'cached x-ref edges must not target Claim nodes');
+
+  const recovered = parseJson(runLang([
+    'context', 'build', '--max-tokens', '50000', '--query', 'calls', '--expand', '1', '--json',
+  ], workspace));
+  assert.ok(recovered.content.includes('### Graph'), recovered.content);
+  const repaired = JSON.parse(fs.readFileSync(cachePath, 'utf-8'));
+  assert.ok(repaired.edges.some((edge) => edge.type === 'x-ref' && edge.to === 'web:event:T1'),
+    'invalid cache must rebuild its valid Event target');
 });
 
 test('yuan: workspace graph rebuilds only changed pockets and counts dangling refs', () => {
@@ -1232,6 +1699,110 @@ test('yuan: workspace graph rebuilds only changed pockets and counts dangling re
   const forced = wg.ensureWorkspaceGraph(workspace, { force: true });
   assert.strictEqual(forced.cacheStatus, 'rebuilt');
   assert.deepStrictEqual(forced.rebuiltPockets, ['api', 'web']);
+});
+
+test('yuan: pocketSignature hashes source content, not mtime or size', () => {
+  const workspace = tmpProject('yuan-sig');
+  const api = makePocketIn(workspace, 'api');
+  addTurn(api.pocketDir, 'sig turn', { when: '2026-11-02', tags: ['auth'] });
+
+  const wg = require(path.join(ROOT, 'lang', 'lib', 'workspace-graph'));
+  const logPath = path.join(api.pocketDir, 'log.md');
+
+  const FIXED = new Date('2026-11-02T00:00:00.000Z');
+  const beforeText = fs.readFileSync(logPath, 'utf-8');
+  const afterText = beforeText.replace('[auth]', '[autx]');
+  assert.notStrictEqual(afterText, beforeText, 'fixture must contain the [auth] tag header');
+  assert.strictEqual(Buffer.byteLength(afterText, 'utf-8'), Buffer.byteLength(beforeText, 'utf-8'),
+    'the mutation must keep the byte size identical, otherwise a size-based fence would catch it');
+
+  fs.utimesSync(logPath, FIXED, FIXED);
+  const before = wg.pocketSignature(api.pocketDir);
+  const beforeStat = fs.statSync(logPath);
+
+  fs.writeFileSync(logPath, afterText, 'utf-8');
+  fs.utimesSync(logPath, FIXED, FIXED);
+  const afterStat = fs.statSync(logPath);
+
+  // 旧栅栏的两个输入都完全没变 —— 这正是它会漏掉的那种改动。
+  assert.strictEqual(afterStat.size, beforeStat.size, 'size must stay identical');
+  assert.strictEqual(afterStat.mtimeMs, beforeStat.mtimeMs, 'mtime must stay identical');
+
+  const after = wg.pocketSignature(api.pocketDir);
+  assert.match(before['log.md'], /^sha256:[0-9a-f]{64}$/, 'signature must be a content hash');
+  assert.match(after['log.md'], /^sha256:[0-9a-f]{64}$/, 'signature must be a content hash');
+  assert.notStrictEqual(after['log.md'], before['log.md'],
+    'same size + same mtime but different content must change the signature');
+  assert.strictEqual(after['decisions.md'], before['decisions.md'],
+    'untouched source files keep their hash');
+  assert.strictEqual(after['knowledge.md'], 'missing', 'missing sources stay "missing", never a fabricated hash');
+
+  // 同一份内容再算一次，签名必须逐字相同（可复核的身份）。
+  assert.deepStrictEqual(wg.pocketSignature(api.pocketDir), after);
+});
+
+test('yuan: workspace graph cache invalidates when content changes but size and mtime do not', () => {
+  const workspace = tmpProject('yuan-graph-fence');
+  const api = makePocketIn(workspace, 'api');
+  const web = makePocketIn(workspace, 'web');
+  addTurn(api.pocketDir, 'fence turn', { when: '2026-11-02', tags: ['auth'] });
+  addTurn(web.pocketDir, 'untouched turn', { when: '2026-11-02', tags: ['auth'] });
+
+  parseJson(runLang(['workspace', 'init', '--name', 'fence', '--json'], workspace));
+  parseJson(runLang(['workspace', 'add', 'api', api.projectDir, '--json'], workspace));
+  parseJson(runLang(['workspace', 'add', 'web', web.projectDir, '--json'], workspace));
+
+  const wg = require(path.join(ROOT, 'lang', 'lib', 'workspace-graph'));
+
+  // 把所有源文件的 mtime 钉死在同一时刻：「mtime 没变」因此是一个可断言的事实，
+  // 而不是「大概没变」。
+  const FIXED = new Date('2026-11-02T00:00:00.000Z');
+  for (const pocket of [api, web]) {
+    for (const name of wg.WORKSPACE_GRAPH_SOURCE_FILES) {
+      const file = path.join(pocket.pocketDir, name);
+      if (fs.existsSync(file)) fs.utimesSync(file, FIXED, FIXED);
+    }
+  }
+
+  const built = wg.ensureWorkspaceGraph(workspace);
+  assert.strictEqual(built.cacheStatus, 'rebuilt');
+  assert.ok(built.graph.nodes.some((node) => node.id === 'api:tag:auth'),
+    'fixture must produce the auth tag node: ' + built.graph.nodes.map((node) => node.id).join(', '));
+  assert.strictEqual(wg.ensureWorkspaceGraph(workspace).cacheStatus, 'fresh');
+
+  const logPath = path.join(api.pocketDir, 'log.md');
+  const beforeText = fs.readFileSync(logPath, 'utf-8');
+  const beforeStat = fs.statSync(logPath);
+  const afterText = beforeText.replace('[auth]', '[autx]');
+  assert.notStrictEqual(afterText, beforeText, 'fixture must contain the [auth] tag header');
+
+  fs.writeFileSync(logPath, afterText, 'utf-8');
+  fs.utimesSync(logPath, FIXED, FIXED);
+  const afterStat = fs.statSync(logPath);
+  assert.strictEqual(afterStat.size, beforeStat.size, 'size must stay identical');
+  assert.strictEqual(afterStat.mtimeMs, beforeStat.mtimeMs, 'mtime must stay identical');
+
+  // 只读检查也必须看穿这次改动。
+  const inspected = wg.inspectWorkspaceGraph(workspace);
+  assert.strictEqual(inspected.fresh, false, 'content-hash fence must report the cache stale');
+  assert.deepStrictEqual(inspected.stalePockets, ['api'], JSON.stringify(inspected));
+
+  const rebuilt = wg.ensureWorkspaceGraph(workspace);
+  assert.strictEqual(rebuilt.cacheStatus, 'partial', 'only the changed pocket may be rebuilt');
+  assert.deepStrictEqual(rebuilt.rebuiltPockets, ['api'], 'web must be reused from the cache');
+  const ids = rebuilt.graph.nodes.map((node) => node.id);
+  assert.ok(!ids.includes('api:tag:auth'), 'the stale tag node must be gone: ' + ids.join(', '));
+  assert.ok(ids.includes('api:tag:autx'), 'the new tag node must be present: ' + ids.join(', '));
+  assert.ok(ids.includes('web:tag:auth'), 'the untouched pocket keeps its nodes: ' + ids.join(', '));
+
+  // 增量结果必须与全量逐字节一致（不变量 2）。比的是序列化后的字节：
+  // 缓存里的节点是 JSON 往返过的（`status: undefined` 这类键在写盘时已经消失），
+  // 而全量重建的节点还带着它 —— deepStrictEqual 会把这两者判成不同，
+  // 那不是增量算错了，那是两种内存形状的差别。
+  const full = wg.ensureWorkspaceGraph(workspace, { force: true });
+  assert.strictEqual(JSON.stringify(full.graph), JSON.stringify(rebuilt.graph),
+    'incremental result must be byte-identical to the full rebuild');
+  assert.strictEqual(wg.inspectWorkspaceGraph(workspace).fresh, true);
 });
 
 test('yuan: --graph-edges traverses duplicate / shared-file / tag / near derived edges', () => {
@@ -1293,7 +1864,7 @@ test('yuan: --graph-edges traverses duplicate / shared-file / tag / near derived
   assert.ok(!plain.content.includes('web:file:src/shared.js'), plain.content);
   assert.ok(!plain.content.includes('web:tag:auth'), plain.content);
   assert.ok(!plain.content.includes('web:pref:reviewer'), plain.content);
-  assert.ok(!plain.content.includes('web:T1 · web shared work'), plain.content);
+  assert.ok(!plain.content.includes('web:event:T1 · web shared work'), plain.content);
 
   const shared = parseJson(runLang([
     'context', 'build', '--max-tokens', '50000', '--query', 'only',
@@ -1310,7 +1881,7 @@ test('yuan: --graph-edges traverses duplicate / shared-file / tag / near derived
     '--expand', '2', '--graph-edges', 'near', '--graph-near-days', '1', '--json',
   ], workspace));
   assert.strictEqual(nearOne.sources.graph.derivedEdges, 0, JSON.stringify(nearOne.sources.graph));
-  assert.ok(!nearOne.content.includes('web:T1 · web shared work'), nearOne.content);
+  assert.ok(!nearOne.content.includes('web:event:T1 · web shared work'), nearOne.content);
 
   const all = parseJson(runLang([
     'context', 'build', '--max-tokens', '50000', '--query', 'only',
@@ -1321,7 +1892,7 @@ test('yuan: --graph-edges traverses duplicate / shared-file / tag / near derived
   assert.ok(all.content.includes('web:file:src/shared.js'), all.content);
   assert.ok(all.content.includes('web:tag:auth'), all.content);
   assert.ok(all.content.includes('web:pref:reviewer'), all.content);
-  assert.ok(all.content.includes('web:T1 · web shared work'), all.content);
+  assert.ok(all.content.includes('web:event:T1 · web shared work'), all.content);
   assert.ok(all.content.includes('same-tag'), all.content);
   assert.ok(all.content.includes('duplicate-pref'), all.content);
   assert.ok(all.content.includes('temporal-near'), all.content);
@@ -1495,7 +2066,7 @@ test('yuan: MCP context accepts expand/asOf and returns graph neighbors', () => 
   assert.strictEqual(context.sources.graph.enabled, true, JSON.stringify(context.sources));
   assert.strictEqual(context.sources.graph.asOf, '2026-11-03');
   assert.ok(context.content.includes('### Graph'), context.content);
-  assert.ok(context.content.includes('web:T1'), context.content);
+  assert.ok(context.content.includes('web:event:T1'), context.content);
 });
 
 test('yuan: MCP workspace knowledge actions list/view/verify and context includes K', () => {
@@ -1583,3 +2154,212 @@ test('yuan: MCP workspace knowledge actions list/view/verify and context include
   assert.match(context.content, /### Knowledge/);
 });
 
+
+test('yuan: dual run on node-graph/v4 explains every difference', () => {
+  const dualrun = require(path.join(ROOT, 'scripts', 'dualrun-workspace'));
+  const fixture = dualrun.makeFixture();
+  let result;
+  try {
+    result = dualrun.report(fixture);
+  } finally {
+    fs.rmSync(fixture.root, { recursive: true, force: true });
+  }
+
+  assert.strictEqual(result.graphSchema, 'node-graph/v4');
+  // 收编的判据不是「计数接近」，是「每一条差异都有解释」。
+  assert.deepStrictEqual(result.alignment.unexplainedNodes, [],
+    '有无法解释的节点差异：' + JSON.stringify(result.alignment.unexplainedNodes));
+  assert.deepStrictEqual(result.edges.unexplained, [],
+    '有无法解释的边差异：' + JSON.stringify(result.edges.unexplained));
+  assert.deepStrictEqual(result.canonicalization.nodeFailures, [],
+    '候选节点过不了 v4 字段表：' + JSON.stringify(result.canonicalization.nodeFailures));
+  assert.deepStrictEqual(result.canonicalization.edgeFailures, [],
+    '候选边过不了 v4 字段表：' + JSON.stringify(result.canonicalization.edgeFailures));
+
+  // 规范层必须与「每口袋独立投影」逐条相同：多一个少一个都算漂移。
+  assert.strictEqual(result.alignment.candidateOnly, 0,
+    '规范层缺了候选侧的节点：' + JSON.stringify(result.alignment.candidateOnlyTypes));
+  assert.strictEqual(result.alignment.matched, result.candidate.nodes,
+    '对齐数必须等于每口袋投影的节点数：' + result.alignment.matched + ' vs ' + result.candidate.nodes);
+
+  // 注记层必须真的被夹具覆盖，否则「无差异」只是「没测到」。
+  assert.ok(result.alignment.annotationOnly >= 6,
+    '注记层节点太少，夹具没覆盖 tag / pref / K：' + result.alignment.annotationOnly);
+  for (const type of ['duplicate-adr', 'duplicate-req', 'duplicate-pref',
+    'shared-file', 'same-tag', 'temporal-near']) {
+    assert.ok(result.edges.derived.byType[type] > 0, '派生边缺组：' + type);
+  }
+  assert.ok(result.fixture.knowledgeNotes > 0, '夹具必须带知识笔记，K 节点与知识边才被测到');
+
+  // correction 是最后补上的类型：没有它，「SCHEMA_NODE_TYPES 里每个类型都有夹具」
+  // 就是一句没验过的话。更正块在 v4 里是 Event + corrects 边，不是独立类型。
+  assert.ok(result.candidate.nodeTypes.Event >= 9,
+    '更正块必须造出一个 Event：' + JSON.stringify(result.candidate.nodeTypes));
+  assert.ok((result.edges.mapped.corrects || 0) >= 1,
+    '更正块必须带 corrects 边：' + JSON.stringify(result.edges.mapped));
+});
+
+test('yuan: graph seeds and as-of resolve against the id shape of the graph in hand', () => {
+  const wg = require(path.join(ROOT, 'lang', 'lib', 'workspace-graph'));
+
+  // 两张同构但 id 形态不同的图：legacy 与 v4。种子必须跟着图走，不能自己拼 id。
+  const legacyGraph = { nodes: [
+    { id: 'api:T1', pocket: 'api', type: 'T', rawId: 'T1' },
+    { id: 'api:adr:ADR-1', pocket: 'api', type: 'ADR', rawId: 'adr:ADR-1' },
+    { id: 'api:req:R1', pocket: 'api', type: 'R', rawId: 'req:R1' },
+    { id: 'kb:K-0001', pocket: 'kb', type: 'K', rawId: 'K-0001' },
+  ] };
+  const v4Graph = { nodes: [
+    { id: 'api:event:T1', pocket: 'api', type: 'Event', legacyId: 'T1' },
+    { id: 'api:event:adr:ADR-1', pocket: 'api', type: 'Event', legacyId: 'adr:ADR-1' },
+    { id: 'api:event:req:R1', pocket: 'api', type: 'Event', legacyId: 'req:R1' },
+    { id: 'kb:K-0001', pocket: 'kb', type: 'K', rawId: 'K-0001' },
+  ] };
+
+  const rows = [
+    { pocket: 'api', id: 'T1', type: 'T' },
+    { pocket: 'api', id: 'ADR-1', type: 'ADR' },
+    { pocket: 'api', id: 'R1', type: 'R' },
+    { pocket: 'api', id: 'K-0001', type: 'K' },
+  ];
+  assert.deepStrictEqual(wg.seedIdsFromSearch(rows, legacyGraph),
+    ['api:T1', 'api:adr:ADR-1', 'api:req:R1', 'kb:K-0001']);
+  assert.deepStrictEqual(wg.seedIdsFromSearch(rows, v4Graph),
+    ['api:event:T1', 'api:event:adr:ADR-1', 'api:event:req:R1', 'kb:K-0001'],
+    'v4 图上的种子必须落在 event: 节点上，否则 --expand 会静默变空');
+
+  const status = { pockets: [{
+    ok: true, name: 'api',
+    recent: [{ id: 1 }], openRequirementTexts: [{ id: 1 }], adrTitles: [{ id: 1 }],
+  }] };
+  assert.deepStrictEqual(wg.seedIdsFromStatus(status, legacyGraph),
+    ['api:T1', 'api:req:R1', 'api:adr:ADR-1']);
+  assert.deepStrictEqual(wg.seedIdsFromStatus(status, v4Graph),
+    ['api:event:T1', 'api:event:req:R1', 'api:event:adr:ADR-1']);
+
+  // 图里没有的节点：退回 legacy 形态（查不到等于空，绝不会错指到别的节点）。
+  assert.deepStrictEqual(wg.seedIdsFromSearch([{ pocket: 'web', id: 'T9', type: 'T' }], v4Graph),
+    ['web:T9']);
+
+  // 知识来源：输入的两种形态都认，输出跟着正在构建的那张图。
+  assert.strictEqual(wg.knowledgeSourceNodeId('api:T5'), 'api:T5');
+  assert.strictEqual(wg.knowledgeSourceNodeId('api:event:T5'), 'api:T5');
+  assert.strictEqual(wg.knowledgeSourceNodeId('api:T5', 'v4'), 'api:event:T5');
+  assert.strictEqual(wg.knowledgeSourceNodeId('api:event:T5', 'v4'), 'api:event:T5');
+  assert.strictEqual(wg.knowledgeSourceNodeId('api:ADR-2', 'v4'), 'api:event:adr:ADR-2');
+  assert.strictEqual(wg.knowledgeSourceNodeId('api:file:src/a.js', 'v4'), 'api:file:src/a.js');
+  assert.strictEqual(wg.knowledgeSourceNodeId('nonsense'), null);
+});
+
+test('yuan: --as-of accepts both legacy and v4 turn ids', () => {
+  const workspace = tmpProject('yuan-asof-shapes');
+  const api = makePocketIn(workspace, 'api');
+  addTurn(api.pocketDir, 'asof turn', { when: '2026-11-02' });
+  parseJson(runLang(['workspace', 'init', '--name', 'asofws', '--json'], workspace));
+  parseJson(runLang(['workspace', 'add', 'api', api.projectDir, '--json'], workspace));
+
+  const wg = require(path.join(ROOT, 'lang', 'lib', 'workspace-graph'));
+  assert.strictEqual(wg.resolveAsOfDate(workspace, 'api:T1'), '2026-11-02');
+  assert.strictEqual(wg.resolveAsOfDate(workspace, 'api:event:T1'), '2026-11-02',
+    '收编后 id 变成 api:event:T1，--as-of 不能因此失效');
+  assert.strictEqual(wg.resolveAsOfDate(workspace, '2026-11-02'), '2026-11-02');
+  assert.throws(() => wg.resolveAsOfDate(workspace, 'api:T99'), /not found/);
+  assert.throws(() => wg.resolveAsOfDate(workspace, 'nope'), /--as-of must be/);
+});
+
+test('yuan: the workspace graph is a v4 projection and no longer derives the legacy vocabulary', () => {
+  const source = fs.readFileSync(path.join(ROOT, 'lang', 'lib', 'workspace-graph.js'), 'utf8');
+  // 收编的唯一硬判据：这两条 require 必须消失。用源码级锁，而不是「我记得删了」。
+  assert.ok(!/require\(['"]\.\/workspace['"]\)[^\n]*parsePocketAll/.test(source)
+    && !/parsePocketAll/.test(source), 'workspace-graph.js 仍在用 parsePocketAll');
+  assert.ok(!/deriveLinks/.test(source), 'workspace-graph.js 仍在用 deriveLinks');
+  // legacy 限定函数与 legacy 词汇表也必须一起消失，否则只是把 require 藏起来了。
+  assert.ok(!/function qualifyNode\b/.test(source), 'qualifyNode 未删除');
+  assert.ok(!/function qualifyEdge\b/.test(source), 'qualifyEdge 未删除');
+  assert.ok(!/function buildPreferenceNodes\b/.test(source), 'buildPreferenceNodes 未删除');
+  assert.ok(!/const NODE_TYPE = \{/.test(source), 'legacy NODE_TYPE 映射表未删除');
+  // 规范层必须来自 v4 投影，不是自己再派生一套。
+  assert.match(source, /createSnapshot\(/, '规范层必须走 createSnapshot().nodeGraph');
+  assert.match(source, /expandByDate/, '遍历必须复用 graph-core 的 expandByDate');
+
+  const nodeGraph = fs.readFileSync(path.join(ROOT, 'lang', 'lib', 'node-graph.js'), 'utf8');
+  // 两张图不许各自实现遍历：这两个文件里都不该出现 BFS 循环。
+  for (const [name, text] of [['workspace-graph.js', source], ['node-graph.js', nodeGraph]]) {
+    assert.ok(!/\bqueue\.push\(/.test(text), name + ' 里有自己的 BFS 队列');
+    assert.ok(!/visited\.has\(/.test(text), name + ' 里有自己的访问集合');
+  }
+});
+
+test('yuan: every mapping row in GRAPH-SCHEMAS has a witness in the built graph', () => {
+  const workspace = tmpProject('yuan-mapping-rows');
+  const api = makePocketIn(workspace, 'api');
+  addTurn(api.pocketDir, 'mapping seed', {
+    when: '2026-11-01', tags: ['arch'], action: ['Changed src/a.js'],
+  });
+  writer.addDecision(api.pocketDir, { title: '用倒排索引', decision: '倒排索引优先' });
+  writer.addRequirement(api.pocketDir, { text: '支持 token 刷新' });
+  writer.updatePreferences(api.pocketDir, { key: 'language', value: '中文' });
+  writer.updateIndexPrefCount(api.pocketDir);
+  parseJson(runLang(['workspace', 'init', '--name', 'mapping', '--json'], workspace));
+  parseJson(runLang(['workspace', 'add', 'api', api.projectDir, '--json'], workspace));
+
+  const wg = require(path.join(ROOT, 'lang', 'lib', 'workspace-graph'));
+  const graph = wg.ensureWorkspaceGraph(workspace).graph;
+  const byId = new Map(graph.nodes.map((node) => [node.id, node]));
+  const canonical = graph.nodes.filter((node) => node.layer === 'canonical');
+
+  // 规范层：T / ADR / R → Event，file → File，另加 Evidence。
+  const turn = byId.get('api:event:T1');
+  assert.ok(turn, 'T 必须映射成 api:event:T1');
+  assert.strictEqual(turn.type, 'Event');
+  assert.strictEqual(turn.legacyId, 'T1');
+  assert.strictEqual(turn.date, '2026-11-01', 'Event 的可读日期来自 WHEN');
+
+  const adr = byId.get('api:event:adr:ADR-1');
+  assert.ok(adr, 'ADR 必须映射成 api:event:adr:ADR-1');
+  assert.strictEqual(adr.type, 'Event');
+  assert.strictEqual(adr.legacyId, 'adr:ADR-1');
+  assert.strictEqual(adr.legacyType, 'decision');
+
+  const req = byId.get('api:event:req:R1');
+  assert.ok(req, '需求必须映射成 api:event:req:R1');
+  assert.strictEqual(req.legacyType, 'requirement');
+
+  const file = byId.get('api:file:src/a.js');
+  assert.ok(file, 'file 必须映射成同形 id');
+  assert.strictEqual(file.type, 'File');
+  assert.strictEqual(file.legacyId, 'file:src/a.js');
+
+  const evidence = canonical.filter((node) => node.type === 'Evidence');
+  assert.ok(evidence.length > 0, '每个源文档必须有 Evidence 节点');
+
+  // Claim：内容哈希 id，靠 provenance.node 回到来源 Event。
+  const claim = canonical.find((node) => node.type === 'Claim' && node.provenance
+    && node.provenance.node === 'adr:ADR-1');
+  assert.ok(claim, 'ADR 必须产出一条 Claim');
+  assert.strictEqual(claim.legacyId, null, 'Claim 没有 legacyId（id 是内容哈希）');
+
+  // 边：modifies → affects；Event → Claim 是 supports。
+  assert.ok(graph.edges.some((edge) => edge.type === 'affects'
+    && edge.from === 'api:event:T1' && edge.to === 'api:file:src/a.js'), 'modifies 必须改名为 affects');
+  assert.ok(graph.edges.some((edge) => edge.type === 'supports'
+    && edge.from === 'api:event:adr:ADR-1' && edge.to === claim.id), 'Event → Claim 必须是 supports');
+
+  // 注记层：tag / pref 存在但不在规范层；K 由工作区知识库产生（此夹具没有）。
+  const tag = byId.get('api:tag:arch');
+  assert.ok(tag, 'tag 节点必须存在（检索要用）');
+  assert.strictEqual(tag.layer, 'annotation');
+  const pref = byId.get('api:pref:language');
+  assert.ok(pref, 'pref 节点必须存在');
+  assert.strictEqual(pref.layer, 'annotation');
+  assert.strictEqual(pref.prefValue, '中文');
+  assert.ok(graph.edges.some((edge) => edge.type === 'updated-in'
+    && edge.from === 'api:pref:language' && edge.to === 'api:event:T1'),
+  'pref 的 updated-in 必须指向 v4 形态的 Event');
+
+  // 「不产生该类节点」：规范层里一个注记类型都不许有。
+  const allowed = new Set(['Event', 'Claim', 'Evidence', 'File']);
+  for (const node of canonical) {
+    assert.ok(allowed.has(node.type), '规范层出现注记类型：' + node.type + ' (' + node.id + ')');
+  }
+});

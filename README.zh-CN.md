@@ -1,14 +1,14 @@
-# ContextPocket 3.7
+# ContextPocket 3.8
 
 > **属于项目的 AI 编码记忆。** 把重要决策、证据和工作上下文留在仓库中，让不同会话、模型和工具都能接着做。
 
 [English](README.md) · [文档](docs/) · [更新日志](CHANGELOG.md) · [安全政策](SECURITY.md)
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](LICENSE)
-[![Version: 3.7 开发中](https://img.shields.io/badge/version-3.7%20dev-blueviolet.svg)](CHANGELOG.md)
+[![Version: 3.8](https://img.shields.io/badge/version-3.8-blueviolet.svg)](CHANGELOG.md)
 [![Pocket format: v2](https://img.shields.io/badge/pocket-v2-blue.svg)](docs/format-spec.md)
 
-> **3.7 正在修订，当前尚未发布**；最新可用归档为 3.6。项目不通过 npm 分发，请从[发布页](https://github.com/Wink305/ContextPocket/releases)下载可用版本，或在本 checkout 执行 `npm link`。
+> **3.8 已通过统一 Release `ContextPocket-3.8` 发布**，xi / quan / yuan 三个版本同批发放。项目不通过 npm 分发，请从[发布页](https://github.com/Wink305/ContextPocket/releases)下载归档，或在本 checkout 执行 `npm link`。
 
 ## 为什么需要 ContextPocket
 
@@ -19,13 +19,13 @@ AI 会话会遗忘，项目记忆不该属于某个聊天供应商、账号或�
 - 为后续会话生成简洁交接，或按当前任务编译带引用的上下文。
 - 连接轮次、文件、需求、决策与知识，支持追查“为什么这样改”。
 - 复核更正、不确定性和证据质量，不静默改写历史。
-- 3.6 加入稳定 CP-EVENT 身份、记录时间与事实有效时间切片、Node Graph v2、有界图查询和本地 intent 账本。3.7 Quan 增加影响分析、场景分析、项目规则检查和记忆诊断；口袋格式仍为 v2，无需迁移。
+- 3.6 加入稳定 CP-EVENT 身份、记录时间与事实有效时间切片、Node Graph v2、有界图查询和本地 intent 账本。3.7 Quan 增加影响分析、场景分析、项目规则检查和记忆诊断。3.8 把断言图升级到 `node-graph/v4`（14 类节点 / 13 类边），新增带 Merkle 根与增量重建的分段图存储、回执 v2 证明和两层工作区图 v5；口袋格式始终为 v2，无需迁移。
 
 **Markdown 是唯一真相源。** 搜索索引、关系图等都是派生缓存。运行时零依赖；默认不调用模型，也不会上传项目记忆。
 
-## 3.7 家族版本
+## 3.8 家族版本
 
-当前源码目标版本为 3.7，最新已发布系列为 3.6。所有版本共用 `ContextPocket/` 目录和 v2 口袋格式，切换版本不需要迁移数据。
+3.8 家族版本已统一发布，xi / quan / yuan 同批可用。所有版本共用 `ContextPocket/` 目录和 v2 口袋格式，切换版本不需要迁移数据。
 
 | 版本 | 包名 / 命令 | 面向场景 | 能力范围 |
 |---|---|---|---|
@@ -38,7 +38,7 @@ AI 会话会遗忘，项目记忆不该属于某个聊天供应商、账号或�
 
 Yuan 的 `pocket` 命名空间与 MCP 工具只操作指定的已注册口袋；工作区命令负责跨口袋操作。详见 [Yuan README](lang/README.md)。
 
-3.7 归档正在修订；目前最新可用归档为 3.6。`hai` 仍是设计方向，不是可用发行包。
+3.8 归档已在该 Release 下提供。`hai` 仍是设计方向，不是可用发行包。
 
 ## 快速开始
 
@@ -77,7 +77,44 @@ MCP 客户端使用 stdio server：
 
 首次 `bootstrap` 会创建口袋与初始文件；CLI/MCP 遇到已有 Pocket 时会成功的幂等跳过（退 0），Pocket 文件与历史不会被覆盖。`--no-hub` 只跳过本次 bootstrap 登记；后续写入仍可能登记或更新项目的 hub 条目。运行 `context-pocket-quan help` 或 `context-pocket-quan help <command>` 查看命令说明。
 
-## 3.7 的核心能力
+## 文档导航
+
+详细文档都在 [`docs/`](docs/)；[`docs/README.md`](docs/README.md) 是带阅读顺序的完整索引，本 README 只保留简洁入口。
+
+**先读这三份**
+
+- [架构说明](docs/ARCHITECTURE.md) — 全局结构：四层结构、模块地图、`node-graph/v4` 模型、Merkle 证明、分段存储、三级验证、工作区图 v5 与三版本共用内核。
+- [上下文运行时](docs/CONTEXT-RUNTIME.md) — 上下文编译、证据快照、Context Contract（GO/ASK/STOP）、回执与语义检索 provider 契约。
+- [常见问题](docs/FAQ.md) — 深入边缘问题与版本号位置说明。
+
+**图内核与存储**
+
+- [图模式](docs/GRAPH-SCHEMAS.md) — 工作区图 v5 规范层 / 注记层口径、legacy → v4 逐条映射与派生边。
+- [规范化](docs/CANONICALIZATION.md) — 规范化字节规则、节点 / 边字段、CAS 键、叶哈希、Merkle 根与黄金向量。
+- [图验证](docs/GRAPH-VERIFICATION.md) — 图缓存三级验证、读 / 写路径保证与 `graph verify --deep` 接法。
+- [性能基准](docs/BENCH.md) — 1k / 10k 夹具上的图存储基准（v4 重跑）。
+- [块级派生](docs/DERIVE-BLOCKS.md) — 块级派生契约与 `deps/v2` 实现约定。
+
+**口袋格式、迁移与兼容**
+
+- [格式规范](docs/format-spec.md) — 口袋格式 v2：T-block 编号、WHEN 形状、SESSION 重建、CP-EVENT 身份、附件与知识层。
+- [迁移指南](docs/MIGRATION.md) — 版本体系、数据格式兼容性与迁移步骤。
+- [兼容性说明](docs/COMPATIBILITY.md) — 版本兼容矩阵与 Yuan 12 命令组 ↔ 48 MCP 工具映射。
+- [接手剧本](docs/handoff-scenario.md) — 跨会话 / 跨 Agent 记忆的可复现接手场景（场景说明，非 benchmark）。
+
+**路线、决策与测量**
+
+- [路线图](docs/ROADMAP.md) — 三版本定位、3.8 七目标（§6.1）、性能与测试门禁（§13）及 3.9+ 规划；早期章节为计划语气，现状以代码与 GRAPH-SCHEMAS 为准。
+- [3.8 决策记录](docs/DECISIONS-3.8.md) — 3.8 待拍板事项、实测核对、决策与代价；§16 回执 v2 接主线，§17 工作区图切 v5。
+- [3.8 后续计划](docs/PLAN-3.8-FOLLOWUP.md) — A / B / C 档后续规划与落地状态。
+- [3.8 性能剖析](docs/PROFILE-3.8.md) — 热查询五段剖析与增量失效面的只读诊断。
+- [块局部性剖析](docs/PROFILE-3.8-BLOCK-LOCALITY.md) — 真实 derive 路径上的块局部性与字节稳定性诊断。
+- [工作区图双跑报告](docs/WORKSPACE-GRAPH-DUALRUN.md) — 收编前双跑差异报告（提案时状态，部分结论已被取代）。
+- [2.0 路线图](docs/ROADMAP-2.0.md) — 早期 2.0 / 2.0 Lite 路线，已被 ROADMAP.md 吸收。
+
+历史交接提示词与收口 memo 在 [`docs/dev-notes/handoff/`](docs/dev-notes/handoff/)（给下一个 AI 的任务书，不是产品文档）；CHANGELOG 分层精简前的完整施工记录见 [`docs/dev-notes/changelog-archive.md`](docs/dev-notes/changelog-archive.md)。
+
+## 3.8 的核心能力
 
 ### 带来源的上下文编译（quan）
 
@@ -107,6 +144,72 @@ Yuan 可在一个工作区中组织多个口袋，使用 `api:T12` 这样的限�
 
 Xi 保留更小的接口：直接扫描 Markdown、运行时派生关系图、不落派生缓存，也不包含工作区维护命令。它能直接读取 quan/yuan 使用的 v2 口袋。
 
+### 图内核、证明与工作区图（3.8）
+
+3.8 加入类型化的 `node-graph/v4` 投影（14 类节点 / 13 类边，带证据强度、时间轴与来源）、`assets/graph/` 下内容寻址的分段存储（Merkle `graphRoot`、按内容哈希增量重建、三级验证）、把快照绑定到图根与包含证明的回执 v2，以及 Yuan 的两层 `workspace-graph/v5`（可证明的规范层 + 不可证明的注记层）。口袋格式仍为 v2，无需迁移。完整模型见[架构说明](docs/ARCHITECTURE.md)。
+
+## 工作原理
+
+ContextPocket 是一个以 Markdown 为唯一真相源、附带小型派生图层的记忆系统。本节讲清结构：什么是真相源、什么是派生缓存、图存在哪、怎么证明、三个版本如何共用一套内核。完整说明见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)（已加入 `package.json.files`，随包发布）。
+
+### 数据流
+
+```mermaid
+flowchart TD
+  MD["ContextPocket/*.md · format v2（唯一真相源）"]
+  LINKS["legacy links 图 · links-core（检索用）"]
+  V4["node-graph/v4 投影 · 14 类节点 / 13 类边"]
+  STORE["assets/graph/ 分段存储 · graphRoot（Merkle 根）"]
+  WS["workspace-graph/v5（yuan）"]
+  CAN["规范层：Event/Claim/Evidence/File + affects/supports/corrects"]
+  ANN["注记层：tag/pref/K + 派生边（不参与证明）"]
+  MD --> LINKS --> V4 --> STORE
+  V4 --> WS
+  WS --> CAN
+  WS --> ANN
+```
+
+### 四层结构
+
+1. **真相源：口袋 Markdown（`ContextPocket/`，format v2）。** `log.md` 只追加；状态、需求、决策、偏好、红线都是普通 Markdown。下面三层都不是手工维护的源。
+2. **检索索引：BM25 搜索索引与 legacy links 图（`links-core`）。** 为 `search`、`why` 派生，可删除、可从 Markdown 重建。
+3. **断言图：`node-graph/v4`。** 由 links 图投影出的类型化图（14 类节点、13 类边），带证据强度、作用域、时间轴与来源。它是派生物，不许手改；`recall` / `why` / `graph` 通过 `legacyId` 保持旧 id 行为不变。
+4. **存储与证明：`assets/graph/` 与回执。** 七个文件（六个段加 `manifest.json`）保存 CAS 节点存储、邻接下标与 Merkle 根；`.ctxpack.md` 回执把快照绑定到 `graphRoot` 与验证级别。缓存都可重建；`lib/` 与 `lang/lib/` 下的同步副本是生成产物，不要手改。
+
+**什么能删、什么不能手改。**
+
+- **可放心删除并重建：** BM25 索引、legacy links 缓存、`ContextPocket/assets/graph/` 与生成的 `.ctxpack.md` 回执；删除只损失一次从 Markdown 重建的时间。
+- **不要手改：** 投影产物本身，以及 `lib/`、`lang/lib/` 下的同步副本（由 `scripts/sync-core.js` 生成）；要改请改 `shared/` 后重新跑同步。
+- **三个版本共用一套内核：** quan（根目录；37 命令 / 37 MCP 工具；图内核主线）、yuan（`lang/`；12 命令组 / 48 工具；多口袋工作区与 repo map）、xi（`lite/`；11 命令 / 11 工具；零磁盘缓存的独立派生）。
+
+### 节点图模型
+
+| 维度 | 事实 |
+|---|---|
+| 节点类型 | 14 类：Event、Claim、Evidence、File、Contract、Constraint、Decision、Commit、Test、Workflow、Symbol、Hypothesis、Impact、Rule；普通口袋只产出前 4 类 |
+| 边类型 | 13 类：affects、depends-on、supports、refutes、verifies、violates、supersedes、corrects、implements、assumed-in、declared、hypothetical、predicts |
+| 字段 | 节点 14 字段 / 边 13 字段；未知字段直接报错，不静默丢弃 |
+| 状态 / 强度 | 12 个 status；3 档证据强度：`strong` / `weak` / `inferred` |
+| 时间轴 | `recordedAt`（轮次顺序）与 `occurredAt`（epoch day）；`validFrom` / `validTo` 是有效期，不是记录时间 |
+| 身份 | `Claim` 的 id 是内容哈希，因此跨口袋引用只允许指向 Event/File；每个 v4 节点保留 `legacyId` |
+| 投影 | legacy 边经 `EDGE_MAP` 映射；无语义落点的结构边计入 `unmapped`，不硬套含义 |
+
+### 证明、增量与验证
+
+- `graphRoot` 是规范化节点/边字节上的 Merkle 根；单条 claim 可带 O(log n) 包含证明离线验证，不需要持有整图。
+- 失效判断按 `deps.json` 里的**内容哈希**，不是 mtime 加 size；改一个块（block）在 1k 夹具上约 3 ms，增量与全量重建的 `graphRoot` 逐字节相同。也就是说：内容变了但 size、mtime 没变，缓存照样重建。
+- 三级验证：`constructed`（本次派生，按构造成立）、`segment-crc+root`（读路径：段 CRC32、结构解析、根比对）、`deep`（`verifyDeep` 逐叶复算并与现场派生比对）。
+- 写路径是闸门：从磁盘读出的缓存必须先过 `verifyDeep()` 才允许写回；`graph verify --deep` 还会把存储根与一次现场派生的根比对。
+- `pack --contract` 产出的回执把快照绑定到 `graphRoot`、`leafCount`、包含证明与验证级别；`contract verify` 能发现正文、快照与证据漂移。回执证明的是完整性与漂移，不证明记忆客观为真；3.8 不做签名或身份系统。
+
+### 工作区图两层（yuan）
+
+`workspace-graph/v5` 是各口袋 v4 图的并集，节点 id 加口袋前缀（`api:event:T1`）。**规范层**（Event/Claim/Evidence/File 与 `affects`/`supports`/`corrects`）进规范字节、参与 `graphRoot`；**注记层**（`tag`/`pref`/`K` 节点，`tagged`/`updated-in`/`x-ref`/`derived-from` 边，以及 duplicate/shared-file/same-tag/temporal-near 派生边）不进。注记层**不可证明**——它是检索与聚合结构，不是断言；但它也**不可删**：删掉 tag 节点后 `same-tag` 与 `temporal-near` 会静默少边。
+
+完整模块地图、存储布局、不变量与文档索引见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
+
+第一次读代码库？先看 ARCHITECTURE §1–§2（四层结构与模块表），再看 §5–§7（图模型、身份与存储）。
+
 ## 按任务选择入口
 
 | 目标 | 建议入口 |
@@ -133,7 +236,7 @@ Xi 保留更小的接口：直接扫描 Markdown、运行时派生关系图、�
 | `context-pocket-quan search ` / `context-pocket-quan pack ` / `context-pocket-quan why ` | 搜证据、编译任务上下文或追溯文件 |
 | `context-pocket-quan preflight ` | 开工前门禁：工作树 + 质量 + 上下文契约 |
 | `context-pocket-quan contract verify ` | 校验 `.ctxpack.md` 内嵌回执是否仍然成立 |
-| `context-pocket-quan graph ` / `context-pocket-quan intent ` / `context-pocket-quan check-conflicts ` | 查询 v3 图、登记本地写入意图或检查潜在冲突 |
+| `context-pocket-quan graph ` / `context-pocket-quan intent ` / `context-pocket-quan check-conflicts ` | 查询 node-graph/v4 图、登记本地写入意图或检查潜在冲突 |
 | `context-pocket-quan policy ` / `context-pocket-quan scenario ` / `context-pocket-quan memory-diagnostics ` | 检查项目规则、比较隔离场景或诊断记忆问题 |
 | `context-pocket-quan log append ` / `context-pocket-quan log amend ` | 记录轮次或补充缺失小节 |
 | `context-pocket-quan absolute add ` / `context-pocket-quan req add ` / `context-pocket-quan decision add ` | 记录红线、需求或决策 |
@@ -144,10 +247,10 @@ Xi 保留更小的接口：直接扫描 Markdown、运行时派生关系图、�
 
 ## 数据、兼容性与安全
 
-- 口袋格式仍为 `v2`；3.7 包版本线不改变磁盘数据结构，也不要求迁移。
-- 口袋是可读、可移植的 Markdown；派生缓存可以删除并重建，quan 的 Node Graph v3 是纯派生投影，同一份 Markdown 可重建出字节相同的结果。投影版本变化会使 3.6 回执校验时报 `STALE_SNAPSHOT`，详见[运行时说明](docs/CONTEXT-RUNTIME.md)。
+- 口袋格式仍为 `v2`；3.8 包版本线不改变磁盘数据结构，也不要求迁移。
+- 口袋是可读、可移植的 Markdown；派生缓存可以删除并重建，quan 的 `node-graph/v4` 是纯派生投影，同一份 Markdown 可重建出字节相同的结果。投影版本变化会使 3.6 回执校验时报 `STALE_SNAPSHOT`，详见[运行时说明](docs/CONTEXT-RUNTIME.md)。
 - 契约模式只读：不刷新搜索索引、不写图缓存；唯一的写入是显式给出的 `--out`。
-- `.ctxpack.md` 回执证明完整性与漂移，不证明记忆内容客观为真；3.7 不做签名或身份系统。
+- `.ctxpack.md` 回执证明完整性与漂移，不证明记忆内容客观为真；3.8 不做签名或身份系统。
 - `verify` 会扫描凭据形状，但只是纵深防御，不保证检出所有秘密。不要把密钥或个人隐私写进口袋。
 - `CONTEXTPOCKET_SEMANTIC_PROVIDER` 指向的是可执行代码，不是沙箱；配置前必须审查。
 - ContextPocket 不加密口袋；能读取仓库的人也能读取其中的记忆。
