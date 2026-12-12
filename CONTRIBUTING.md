@@ -30,7 +30,7 @@
 ### 提交代码 / 文档
 
 1. **Fork** 本仓库
-2. **创建分支**: `git checkout -b feat/your-feature-name`
+2. **创建分支**: 从 `develop` 拉出功能分支 `git checkout -b feat/your-feature-name develop`（分支模型见下文「发布流程 · 分支模型」），改动最终经 PR 合回 `develop`
 3. **修改**:
    - 修改 `SKILL.md` 时,请保持现有章节顺序与术语一致
    - 修改 `templates/` 时,确保新模板符合"占位符用 `<...>` 包裹"的约定
@@ -202,53 +202,88 @@ context-pocket/
 
 ## 发布流程（维护者）
 
+### 分支模型（基于 Git Flow）
+
+日常开发与生产线分开：`main` 永远等于「最近一次发布」，开发在 `develop` 与 `feature/*` 上进行，定版在 `release/*` 上冻结，线上补丁走 `hotfix/*`。
+
+```
+feature/*  ──PR──▶ develop ──▶ release/x.y.z ──▶ main ──tag──▶ GitHub Release
+                                   │                  ▲
+                                   └── 修 bug / 改版本抄本 ┘
+                                                     │
+hotfix/* ◀── 从 main 或发布 tag 拉出 ─── 修完合 main 打补丁 tag，再回合 develop
+```
+
+| 分支 | 角色 | 从哪里建 | 合回哪里 |
+|---|---|---|---|
+| `main` | 生产线，只等于已发布版本 | — | 只接收 `release/*` 与 `hotfix/*`；每次合入打 tag |
+| `develop` | 集成分支，下一个版本的工作区 | `main` | `feature/*` 合入这里；定版时开 `release/*` |
+| `feature/*` | 单个功能 / 文档改动 | `develop` | 合回 `develop`（PR，门禁见上一节） |
+| `release/x.y.z` | 定版冻结：改版本号 + 抄本、切 CHANGELOG、修最后一批 bug | `develop` | 合 `main`（打 tag）+ 回合 `develop` |
+| `hotfix/x.y.z` | 线上紧急修复 | `main`（或发布 tag） | 合 `main`（打补丁 tag）+ 回合 `develop` |
+
+要点：
+
+- **`main` 上不应有未发布的开发改动**。新功能一律先进 `develop`；只有定版才从 `release/*` 合入 `main`。
+- **发版只在冻结分支上做**：`release/x.y.z` 或 `hotfix/*`。`scripts/release.js` 会检测当前分支，不在冻结分支（也不在 `main`）上时告警；加 `--from-branch` 则直接拒绝，适合严格的发版机器。
+- **hotfix 从发布 tag 拉**，保证补丁基于「用户拿到的那个版本」，而不是混入 `develop` 上尚未发布的改动。修完要**同时**合回 `main`（打补丁 tag）和 `develop`，否则下次发版会把线上修复丢掉。
+- 三个 edition（xi / quan / yuan）仍在同一条 `release/x.y.z` 上一起定版、一起验证、一起打 `ContextPocket-x.y.z`；Git Flow 不改变这份「同批发布」的约定。
+- tag 命名与风格不变：`x.y.z`（lightweight）与 `ContextPocket-x.y.z`（家族）；**不加 `v` 前缀**。`ci.yml` 的 `on.push` 对 `develop`、`release/**`、`hotfix/**` 与 `main`、tag 都跑同一套门禁，任一条红都不发版。
+
+### 定版步骤
+
 版本号在本包只有一处真值：`package.json` 的 `version`。CLI 的 `context-pocket-quan --version` 与 MCP
 `initialize` 回包的 `serverInfo.version` 都经 `lib/version.js` 的 `pkgVersion()` 读它，
 **其余六处都是静态抄本**：`FALLBACK_VERSION`、`SKILL.md` 的 `version:`、CHANGELOG 的节标题，
 以及 `docs/COMPATIBILITY.md` 的"对应 skill …"、`docs/FAQ.md` 的 `--version --json` 示例、
-`docs/MIGRATION.md` 的版本表格。所以定版顺序是固定的：
+`docs/MIGRATION.md` 的版本表格。所以定版顺序是固定的（以下步骤都在 `release/x.y.z` 分支上进行）：
 
-1. 先改 `package.json` 的 `version`（真值），再改那六处抄本。`tests/unit.js` 的
+1. 从 `develop` 建 `release/x.y.z`：`git checkout -b release/x.y.z develop`。
+2. 先改 `package.json` 的 `version`（真值），再改那六处抄本。`tests/unit.js` 的
    `every copy of the skill version…` 逐处比对全部六处，还会把抄本换成 9.9.9 反证每条锚点
    真的会报红；`tests/mcp.js` 另有一条断 CLI 与 MCP 报的是同一个号。1.5.3 之前 docs 那三处
    没有任何用例盯着，全靠发版时手工同步——漏改不会在入口报错，只会让不同页面各说一个号。
-2. 把 `CHANGELOG.md` 顶部 `[Unreleased]` 累积的条目切成 `## [<新版本>] - <YYYY-MM-DD>` 一节，
+3. 把 `CHANGELOG.md` 顶部 `[Unreleased]` 累积的条目切成 `## [<新版本>] - <YYYY-MM-DD>` 一节，
    上面留一个空的 `[Unreleased]` 占位。日期写真实发布当天；已经发生但没有留档的历史版本
    （1.0.0）宁可标"日期未留档"，也不要编一个日期。
-3. README / README.zh-CN 顶部的 `Version:` 徽章、版本说明表与下载表都是版本抄本，
+4. README / README.zh-CN 顶部的 `Version:` 徽章、版本说明表与下载表都是版本抄本，
    定版时必须一起改（徽章停在旧号上会让首页和包内版本各说一个号）；`tests/unit.js`
    不盯这几处，靠发版时逐项核对。注意 `format-v1` 那枚指的是 `SKILL.md` 的文档排版版本，
    与包版本、数据格式版本都是三回事。
-4. `npm test`、`npm run lint`、`npm run smoke`、`npm run smoke-live` 四条全绿。
+5. `npm test`、`npm run lint`、`npm run smoke`、`npm run smoke-live` 四条全绿。
    `smoke-live` 是发版门禁活测（`tests/smoke-live.js`）：1.2.0 发版时手工跑过的六项链路
    （整天区间 `--when` 落盘、坏行被 verify/archive 拦住、`stated:` 原话不误报、删行后 amend 补回、
    缺必填小节当场警告且 `--json` 的 `missingSections` 准、`distill --json` 报告的窗口数字与实际一致），
    全部走真实 CLI 子进程 + 临时 hub，退出即删。它比日常套件慢，所以不进 `npm test`，只做发版前的最后一道闸。
 
    > **3.0 起优先用发版脚本**：`node scripts/release.js <xi|quan|yuan>`（或 `npm run release -- <edition>`）。
-   > 它把下面第 5–7 步串成一条流水线：五道门禁 → `npm pack` → 解包生成 `<tag>/` 目录的 zip →
+   > 它把下面第 6–8 步串成一条流水线：五道门禁 → `npm pack` → 解包生成 `<tag>/` 目录的 zip →
    > 从 CHANGELOG / `edition.json` 生成 notes → `gh release create`。**默认 dry run**，只打包不发布；
    > 核对产物后加 `--yes` 才创建 Release。手动步骤保留作为脚本失败时的对照。
+   > 脚本会检查当前分支，不在 `release/*` / `hotfix/*` / `main` 上时打印告警；加 `--from-branch` 则直接拒绝发版。
    >
    > 大工作区性能回归用 `npm run bench`（默认 10 口袋 × 1000 轮，报告 search / context / audit 的 cold / warm 延迟）。
-5. 新增过文件就跑一次 `npm pack --dry-run`，核对 `package.json` 的 `files` 白名单真的把它带上了。
+6. 新增过文件就跑一次 `npm pack --dry-run`，核对 `package.json` 的 `files` 白名单真的把它带上了。
    落在 `bin/` `lib/` `templates/` `assets/` `docs/` `scripts/` 里的会自动带上；白名单外的目录要显式加，
    否则发布出去的包缺文件，用户拿到的就是"读不到 package.json、只能报兜底版本"那种安装。
-6. 创建 Git tag: `git tag X.Y.Z`（2.0.1-hotfix1 起改为「以后不要v了」，tag 不再带 v 前缀；
+7. 创建 Git tag: `git tag X.Y.Z`（2.0.1-hotfix1 起改为「以后不要v了」，tag 不再带 v 前缀；
    历史 tag 全是 lightweight，别用 `-a` 另外造出 annotated tag 让口径分叉），
-   再 `git push origin X.Y.Z`。`.github/workflows/ci.yml` 的
+   再把 `release/x.y.z`（或 `hotfix/*`）合入 `main`：`git checkout main && git merge --no-ff release/x.y.z`，
+   然后 `git push origin main` 与 `git push origin X.Y.Z`。`.github/workflows/ci.yml` 的
    `on.push.tags: ['[0-9]*', 'v*', 'ContextPocket-*']` 会让这次 tag 推送自己也跑一遍五道门禁
    （`[0-9]*` 认裸版本、`v*` 兼容历史 tag、`ContextPocket-*` 认 3.0 家族），矩阵覆盖 Node 18 / 20 / 22；
    `tests/unit.js` 有一条用例盯着这个触发条件、五条命令、矩阵与 actions 版本，别误删。
-7. 等 tag 那条 run 也 `completed · success` 再创建 GitHub Release，粘贴 CHANGELOG 摘要。
+8. **回合 `develop` 并清理**：`git checkout develop && git merge --no-ff release/x.y.z`（hotfix 同样要合回 develop，
+   否则下次发版会丢掉线上修复）；确认无误后删除冻结分支 `git branch -d release/x.y.z`（或 `hotfix/*`）。
+9. 等 tag 那条 run 也 `completed · success` 再创建 GitHub Release，粘贴 CHANGELOG 摘要。
    `gh run list --limit 5` 里应能同时看到 main 与 tag 两条 run，任一红都先回去修，别发 Release。
    1.5.1 的教训：那时只有 `push main` 触发 CI，tag 发完才发现挂的是一条红 run。
-8. **npm 首发**（这一步在 1.6.0 之前一直漏着，而 CHANGELOG 里两处旧注释早就默认它存在）：
+10. **npm 首发**（这一步在 1.6.0 之前一直漏着，而 CHANGELOG 里两处旧注释早就默认它存在）：
    - 一次性登录：`npm adduser`，浏览器 2FA 必须维护者本人过。判据是 `npm whoami` 能回账号；
      它报 `ENEEDAUTH` 是**没登录**，不是网络故障——`npm ping` 通照样发不出去。
    - 占名自查：首发前 `npm view context-pocket-quan` 返回 404 属正常；一旦返回版本号，说明包名
      已被占用，停下来别发。
-   - 复核白名单：按第 5 步跑 `npm pack --dry-run`，确认 `bin/context-pocket.js`、
+   - 复核白名单：按第 6 步跑 `npm pack --dry-run`，确认 `bin/context-pocket.js`、
      `mcp-server.js`、`lib/version.js`、`SKILL.md`、`README*.md`、`LICENSE` 都在包里。
    - 发布：`npm publish`（非 scope 包默认 public）。**只发当前 tag 对应的那一份代码**，
      别在 `[Unreleased]` 已经堆了新改动的工作区里敲。
@@ -256,7 +291,7 @@ context-pocket/
      `npm install -g context-pocket-quan`，`context-pocket-quan --version` 能答、`context-pocket-quan-mcp` 能起。
    - 收尾：把 README.md / README.zh-CN.md 第 69 行「尚未发布」换成 registry 安装命令，
      并删掉 `tests/unit.js` 里那条 `not-published notices` 断言——它会刻意报红提醒你同步文档。
-9. 在社区/Discord 发公告（如果有）
+11. 在社区/Discord 发公告（如果有）
 
 ---
 

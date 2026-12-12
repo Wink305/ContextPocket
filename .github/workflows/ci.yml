@@ -20,9 +20,14 @@ name: CI
 # Xi 仍声明 >=14 —— 但「保持 14」必须被验证，否则只是声明，所以另开 xi-lite job
 # 在 Node 14 / 16 上跑 lite/tests/run.js。
 
+# Git Flow 分支（见 CONTRIBUTING.md「发布流程」）：
+#   feature/* → develop → release/x.y.z → main（打 tag）→ 发布
+#   hotfix/*  从 main（或发布 tag）拉出，修完合 main 打补丁 tag，再回合 develop
+# 集成分支 develop、冻结分支 release/*、补丁分支 hotfix/* 落盘都要跑同一套门禁，
+# 避免「只有 main 绿」。PR 无论来自哪个分支都跑。
 on:
   push:
-    branches: [main]
+    branches: [main, develop, 'release/**', 'hotfix/**']
     tags: ['[0-9]*', 'v*', 'ContextPocket-*']
   pull_request:
 

@@ -30,6 +30,8 @@
  *   --target <ref>    gh release create --target（默认当前 HEAD）
  *   --skip-checks     跳过全部发布门禁（仅限已单独跑过门禁时）
  *   --allow-dirty     允许非干净工作树（默认拒绝）
+ *   --from-branch     要求当前在 release/*、hotfix/* 或 main 分支上才允许发版
+ *                     （默认只告警：Git Flow 期望从冻结分支发版，见 CONTRIBUTING.md 发布流程）
  *
  * 零依赖：zip 由本脚本内置的 deflate + CRC32 写入器生成，不依赖系统 zip。
  */
@@ -128,7 +130,7 @@ function readJson(file) {
 function parseArgs(argv) {
   const result = { edition: null, flags: {} };
   const valueFlags = new Set(['version', 'tag', 'out', 'notes', 'target']);
-  const booleanFlags = new Set(['yes', 'draft', 'prerelease', 'skip-checks', 'allow-dirty', 'help']);
+  const booleanFlags = new Set(['yes', 'draft', 'prerelease', 'skip-checks', 'allow-dirty', 'from-branch', 'help']);
 
   for (let i = 0; i < argv.length; i++) {
     const token = argv[i];
@@ -349,6 +351,21 @@ function preflight(context) {
     if (flags.yes) die('tag ' + tag + ' already exists at ' + existing + ' — pick another --tag or delete it first');
     log('  ! tag ' + tag + ' already exists; a real release would refuse');
   }
+
+  // Git Flow 分支护栏（见 CONTRIBUTING.md「发布流程」）：正式发版应在 release/x.y.z
+  // 或 hotfix/* 这类冻结分支上，而不是在 develop / 任意 feature 分支上直接发。
+  // 默认只告警不阻断 —— 单人维护时存在临时干跑的需求；--from-branch 要求必须命中。
+  const branch = git(['rev-parse', '--abbrev-ref', 'HEAD'], true) || '';
+  const onFrozenBranch = /^release\//.test(branch) || /^hotfix\//.test(branch) || branch === 'main';
+  if (!onFrozenBranch) {
+    if (flags['from-branch']) {
+      die('current branch "' + branch + '" is not a release/*, hotfix/* or main branch '
+        + '(--from-branch); switch to a frozen branch before releasing');
+    }
+    log('  ! current branch is "' + branch + '": not release/*, hotfix/* or main — '
+      + 'Git Flow expects releases from a frozen branch (see CONTRIBUTING.md 发布流程)');
+  }
+  context.branch = branch;
 
   context.head = git(['rev-parse', 'HEAD']);
 }
