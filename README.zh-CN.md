@@ -107,6 +107,8 @@ MCP 客户端使用 stdio server：
 - [路线图](docs/ROADMAP.md) — 三版本定位、3.8 七目标（§6.1）、性能与测试门禁（§13）及 3.9+ 规划；早期章节为计划语气，现状以代码与 GRAPH-SCHEMAS 为准。
 - [3.8 决策记录](docs/DECISIONS-3.8.md) — 3.8 待拍板事项、实测核对、决策与代价；§16 回执 v2 接主线，§17 工作区图切 v5。
 - [3.8 后续计划](docs/PLAN-3.8-FOLLOWUP.md) — A / B / C 档后续规划与落地状态。
+- [3.9 施工规划](docs/PLAN-3.9.md) — Xi 快速读写、Quan / Yuan 大型图节点与关联内容精准检索、节省 Token 的 Capsule、有来源的沉淀，以及 Yuan 全功能继承 Quan 并提供不漂移的工作区关系。
+- [3.10 施工规划](docs/PLAN-3.10.md) — 记忆生命周期、证据传播、反事实任务比较、结果反馈与可解释性。
 - [3.8 性能剖析](docs/PROFILE-3.8.md) — 热查询五段剖析与增量失效面的只读诊断。
 - [块局部性剖析](docs/PROFILE-3.8-BLOCK-LOCALITY.md) — 真实 derive 路径上的块局部性与字节稳定性诊断。
 - [工作区图双跑报告](docs/WORKSPACE-GRAPH-DUALRUN.md) — 收编前双跑差异报告（提案时状态，部分结论已被取代）。

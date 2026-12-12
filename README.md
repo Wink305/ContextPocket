@@ -113,6 +113,8 @@ The detailed docs live in [`docs/`](docs/); [`docs/README.md`](docs/README.md) i
 - [Roadmap](docs/ROADMAP.md) — edition positioning, the 3.8 goals (§6.1), performance/test gates (§13) and 3.9+ plans; early sections are planning tone, so code and GRAPH-SCHEMAS are authoritative.
 - [Decisions 3.8](docs/DECISIONS-3.8.md) — open 3.8 questions, measured checks, decisions and trade-offs; §16 receipt v2, §17 workspace graph v5.
 - [Plan 3.8 follow-up](docs/PLAN-3.8-FOLLOWUP.md) — A/B/C follow-up plan and landing status.
+- [Plan 3.9](docs/PLAN-3.9.md) — Xi fast reads/writes, precise large-graph node/relation retrieval for Quan and Yuan, token-efficient Capsules, sourced distillation and Yuan as the full Quan superset plus drift-resistant workspace relations.
+- [Plan 3.10](docs/PLAN-3.10.md) — construction plan for memory lifecycle, evidence propagation, counterfactual task comparison, outcome feedback and explainability.
 - [Profile 3.8](docs/PROFILE-3.8.md) — read-only hot-query profiling and incremental-invalidation diagnosis.
 - [Profile 3.8 block locality](docs/PROFILE-3.8-BLOCK-LOCALITY.md) — block locality and byte-stability diagnosis on the real derive path.
 - [Workspace graph dual-run](docs/WORKSPACE-GRAPH-DUALRUN.md) — pre-consolidation dual-run diff report (proposal-time state; partly superseded).

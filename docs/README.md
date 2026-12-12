@@ -31,6 +31,8 @@
 | [BENCH.md](BENCH.md) | 图存储基准（1k / 10k 夹具，v4 重跑） |
 | [DERIVE-BLOCKS.md](DERIVE-BLOCKS.md) | 块级派生契约与 `deps/v2` 实现约定 |
 | [PLAN-3.8-FOLLOWUP.md](PLAN-3.8-FOLLOWUP.md) | 3.8 后续 A / B / C 档规划与落地状态 |
+| [PLAN-3.9.md](PLAN-3.9.md) | 3.9 施工版：Xi Fast Lane、Quan / Yuan 快速精准图检索、Context Capsule、记忆沉淀、文件关系与 Yuan 全功能继承 / Relation Ledger |
+| [PLAN-3.10.md](PLAN-3.10.md) | 3.10 施工版：记忆生命周期、证据传播、反事实任务推演、任务结果反馈与可解释性 |
 
 ## 3. 历史过程记录（不代表现状）
 
@@ -49,7 +51,8 @@
 2. 要改图相关代码：[ARCHITECTURE.md](ARCHITECTURE.md) §5–§8 → [CANONICALIZATION.md](CANONICALIZATION.md) →
    [GRAPH-SCHEMAS.md](GRAPH-SCHEMAS.md) → [GRAPH-VERIFICATION.md](GRAPH-VERIFICATION.md)。
 3. 要改口袋格式或写入逻辑：[format-spec.md](format-spec.md) → [CONTEXT-RUNTIME.md](CONTEXT-RUNTIME.md)。
-4. 要了解版本规划与门禁：[ROADMAP.md](ROADMAP.md) §1、§6、§13；决策来由查 [DECISIONS-3.8.md](DECISIONS-3.8.md)。
+4. 要了解版本规划与门禁：[ROADMAP.md](ROADMAP.md) §1、§6、§13；3.8 决策来由查 [DECISIONS-3.8.md](DECISIONS-3.8.md)；
+   3.9 / 3.10 的实施范围分别查 [PLAN-3.9.md](PLAN-3.9.md) / [PLAN-3.10.md](PLAN-3.10.md)。
 
 > 事实源优先级：**代码常量与测试 > `GRAPH-SCHEMAS.md` / `CANONICALIZATION.md` / `GRAPH-VERIFICATION.md`
 > 等现行规范 > `ROADMAP.md` / `DECISIONS-3.8.md` 的记录 > 历史过程文档**。

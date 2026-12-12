@@ -1,6 +1,6 @@
 # ContextPocket 路线图（3.8 起）
 
-> 状态：2026-12-11 收口更新（初版 2026-12-05 修订），按 Xi / Quan / Yuan 三个版本分别排期。
+> 状态：2026-12-12 规划更新（2026-12-11 完成 3.8 收口，初版 2026-12-05 修订），按 Xi / Quan / Yuan 三个版本分别排期。
 >
 > 本文是 3.8 起的排期依据。3.6 / 3.7 的历史与设计见 `ROADMAP-2.0.md` 与本文 §17。
 > 归档：`.workbuddy/backup/2026-12-05/roadmap-redesign/`（v2 含可视化、v3 节点内核、v4 直白写法、v5 分版本初稿）。
@@ -19,6 +19,13 @@
 > （Node 14/16 本地未实跑、10k 热查询仅记录）。**3.8 尚未 commit / tag / 发布 GitHub Release**，
 > 发布动作等维护者明确指令；本项目不发 npm。下文 §1–§2 的 v3 基线、§6.6 的逐条实测批注与
 > §17 历史表均保留当时口径，现状以代码、`docs/GRAPH-SCHEMAS.md` 与 §6.6 最新批注为准。
+>
+> **2026-12-12 规划更新**：3.9 重排为“精准记忆供给与可信关联”，施工版见
+> [`PLAN-3.9.md`](PLAN-3.9.md)；3.10 重排为“记忆演化与可解释任务推演”，施工版见
+> [`PLAN-3.10.md`](PLAN-3.10.md)。Xi 突出快速写入、超快且准确的读取；Quan 突出
+> Token / 任务效率、快速精准图检索、记忆沉淀与文件关系；Yuan 必须是 Quan 全功能超集，
+> 再增加跨项目、跨口袋检索路由、稳定身份与不漂移关系。
+> 下文 §7–§8 保留原始查询与推演设计，新文档承接而非删除这些能力；它们均是规划，不表示已经实现。
 
 ---
 
@@ -140,8 +147,8 @@
 | 版本 | 主题 | 解决的问题 | 依赖 | 状态 |
 |---|---|---|---|---|
 | 3.8 | 存储与增量 | §2 第 1、4、7、8、10 条 | 3.7 收口 | 开发与测试完成，待发布（2026-12-11） |
-| 3.9 | 查询接口 | §2 第 3、6、9 条 | 3.8 全部验收 | 待 3.8 |
-| 3.10 | 推演 | §2 第 2 条 + 证据强度不可计算 | 3.9 全部验收 | 待 3.9 |
+| 3.9 | 精准记忆供给与可信关联（[施工版](PLAN-3.9.md)） | Xi 读写路径、Quan / Yuan 大型图快速精准检索、Token / 任务效率、沉淀与文件关系、Yuan 全功能继承与跨口袋关系漂移 | 3.8 全部验收 | 设计草案，待 3.8 发布 |
+| 3.10 | 记忆演化与可解释任务推演（[施工版](PLAN-3.10.md)） | 记忆生命周期、反馈闭环、方案影响不可见、证据强度不可计算 | 3.9 全部验收 | 设计草案，待 3.9 |
 | 3.10.x | 最小核与反事实解释 | 违反原因不可定位、判定变化不可解释 | 3.10 + `docs/INVARIANTS.md` | 内部里程碑 |
 | 3.11 | 扩展与代码级节点 | 节点类型写死，代码因果只到文件级 | 3.10 全部验收 | 待 3.10 |
 | 3.12 | 跨工作区证明包 | 结论无法交给别人验证 | 3.11 + 两个工作区 + 外部团队 | 候选，未排期 |
@@ -173,8 +180,8 @@
 | 版本 | Xi | Quan | Yuan |
 |---|---|---|---|
 | 3.8 | 零写盘测试、字节稳定 JSON、无状态对照真值、`--as-of`、预算上报 | 规范化、增量投影、Merkle、receipt v2、缓存栅栏、共享图原语 | 继承内核；收编工作区图；修缓存栅栏；统一版本标识与词汇映射 |
-| 3.9 | 单跳邻接 JSON 输出；不做查询 IR | JSON 查询 IR、8 个命名查询、位图与时间索引、结果缓存 | 跨口袋命名查询、跨口袋显式边、预算分口袋上报、命令/工具映射测试 |
-| 3.10 | 不做（没有证据强度与 claim） | 证据传播、overlay、重复检测、漂移检查 | 传播不跨口袋、工作区级 overlay、audit 增两类输出 |
+| 3.9 | Fast Lane：追加、最近 / 精确 / 流式读取与单跳邻接 JSON；11 命令 / 11 工具、零派生写盘不变 | Query IR、8 查询、Precision Graph Retrieval、Context Capsule、Distill Candidate、文件关系契约、MemoryBench / RetrievalBench / TaskBench | **包含 Quan 全量能力**；复用同一检索内核，增加 workspace-retrieval、Relation Ledger、稳定端点、Pin Policy、跨口袋查询与分域预算；禁止自动重绑 |
+| 3.10 | 不做推演，继续作为无状态对照真值 | 生命周期、belief/v1、Overlay、Capsule Diff、Task Outcome、维护提案、重复与漂移检查 | 包含 Quan 全量能力；分域传播、工作区 Overlay、分口袋结果反馈；跨口袋不传播证据强度 |
 | 3.10.x | 不做 | 最小核、why-not | 继承 |
 | 3.11 | 不做 provider；基线不漂移 | provider、符号节点、测试证据摄入、test-select、并行投影、副本治理 | 工作区级 provider、workspace test-select、内核依赖边界 |
 | 3.12 | 不做 | 证明包导出与验证 | 跨工作区证明包交换 |
@@ -202,7 +209,8 @@
 - 3.8 Quan：删除 `context-contract`、`graph-query`、`scenario-analysis` 里各自重复的全量重建调用，统一走一次投影。
 - 3.8 Quan：删除 `node-graph.js` 与 `graph-query.js` 里各自的遍历/排序/哈希实现，统一走 `shared/graph-primitives.js`。
 - 3.8 Yuan：删除 `workspace-graph.js` 里自己从 Markdown 派生的路径（`parsePocketAll` + `deriveLinks`），改为消费单口袋 node-graph/v4 投影。
-- 3.9 Quan：删除固定动作里重复的遍历与过滤代码，统一走查询执行器。
+- 3.9 Quan：删除固定动作里重复的遍历、过滤、节点 ID 映射与整图解构，统一走查询执行器和 Precision Graph Retrieval。
+- 3.9 Yuan：删除工作区检索里独立维护的节点解析 / BFS 路径，单口袋取证统一复用 Quan，全量能力由 capability 清单和契约重跑锁定。
 - 3.10 Quan：删除 `copyPocketMarkdown` / `removeDir` 路径。
 - 3.11 Quan：删除手工维护 `shared/` 与 `lib/` 双份副本的流程，改为生成加校验。
 
@@ -627,6 +635,7 @@ Xi 不引入任何缓存、Merkle、增量、`deps.json`、manifest。二进制 
 - [x] 工作区图 schema 为字符串标识；旧整数版本缓存被识别并重建。
   > 2026-12-09 核对：`WORKSPACE_GRAPH_VERSION = 'workspace-graph/v4'`，`readWorkspaceGraph`
   > 只认字符串；`tests/lang.js` 把缓存 version 改回整数 3 后断言重建成 v4 且节点集合不变。
+  > 2026-12-10 起常量已切 `workspace-graph/v5`（v4 投影 + 注记层），本条保留当日口径。
 - [x] `docs/GRAPH-SCHEMAS.md` 的每条映射有测试；两个"暂不映射"项各有"不产生该类节点"的测试。
   > 2026-12-10：`tests/lang.js` 的「every mapping row in GRAPH-SCHEMAS has a witness」
   > 逐条断言 T/ADR/R→Event（含 `legacyId`）、file→File、Evidence、Claim 的 `provenance.node`、
@@ -672,6 +681,11 @@ Xi 不引入任何缓存、Merkle、增量、`deps.json`、manifest。二进制 
 ---
 
 ## 7. 3.9 查询接口
+
+> **2026-12-12 当前口径**：本节是原始查询层设计，已由 [`PLAN-3.9.md`](PLAN-3.9.md) 承接并扩展为
+> “精准记忆供给与可信关联”。本节的 Query IR、八查询、跨口袋显式边、预算和 Xi 单跳邻接不删除；
+> Quan / Yuan 新增共用 Precision Graph Retrieval，Yuan 必须完整继承 Quan 并增加工作区路由；
+> 实施范围、对象契约与验收以施工版为准。
 
 ### 7.1 目标
 
@@ -858,6 +872,10 @@ Xi 不引入任何缓存、Merkle、增量、`deps.json`、manifest。二进制 
 ---
 
 ## 8. 3.10 推演
+
+> **2026-12-12 当前口径**：本节是原始推演设计，已由 [`PLAN-3.10.md`](PLAN-3.10.md) 承接并扩展为
+> “记忆演化与可解释任务推演”。证据传播、Overlay、漂移、最小核与 `why-not` 均保留；
+> 新增生命周期、Capsule Diff、Task Outcome 与维护提案，实施与验收以施工版为准。
 
 ### 8.1 目标
 
@@ -1221,7 +1239,7 @@ Yuan 内部的多口袋能力已经在 3.8 到 3.11 完成。3.12 指的是**跨
 {
   "packetVersion": 1,
   "graphSchema": "node-graph/v4",
-  "workspaceSchema": "workspace-graph/v4",
+  "workspaceSchema": "workspace-graph/v5",
   "graphRoot": "sha256:...",
   "leafCount": 1234,
   "nodes": [ ],
@@ -1308,7 +1326,7 @@ ContextPocket/
 ```text
 <workspace>/.contextpocket/
   workspace.json                      # 注册口袋清单
-  workspace-graph.json                # workspace-graph/v4
+  workspace-graph.json                # workspace-graph/v5
   workspace-graph.manifest.json       # schema / snapshotId / 段校验 / 每口袋内容哈希
   repo-map.json
   search-index.json
@@ -1552,7 +1570,7 @@ missing 现场派生 186.5ms；812 节点，455.4ms、38.1ms、402.8ms。fresh �
 | 最小核 | 使不变量失败的一组最小节点和边，结果是确定性的一个核 |
 | 证明包 | 子图、根、证明、作用域、脱敏清单，可离线验证 |
 | 单口袋图 | `node-graph/v4`，14 类节点、13 类边，带证据强度、有效区间与 epoch-day `occurredAt`；边带 `span`/`basis` |
-| 工作区图 | `workspace-graph/v4`（3.8 起），各口袋单口袋图的并集 + 跨口袋边 |
+| 工作区图 | `workspace-graph/v5`（3.8 起；规范层 + 注记层），各口袋单口袋图的并集 + 跨口袋边 |
 | 跨口袋显式边 | `same-claim` / `supersedes-across` / `refutes-across`，只能由显式动作或已批准合并产生，不提升证据强度 |
 | 派生相似边 | duplicate / shared-file / tag / near，由算法派生，强度恒为 weak，不参与证据推理 |
 | 无状态参考实现 | Xi 的定位：零写盘、零缓存、零配置，可作为其他版本缓存结果的对照真值 |
