@@ -225,7 +225,14 @@ test('Lite metrics stay below the full package and exact T-id search skips unrel
   // 旧「Lite 必须更快」的排序锁失去前提（那是完整包还先解析全部元数据时的对照）。
   // 改锁单向带宽：完整包不得慢过 Lite 的 2×。谁把捷径退回 collectDocs 之后，
   // 5000 行偏好会让完整包慢到 Lite 的 ~6×，当场红；完整包正常比 Lite 快不会误报。
-  assert.ok(mainExactIdMs < liteExactIdMs * 2,
-    `exact T-id search (best-of-5): full scan ${mainExactIdMs.toFixed(1)} ms must stay below 2x Lite ${liteExactIdMs.toFixed(1)} ms (both skip unrelated metadata)`);
+  //
+  // 3.9 M0 补一条绝对差出口：这两个数常年在 0.5–1.2 ms，而 best-of-5 也压不住
+  // 调度噪声 —— 机器上有并发负载时实测出现过 1.2 ms vs 0.6 ms 的误红（空载 3/3 绿）。
+  // 亚毫秒区间里比值由噪声决定，不是代码决定的。要抓的回归是「退回全量解析」，
+  // 它给的是 ~6× 与 +2.5 ms 量级的绝对差；1.5 ms 的绝对差出口在任一实测档位下
+  // 都够不到那个量级，所以这不是放宽门禁，是承认测量分辨率。
+  const exactIdGapMs = mainExactIdMs - liteExactIdMs;
+  assert.ok(mainExactIdMs < liteExactIdMs * 2 || exactIdGapMs <= 1.5,
+    `exact T-id search (best-of-5): full scan ${mainExactIdMs.toFixed(1)} ms must stay below 2x Lite ${liteExactIdMs.toFixed(1)} ms, or within 1.5 ms of it (both skip unrelated metadata)`);
   console.log(`  metrics: modules Lite ${liteModules} / full ${mainModules}; cold status best-of-5 Lite ${liteColdMs.toFixed(1)} ms / full ${mainColdMs.toFixed(1)} ms; exact T-id best-of-5 Lite ${liteExactIdMs.toFixed(1)} ms / full scan ${mainExactIdMs.toFixed(1)} ms`);
 });

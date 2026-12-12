@@ -4,6 +4,16 @@
 > **本文件不含任何代码改动**；所有数字都是本轮复跑实测，估算处已标注。
 > 格式沿用 `DECISION-MEMO-3.8-CLOSEOUT.md`：决策 → 依据 → 待执行清单。
 
+> **2026-12-12 15:20 决策修订（M0 执行中）**
+> - §1.5 已执行：`graph-retrieval/v1` **冻结为方案 A**。不是等基准，是代码证据——
+>   `shared/graph-store.js` 的 `encodeAdjacency()` 是标准 CSR，读一个节点的出边只需
+>   `outOffsets[ordinal]` 两格加区间切片，字节数 `8 + 8 × degree`，寻址公式里没有总规模这一项。
+>   详见 `docs/contracts/graph-retrieval.v1.md` §2.2；B 方案作为否决记录留在 §3。
+> - §1.2 补充：`lite/tests/metrics.js` 的亚毫秒计时锁加了 1.5 ms 绝对差出口。理由是测量分辨率
+>   而非放宽门禁——要抓的回归是「退回全量解析」的 ~6× 与 +2.5 ms 绝对差，出口够不到那个量级。
+> - 第八条（基准范围）按建议执行：P0 以 `PLAN-3.9.md` §11 为准，RetrievalBench 视为「大型图基准」
+>   的落地名，TaskBench 归 M5 真实项目验证。如维护者否决，M0 已完成的夹具不受影响。
+
 ---
 
 ## 0. 复跑核对结论（Gate 0 前提已被事实推翻）

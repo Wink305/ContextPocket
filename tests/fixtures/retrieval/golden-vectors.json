@@ -1,0 +1,214 @@
+{
+  "schema": "graph-retrieval/v1",
+  "plan": "A",
+  "locator": {
+    "capacity": 64,
+    "pageRecordBytes": 24,
+    "entryBytes": 12
+  },
+  "note": "期望值由 tests/fixtures/retrieval/locator-reference.js 算出。M2 的实现必须自己对上，不许 require 参考实现——否则就是自己证明自己对。",
+  "scales": [
+    {
+      "nodeCount": 100,
+      "pageCount": 2,
+      "locatorBytes": 1584,
+      "cases": [
+        {
+          "name": "first-id",
+          "query": "event:T1",
+          "expect": {
+            "status": "hit",
+            "pageIndex": 1,
+            "ordinal": 0,
+            "bytesRead": 816
+          }
+        },
+        {
+          "name": "middle-id",
+          "query": "file:src/core/mod-6.js",
+          "expect": {
+            "status": "hit",
+            "pageIndex": 0,
+            "ordinal": 50,
+            "bytesRead": 792
+          }
+        },
+        {
+          "name": "last-id",
+          "query": "file:src/store/mod-12.js",
+          "expect": {
+            "status": "hit",
+            "pageIndex": 0,
+            "ordinal": 99,
+            "bytesRead": 792
+          }
+        },
+        {
+          "name": "missing",
+          "query": "event:T999999",
+          "expect": {
+            "status": "missing",
+            "pageIndex": 0,
+            "ordinal": -1,
+            "bytesRead": 792
+          }
+        }
+      ],
+      "adjacency": {
+        "degree": 10,
+        "bytes": 88
+      }
+    },
+    {
+      "nodeCount": 1000,
+      "pageCount": 16,
+      "locatorBytes": 12672,
+      "cases": [
+        {
+          "name": "first-id",
+          "query": "event:T1",
+          "expect": {
+            "status": "hit",
+            "pageIndex": 13,
+            "ordinal": 0,
+            "bytesRead": 840
+          }
+        },
+        {
+          "name": "middle-id",
+          "query": "event:T501",
+          "expect": {
+            "status": "hit",
+            "pageIndex": 8,
+            "ordinal": 500,
+            "bytesRead": 864
+          }
+        },
+        {
+          "name": "last-id",
+          "query": "file:src/sync/mod-124.js",
+          "expect": {
+            "status": "hit",
+            "pageIndex": 14,
+            "ordinal": 999,
+            "bytesRead": 864
+          }
+        },
+        {
+          "name": "missing",
+          "query": "event:T999999",
+          "expect": {
+            "status": "missing",
+            "pageIndex": 1,
+            "ordinal": -1,
+            "bytesRead": 840
+          }
+        }
+      ],
+      "adjacency": {
+        "degree": 10,
+        "bytes": 88
+      }
+    },
+    {
+      "nodeCount": 10000,
+      "pageCount": 157,
+      "locatorBytes": 124344,
+      "cases": [
+        {
+          "name": "first-id",
+          "query": "event:T1",
+          "expect": {
+            "status": "hit",
+            "pageIndex": 139,
+            "ordinal": 0,
+            "bytesRead": 912
+          }
+        },
+        {
+          "name": "middle-id",
+          "query": "file:src/api/mod-625.js",
+          "expect": {
+            "status": "hit",
+            "pageIndex": 39,
+            "ordinal": 5000,
+            "bytesRead": 936
+          }
+        },
+        {
+          "name": "last-id",
+          "query": "file:src/sync/mod-1249.js",
+          "expect": {
+            "status": "hit",
+            "pageIndex": 54,
+            "ordinal": 9999,
+            "bytesRead": 936
+          }
+        },
+        {
+          "name": "missing",
+          "query": "event:T999999",
+          "expect": {
+            "status": "missing",
+            "pageIndex": 12,
+            "ordinal": -1,
+            "bytesRead": 960
+          }
+        }
+      ],
+      "adjacency": {
+        "degree": 10,
+        "bytes": 88
+      }
+    }
+  ],
+  "collision": {
+    "note": "两条 id 的 8 字节前缀被人为压成同一个值；命中仍必须唯一。",
+    "query": "event:T2",
+    "expect": {
+      "status": "hit",
+      "pageIndex": 0,
+      "ordinal": 1,
+      "bytesRead": 792
+    }
+  },
+  "ambiguous": {
+    "note": "同一 id 出现两次 = 跨口袋重名；不猜，报 AMBIGUOUS_NODE。",
+    "query": "event:T1",
+    "expect": {
+      "status": "ambiguous",
+      "pageIndex": 0,
+      "bytesRead": 792
+    }
+  },
+  "slope": [
+    {
+      "nodeCount": 100,
+      "pageCount": 2,
+      "steps": 1,
+      "hitBytes": 792,
+      "adjacencyBytes": 88
+    },
+    {
+      "nodeCount": 1000,
+      "pageCount": 16,
+      "steps": 4,
+      "hitBytes": 864,
+      "adjacencyBytes": 88
+    },
+    {
+      "nodeCount": 10000,
+      "pageCount": 157,
+      "steps": 8,
+      "hitBytes": 960,
+      "adjacencyBytes": 88
+    },
+    {
+      "nodeCount": 100000,
+      "pageCount": 1563,
+      "steps": 11,
+      "hitBytes": 1032,
+      "adjacencyBytes": 88
+    }
+  ]
+}
