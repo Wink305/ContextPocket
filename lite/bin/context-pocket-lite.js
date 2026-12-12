@@ -477,6 +477,8 @@ function printRecallWindow(options, pocketDir, w) {
       offset: out.offset,
       limit: out.limit,
       hasMore: out.hasMore,
+      // 3.9 M1 可审计字段：这一页是只解析了这几块，还是把整份日志变成了块对象
+      read: out.read,
       turns: out.turns,
     });
   }

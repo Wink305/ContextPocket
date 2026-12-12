@@ -43,6 +43,19 @@ function getLastSessionDate(logData) {
   return null;
 }
 
+/**
+ * 3.9 M1 的 fastlane 只在 append 路径上用到。
+ *
+ * 放到函数里 require 而不是模块顶部：`status` / `recall` / `search` 这些只读命令
+ * 永远走不到追加，没必要为写路径的模块付冷启动成本。Node 的 require 缓存让
+ * 重复调用只是一次查表，热路径上量不出来。
+ *
+ * @returns {object}
+ */
+function fastLane() {
+  return require('./fastlane');
+}
+
 // ============================================================
 // T-block 小节定义（唯一的真相来源）
 // ============================================================
@@ -128,15 +141,20 @@ function whenLineFor(pocketDir, raw) {
  * @param {string[]} [options.uncertain] - 待确认项
  * @param {string} [options.when] - 这一轮发生的时间（`2026-10-03 09:00 → 11:30` 等）；缺省记为写入时刻
  * @param {boolean} [options.conflictCheck] - 收下但忽略：Lite 不带写时冲突闸（六维规则在 full 包）
- * @returns {object} { tId, success, when, whenSkipped, missingSections, autoConflicts, conflictsWritten, conflictCheckSkipped, conflictCheckError }
+ * @returns {object} { tId, success, when, whenSkipped, missingSections, autoConflicts, conflictsWritten, conflictCheckSkipped, conflictCheckError, appendPath, fallbackReason, scannedBytes, totalBytes }
  */
 function appendLogBlock(pocketDir, options) {
   const logPath = path.join(pocketDir, 'log.md');
-  const logData = parseLog(pocketDir);
+  const fastlane = fastLane();
 
-  const tId = nextT(logData);
+  // 3.9 M1 Fast Lane：先问一句"能不能只看尾部"。拿不准就退回全文，
+  // 退回时的行为与 3.8 逐字相同 —— 快路径只换成本，不换结果。
+  const plan = fastlane.planAppend(pocketDir);
+  const logData = plan.ok ? null : parseLog(pocketDir);
+
+  const tId = plan.ok ? plan.latestT + 1 : nextT(logData);
   const today = getTodayStr();
-  const lastSessionDate = getLastSessionDate(logData);
+  const lastSessionDate = plan.ok ? plan.sessionDate : getLastSessionDate(logData);
 
   // Lite 的能力裁剪：没有写时冲突闸（runConflictChecks 的六维规则在 full 包，
   // 拉进来等于把 query 的冲突引擎整份带上，「更轻」就成了空话）。
@@ -185,19 +203,40 @@ function appendLogBlock(pocketDir, options) {
     blockContent += '\n';
   }
 
-  // 写入 log.md（追加到末尾）
-  let logContent = readTextRequired(logPath);
+  // 写入 log.md：快路径是"一次追加"，慢路径是"读全文 + 整份重写"。
+  // 两条路径产生的字节必须一致 —— 块内容在分支之前就已经定稿，这里只是怎么落盘。
+  let appendPath = 'full';
+  let scannedBytes = 0;
+  let totalBytes = 0;
+  // 退回原因要能回答"为什么这次是 O(文件大小)"。留空串没有信息量，
+  // 所以快路径是 null，慢路径给一句具体的话（窗口太小 / 结尾没换行 / 编号非单调 …）。
+  const fallbackReason = plan.ok ? null : plan.reason;
 
-  // 确保末尾有空行
-  if (!logContent.endsWith('\n')) {
-    logContent += '\n';
+  if (plan.ok) {
+    // planAppend 已经确认文件以换行结尾，块内容直接接上即可，不需要补换行。
+    const written = fastlane.appendBlock(pocketDir, blockContent);
+    appendPath = 'fast';
+    scannedBytes = plan.scannedBytes;
+    totalBytes = written.totalBytes;
+  } else {
+    let logContent = readTextRequired(logPath);
+
+    // 确保末尾有空行
+    if (!logContent.endsWith('\n')) {
+      logContent += '\n';
+    }
+
+    logContent += blockContent;
+    writeAtomic(logPath, logContent);
+    totalBytes = Buffer.byteLength(logContent, 'utf8');
+    scannedBytes = totalBytes;
   }
 
-  logContent += blockContent;
-  writeAtomic(logPath, logContent);
-
   // 同步更新 index.md
-  updateIndexHeader(pocketDir, tId, today);
+  // 快路径不能为了一个 firstT 再把全文解析一遍：头部窗口能给出编号就用它，
+  // 给不出（返回 null）才退回全文——那种文件本来也少见。
+  const firstTHint = appendPath === 'fast' ? fastlane.firstTFromHead(pocketDir) : undefined;
+  updateIndexHeader(pocketDir, tId, today, firstTHint === null ? undefined : firstTHint);
 
   return {
     tId,
@@ -211,6 +250,11 @@ function appendLogBlock(pocketDir, options) {
     conflictsWritten: 0,
     conflictCheckSkipped: true,
     conflictCheckError: null,
+    // 3.9 M1 可审计字段：这次是走的哪条路、读了多少字节、写完多大、退回时为什么退
+    appendPath,
+    fallbackReason,
+    scannedBytes,
+    totalBytes,
   };
 }
 
@@ -218,7 +262,7 @@ function appendLogBlock(pocketDir, options) {
 // 更新 index.md 标题行
 // ============================================================
 
-function updateIndexHeader(pocketDir, latestT, date) {
+function updateIndexHeader(pocketDir, latestT, date, firstTHint) {
   const indexPath = path.join(pocketDir, 'index.md');
   if (!fileExists(indexPath)) return;
 
@@ -233,7 +277,8 @@ function updateIndexHeader(pocketDir, latestT, date) {
   // 更新 log.md 的 T 范围
   // start 必须来自 log.md 现状：归档搬走旧块后，行内原来那个 `T1–` 是过期的，
   // 继续抄它就会永久显示 `T1–T25`，而 T1 已经在 log-archive.md 里。
-  const firstLiveT = parseLog(pocketDir).firstT;
+  // 3.9 M1：快路径传入头部窗口读到的编号；没传才退回全文解析。
+  const firstLiveT = Number.isInteger(firstTHint) ? firstTHint : parseLog(pocketDir).firstT;
   for (let i = 1; i < lines.length; i++) {
     if (lines[i].includes('log.md →')) {
       if (latestT > 0) {

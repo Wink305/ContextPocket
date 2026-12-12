@@ -1054,6 +1054,10 @@ module.exports = {
   parseLog,
   parseLogAll,
   parseLogText,
+  // 标签解析单独导出：3.9 M1 的读取侧只扫标题行就要知道一块带什么标签
+  // （找 `[correction]`），复用这一份而不是在 fastlane 里再写一个，
+  // 否则两处对 `[a] [b]` 的理解迟早会分叉。
+  parseTags,
   parseRequirements,
   parseDecisions,
   parseIndex,

@@ -16,10 +16,24 @@
  */
 
 const path = require('path');
+const fs = require('fs');
 const { parseLogAll, parseAll } = require('./parser');
 const { readFileSafe, intOption, extractFilesFromBlock } = require('./core');
 const { scanAll } = require('./search');
 const { deriveLinks, expandFrom } = require('./links');
+
+/**
+ * 3.9 M1 的读取侧：结构索引 + Tail / Exact 两条快路径。
+ *
+ * 与 writer.js 同一个理由惰性加载：`status` 是冷启动探针量的那条命令，它不查轮次，
+ * 也就不该为一个读路径模块付模块加载成本。`recall` / `search` 真跑起来时
+ * require 缓存已经就位，热路径上量不出来。
+ *
+ * @returns {object}
+ */
+function fastLane() {
+  return require('./fastlane');
+}
 
 // search 一页默认多少条：够一次屏幕，又不至于把 800 轮历史全量打印
 const DEFAULT_SEARCH_LIMIT = 50;
@@ -89,12 +103,54 @@ function rawBlockText(pocketDir, tId, block) {
  * @returns {object|null} { id, gist, tags, sections, session, rawText, source, corrections }
  */
 function recall(pocketDir, tId) {
+  // 3.9 M1 Exact Read：只解析这一块（外加全部更正块）。
+  // 拿不准就退回下面的全文路径 —— 结果必须逐字相同，快路径只换成本。
+  const fast = fastLane().readExact(pocketDir, tId);
+  if (fast.ok) {
+    return {
+      ...fast.block,
+      rawText: fast.rawText,
+      source: fast.source,
+      archived: fast.source === 'log-archive.md',
+      corrections: correctionsFor(fast.logData, tId),
+      read: fast.read,
+    };
+  }
+
   const logData = parseLogAll(pocketDir);
   const block = logData.blocks.find(b => b.id === tId);
   if (!block) return null;
 
   const { rawText, source } = rawBlockText(pocketDir, tId, block);
-  return { ...block, rawText, source, archived: source === 'log-archive.md', corrections: correctionsFor(logData, tId) };
+  return {
+    ...block,
+    rawText,
+    source,
+    archived: source === 'log-archive.md',
+    corrections: correctionsFor(logData, tId),
+    read: {
+      path: 'full',
+      totalBytes: fullLogBytes(pocketDir),
+      scannedBytes: fullLogBytes(pocketDir),
+      complete: true,
+      truncated: false,
+      parsedBlocks: logData.blocks.length,
+      fallbackReason: fast.reason,
+    },
+  };
+}
+
+/** 两份日志的字节数之和 —— 只用于审计字段，读不到就当 0。 */
+function fullLogBytes(pocketDir) {
+  let total = 0;
+  for (const file of ['log.md', 'log-archive.md']) {
+    try {
+      total += fs.statSync(path.join(pocketDir, file)).size;
+    } catch (e) {
+      // 文件不存在：这一份不贡献字节数
+    }
+  }
+  return total;
 }
 
 /**
@@ -156,6 +212,29 @@ function correctionsFor(logData, tId) {
  * @returns {{ turns: object[], total: number, offset: number, limit: number|null, hasMore: boolean }}
  */
 function recallWindow(pocketDir, opts = {}) {
+  const offset = Math.max(0, intOption(opts.offset, 0));
+  const wanted = intOption(opts.limit, DEFAULT_SEARCH_LIMIT);
+  const limit = wanted > 0 ? wanted : null;
+
+  // 3.9 M1 Tail Read：T 号窗口（--since/--until）与无窗口列表只用到编号，
+  // 编号在结构索引里就有 —— 不需要把每一块都解析出来。
+  //
+  // 日期窗口（--from/--to）不行：它要拿每一轮的 WHEN 判断进出，那本来就得全解析。
+  const hasDateFilter = opts.fromDate != null || opts.toDate != null;
+  if (!hasDateFilter) {
+    const fast = fastLane().readTurns(pocketDir, { limit, offset, sinceT: opts.sinceT, untilT: opts.untilT });
+    if (fast.ok) {
+      return {
+        turns: fast.rows,
+        total: fast.total,
+        offset,
+        limit,
+        hasMore: offset + fast.rows.length < fast.total,
+        read: fast.read,
+      };
+    }
+  }
+
   const logData = parseLogAll(pocketDir);
   const rows = logData.blocks.map((b) => ({
     type: 'T',
@@ -175,12 +254,24 @@ function recallWindow(pocketDir, opts = {}) {
   }).sort((a, b) => a.id - b.id);
 
   const total = filtered.length;
-  const offset = Math.max(0, intOption(opts.offset, 0));
-  const wanted = intOption(opts.limit, DEFAULT_SEARCH_LIMIT);
-  const limit = wanted > 0 ? wanted : null;
   const turns = limit === null ? filtered.slice(offset) : filtered.slice(offset, offset + limit);
 
-  return { turns, total, offset, limit, hasMore: offset + turns.length < total };
+  return {
+    turns,
+    total,
+    offset,
+    limit,
+    hasMore: offset + turns.length < total,
+    read: {
+      path: 'full',
+      totalBytes: fullLogBytes(pocketDir),
+      scannedBytes: fullLogBytes(pocketDir),
+      complete: true,
+      truncated: false,
+      parsedBlocks: logData.blocks.length,
+      fallbackReason: hasDateFilter ? 'a date window needs every block\'s WHEN' : null,
+    },
+  };
 }
 
 // ============================================================

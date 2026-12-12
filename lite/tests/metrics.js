@@ -147,7 +147,9 @@ test('Lite metrics stay below the full package and exact T-id search skips unrel
     // 110 → 111：scripts/dualrun-workspace.js（双跑对照脚本，scripts/ 在打包白名单里）。
     // 111 → 113：docs/ARCHITECTURE.md 加入 package.json.files 白名单（架构总览），
     // 新建 docs/README.md 文档入口索引（README  basename 被 npm 自动纳入 tarball）。
-    ['package files', litePack.files, mainPack.files, 34, 113],
+    // 34 → 35：3.9 M1 的 lib/fastlane.js 进包（尾部窗口读取与一次追加）。
+    // 这是功能变化，不是文档浮动；tests/fastlane.js 不在白名单里，不计入。
+    ['package files', litePack.files, mainPack.files, 35, 113],
     ['cold-start module count', liteModules, mainModules, 20, null],
     // 475.4 / 82：README 收缩后是 453.9 / 77；新增 scripts/release.js（发版自动化）、
     // 3.0 转正文档、benchmark 脚本、shared/rank.js、shared/mcp-runtime.js、
@@ -189,7 +191,10 @@ test('Lite metrics stay below the full package and exact T-id search skips unrel
     // 改成「工作区图 vs 每口袋投影」。净增不到 1 kB —— 换的是词汇，不是体量。
     // 583.3 → 606.1：docs/ARCHITECTURE.md（39.6 kB 原文）与 docs/README.md（4.5 kB）
     // 进包，Markdown 压缩后净增约 22.8 kB；只动文档，运行时依赖没变。
-    ['package size kB', litePack.sizeKb, mainPack.sizeKb, 138.3, 606.1],
+    // 138.3 → 149.1：3.9 M1 的 lib/fastlane.js（追加快路径 + 结构索引 + Tail / Exact
+    // 两条读路径）进包，writer.js / query.js 接上后同步变长。属于功能变化，
+    // 上调基线、不动容差。
+    ['package size kB', litePack.sizeKb, mainPack.sizeKb, 149.1, 606.1],
   ];
   for (const [label, liteValue, mainValue, expectedLite, expectedMain] of measured) {
     assert.ok(liteValue < mainValue, `${label}: Lite ${liteValue} must be below full ${mainValue}`);
