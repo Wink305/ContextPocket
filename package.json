@@ -45,6 +45,7 @@
     "smoke": "node mcp-smoke.js",
     "smoke-live": "node tests/smoke-live.js",
     "verify-format": "node scripts/verify-format.js",
+    "verify-eol": "node tests/verify-eol.js",
     "release": "node scripts/release.js",
     "bench": "node scripts/bench-workspace.js"
   },
