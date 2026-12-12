@@ -1,0 +1,109 @@
+{
+  "schema": "source-anchor/v1",
+  "note": "黄金样本：valid 必须全部通过校验器；invalid 必须被拒且命中 expect 指定的错误码。",
+  "valid": [
+    {
+      "name": "minimal-file-level",
+      "why": "只要定位到文件：没有 block、没有 span，仍然是一个合法锚点",
+      "doc": {
+        "pocket": "api",
+        "file": "log.md",
+        "sourceHash": "sha256:6f1c2b0d1e5a4c3b2a1908f7e6d5c4b3a2918f7e6d5c4b3a2918f7e6d5c4b3a2"
+      }
+    },
+    {
+      "name": "block-and-span",
+      "why": "最常用形状：block 做显示坐标，span 做字节定位，excerptHash 锁住区间内容",
+      "doc": {
+        "pocket": "api",
+        "file": "log.md",
+        "block": "T42",
+        "span": { "utf8Start": 18320, "utf8End": 19144 },
+        "sourceHash": "sha256:6f1c2b0d1e5a4c3b2a1908f7e6d5c4b3a2918f7e6d5c4b3a2918f7e6d5c4b3a2",
+        "excerptHash": "sha256:1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809"
+      }
+    },
+    {
+      "name": "event-identity-primary",
+      "why": "有 CP-EVENT 时用 eventId 做身份，block 可省；位置仍然独立",
+      "doc": {
+        "pocket": "api",
+        "file": "log.md",
+        "eventId": "evt_01HQ8Z3K4M5N6P7Q8R9S0T",
+        "span": { "utf8Start": 0, "utf8End": 812 },
+        "sourceHash": "sha256:6f1c2b0d1e5a4c3b2a1908f7e6d5c4b3a2918f7e6d5c4b3a2918f7e6d5c4b3a2",
+        "excerptHash": "sha256:1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809"
+      }
+    },
+    {
+      "name": "legacy-block-only",
+      "why": "旧事件没有 CP-EVENT：只靠 block + span + excerptHash，不补写 Markdown",
+      "doc": {
+        "pocket": "web",
+        "file": "archive/2026-10.md",
+        "block": "T9",
+        "span": { "utf8Start": 40, "utf8End": 40 },
+        "sourceHash": "sha256:6f1c2b0d1e5a4c3b2a1908f7e6d5c4b3a2918f7e6d5c4b3a2918f7e6d5c4b3a2"
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "span-reversed",
+      "expect": "SPAN_RANGE",
+      "doc": {
+        "pocket": "api",
+        "file": "log.md",
+        "span": { "utf8Start": 900, "utf8End": 100 },
+        "sourceHash": "sha256:6f1c2b0d1e5a4c3b2a1908f7e6d5c4b3a2918f7e6d5c4b3a2918f7e6d5c4b3a2"
+      }
+    },
+    {
+      "name": "span-not-integer",
+      "expect": "SPAN_TYPE",
+      "doc": {
+        "pocket": "api",
+        "file": "log.md",
+        "span": { "utf8Start": 1.5, "utf8End": 100 },
+        "sourceHash": "sha256:6f1c2b0d1e5a4c3b2a1908f7e6d5c4b3a2918f7e6d5c4b3a2918f7e6d5c4b3a2"
+      }
+    },
+    {
+      "name": "file-escapes-pocket",
+      "expect": "FILE_PATH",
+      "doc": {
+        "pocket": "api",
+        "file": "../other/log.md",
+        "sourceHash": "sha256:6f1c2b0d1e5a4c3b2a1908f7e6d5c4b3a2918f7e6d5c4b3a2918f7e6d5c4b3a2"
+      }
+    },
+    {
+      "name": "file-backslash",
+      "expect": "FILE_PATH",
+      "doc": {
+        "pocket": "api",
+        "file": "archive\\2026-10.md",
+        "sourceHash": "sha256:6f1c2b0d1e5a4c3b2a1908f7e6d5c4b3a2918f7e6d5c4b3a2918f7e6d5c4b3a2"
+      }
+    },
+    {
+      "name": "hash-without-prefix",
+      "expect": "HASH_FORMAT",
+      "doc": {
+        "pocket": "api",
+        "file": "log.md",
+        "sourceHash": "6f1c2b0d1e5a4c3b2a1908f7e6d5c4b3a2918f7e6d5c4b3a2918f7e6d5c4b3a2"
+      }
+    },
+    {
+      "name": "unknown-field",
+      "expect": "UNKNOWN_FIELD",
+      "doc": {
+        "pocket": "api",
+        "file": "log.md",
+        "sourceHash": "sha256:6f1c2b0d1e5a4c3b2a1908f7e6d5c4b3a2918f7e6d5c4b3a2918f7e6d5c4b3a2",
+        "lineNumber": 12
+      }
+    }
+  ]
+}

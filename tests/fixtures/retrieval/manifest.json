@@ -1,0 +1,117 @@
+{
+  "schema": "retrieval-fixtures/v1",
+  "seed": 20261212,
+  "edgeRatio": 10,
+  "note": "夹具不入库：100k / 1M 的 JSONL 上百 MB，且边界夹具必须含 CRLF / BOM / 非法 UTF-8，与 `.gitattributes` 的 LF 契约冲突。可复跑性由 sha256 锁：同 seed 同规模必须得到同一份字节。",
+  "scales": [
+    {
+      "nodeCount": 100,
+      "nodes": 100,
+      "edges": 1000,
+      "bytes": 123937,
+      "sha256": "sha256:53db9685188dee60895b89e4bca9502aec8d170c479e65b9fe89a6b26abb93da",
+      "generateMs": 27
+    },
+    {
+      "nodeCount": 1000,
+      "nodes": 1000,
+      "edges": 10000,
+      "bytes": 1253261,
+      "sha256": "sha256:bda6cbf97e3e3df4c045d18a58407f14c0c01f9650ad51e404ff635341054b21",
+      "generateMs": 126
+    },
+    {
+      "nodeCount": 10000,
+      "nodes": 10000,
+      "edges": 100000,
+      "bytes": 12636506,
+      "sha256": "sha256:0a77e641ffedfd7ea7c918cd39077dc130c9673fe8b5515d847cfcf64733160e",
+      "generateMs": 1135
+    },
+    {
+      "nodeCount": 100000,
+      "nodes": 100000,
+      "edges": 1000000,
+      "bytes": 128106543,
+      "sha256": "sha256:0823e1d73075e9c7a77f5f0ed2c85dce72855d11b259d31075b91c98182091f6",
+      "generateMs": 15543
+    }
+  ],
+  "boundary": {
+    "cases": [
+      {
+        "name": "empty-log",
+        "files": [
+          "log.md"
+        ],
+        "note": "空文件：快路径必须直接判定为空，不读第二遍"
+      },
+      {
+        "name": "single-block",
+        "files": [
+          "log.md"
+        ],
+        "note": "单块：尾部检查的退化边界"
+      },
+      {
+        "name": "cross-day",
+        "files": [
+          "log.md"
+        ],
+        "note": "跨日：SESSION 头决定日期，不靠 mtime"
+      },
+      {
+        "name": "duplicate-numbering",
+        "files": [
+          "log.md"
+        ],
+        "note": "重复编号：解析必须如实报告，不能自动改号"
+      },
+      {
+        "name": "fix-block",
+        "files": [
+          "log.md"
+        ],
+        "note": "fix 块：不是新轮次，不参与 T 计数"
+      },
+      {
+        "name": "crlf",
+        "files": [
+          "log.md"
+        ],
+        "note": "CRLF：仓库要求 LF，但读取必须容忍"
+      },
+      {
+        "name": "bom",
+        "files": [
+          "log.md"
+        ],
+        "note": "BOM：首块解析不能把 BOM 当标题字符"
+      },
+      {
+        "name": "large-field",
+        "files": [
+          "log.md"
+        ],
+        "note": "大字段：单行 200k，快路径不能整文件读进内存"
+      },
+      {
+        "name": "truncated-utf8",
+        "files": [
+          "log.md"
+        ],
+        "note": "非法 UTF-8 截断：必须报错或替换，不能静默丢字节"
+      },
+      {
+        "name": "archived",
+        "files": [
+          "archive/2026-10.md",
+          "log.md"
+        ],
+        "note": "归档：T 编号跨文件唯一，快路径不能只看 log.md"
+      }
+    ],
+    "bytes": 201835,
+    "sha256": "sha256:188959cf9579ffbe63b1763bf7de0edfe0c95557c559808a76b300d687c0eade"
+  }
+}

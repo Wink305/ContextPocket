@@ -1,0 +1,156 @@
+{
+  "schema": "relation-source/v1",
+  "note": "黄金样本：valid 通过；invalid 必须被拒。重点是 lexical / semantic 永远不能是 confirmed —— 相似度不是事实。",
+  "valid": [
+    {
+      "name": "explicit-confirmed",
+      "why": "用户确认的依赖关系，带审批来源",
+      "doc": {
+        "schema": "relation-source/v1",
+        "from": { "pocket": "api", "kind": "event", "id": "evt_01HQ8Z3K4M5N6P7Q8R9S0T" },
+        "to": { "pocket": "api", "kind": "file", "id": "file:src/a.js" },
+        "type": "affects",
+        "basis": "explicit",
+        "status": "confirmed",
+        "evidence": [ { "anchor": { "pocket": "api", "file": "log.md", "block": "T42", "sourceHash": "sha256:6f1c2b0d1e5a4c3b2a1908f7e6d5c4b3a2918f7e6d5c4b3a2918f7e6d5c4b3a2" } } ],
+        "approvedBy": "changeset:cs_01HQ8Z3K4M5N6P7",
+        "validFrom": "2026-12-01",
+        "supersedes": null
+      }
+    },
+    {
+      "name": "structural-tests",
+      "why": "结构关系：A 是 B 的测试。注意 tests 只声明关系，不等于通过",
+      "doc": {
+        "schema": "relation-source/v1",
+        "from": { "pocket": "api", "kind": "file", "id": "file:tests/graph-incremental.js" },
+        "to": { "pocket": "api", "kind": "file", "id": "file:lib/graph-store.js" },
+        "type": "tests",
+        "basis": "structural",
+        "status": "confirmed",
+        "evidence": [],
+        "approvedBy": null,
+        "validFrom": "2026-12-01",
+        "supersedes": null
+      }
+    },
+    {
+      "name": "lexical-proposed",
+      "why": "候选关系：同标签只能提出，不能确认",
+      "doc": {
+        "schema": "relation-source/v1",
+        "from": { "pocket": "api", "kind": "event", "id": "evt_01HQ8Z3K4M5N6P7Q8R9S0U" },
+        "to": { "pocket": "api", "kind": "event", "id": "evt_01HQ8Z3K4M5N6P7Q8R9S0V" },
+        "type": "documents",
+        "basis": "lexical",
+        "status": "proposed",
+        "evidence": [],
+        "approvedBy": null,
+        "validFrom": "2026-12-01",
+        "supersedes": null
+      }
+    },
+    {
+      "name": "stale-never-rebound",
+      "why": "端点失效后停在 stale，等显式重绑；这里不带任何自动接上的新端点",
+      "doc": {
+        "schema": "relation-source/v1",
+        "from": { "pocket": "web", "kind": "file", "id": "file:src/old-name.js" },
+        "to": { "pocket": "api", "kind": "file", "id": "file:src/a.js" },
+        "type": "depends-on",
+        "basis": "structural",
+        "status": "stale",
+        "evidence": [],
+        "approvedBy": null,
+        "validFrom": "2026-11-01",
+        "supersedes": null
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "lexical-confirmed",
+      "expect": "BASIS_TOO_WEAK",
+      "why": "同标签不能自动成为事实",
+      "doc": {
+        "schema": "relation-source/v1",
+        "from": { "pocket": "api", "kind": "event", "id": "evt_a" },
+        "to": { "pocket": "api", "kind": "event", "id": "evt_b" },
+        "type": "documents",
+        "basis": "lexical",
+        "status": "confirmed",
+        "evidence": [],
+        "approvedBy": null,
+        "validFrom": "2026-12-01",
+        "supersedes": null
+      }
+    },
+    {
+      "name": "semantic-confirmed",
+      "expect": "BASIS_TOO_WEAK",
+      "why": "文本相似度不能自动成为事实，更不能自动重绑",
+      "doc": {
+        "schema": "relation-source/v1",
+        "from": { "pocket": "api", "kind": "event", "id": "evt_a" },
+        "to": { "pocket": "api", "kind": "event", "id": "evt_c" },
+        "type": "documents",
+        "basis": "semantic",
+        "status": "confirmed",
+        "evidence": [],
+        "approvedBy": null,
+        "validFrom": "2026-12-01",
+        "supersedes": null
+      }
+    },
+    {
+      "name": "unknown-type",
+      "expect": "UNKNOWN_RELATION_TYPE",
+      "why": "关系类型是封闭集合；相似、相关这类词不是类型",
+      "doc": {
+        "schema": "relation-source/v1",
+        "from": { "pocket": "api", "kind": "event", "id": "evt_a" },
+        "to": { "pocket": "api", "kind": "event", "id": "evt_b" },
+        "type": "similar-to",
+        "basis": "explicit",
+        "status": "confirmed",
+        "evidence": [],
+        "approvedBy": null,
+        "validFrom": "2026-12-01",
+        "supersedes": null
+      }
+    },
+    {
+      "name": "unstable-endpoint",
+      "expect": "UNSTABLE_ENDPOINT",
+      "why": "端点不能是 T 编号或路径字符串：路径会变，T 会重排",
+      "doc": {
+        "schema": "relation-source/v1",
+        "from": { "pocket": "api", "kind": "block", "id": "T42" },
+        "to": { "pocket": "api", "kind": "file", "id": "file:src/a.js" },
+        "type": "affects",
+        "basis": "explicit",
+        "status": "confirmed",
+        "evidence": [],
+        "approvedBy": null,
+        "validFrom": "2026-12-01",
+        "supersedes": null
+      }
+    },
+    {
+      "name": "missing-from",
+      "expect": "MISSING_ENDPOINT",
+      "why": "关系必须有两端",
+      "doc": {
+        "schema": "relation-source/v1",
+        "to": { "pocket": "api", "kind": "file", "id": "file:src/a.js" },
+        "type": "affects",
+        "basis": "explicit",
+        "status": "confirmed",
+        "evidence": [],
+        "approvedBy": null,
+        "validFrom": "2026-12-01",
+        "supersedes": null
+      }
+    }
+  ]
+}

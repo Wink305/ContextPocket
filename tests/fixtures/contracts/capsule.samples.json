@@ -1,0 +1,160 @@
+{
+  "schema": "context-capsule/v1",
+  "note": "黄金样本：valid 必须通过；invalid 必须被拒并命中 expect。每条内容都必须带 anchor —— 这是 Capsule 与普通摘要的分界线。",
+  "valid": [
+    {
+      "name": "minimal-complete",
+      "why": "只有硬约束、没有证据：合法，但 complete=false 且 omissions 说明原因",
+      "doc": {
+        "schema": "context-capsule/v1",
+        "snapshot": { "sourceSnapshotHash": "sha256:aa11bb22cc33dd44ee55ff6677889900aa11bb22cc33dd44ee55ff6677889900", "graphRoot": "sha256:bb11bb22cc33dd44ee55ff6677889900aa11bb22cc33dd44ee55ff6677889900" },
+        "query": { "kind": "named", "name": "why-changed", "args": {} },
+        "budget": { "bytes": 65536, "tokens": 16000 },
+        "hardConstraints": [
+          {
+            "text": "不得引入运行时依赖",
+            "anchor": { "pocket": "api", "file": "requirements.md", "block": "R1", "sourceHash": "sha256:6f1c2b0d1e5a4c3b2a1908f7e6d5c4b3a2918f7e6d5c4b3a2918f7e6d5c4b3a2" }
+          }
+        ],
+        "directEvidence": [],
+        "decisions": [],
+        "testsAndFiles": [],
+        "conflicts": [],
+        "gaps": [],
+        "omissions": [ { "what": "src/a.js 的直接证据", "reason": "budget" } ],
+        "complete": false,
+        "planCounters": { "scanned": 0, "visited": 0, "materialized": 0 }
+      }
+    },
+    {
+      "name": "one-evidence-one-gap",
+      "why": "标准形状：硬约束 + 一条带来源与入选原因的证据 + 一个可展开的缺口",
+      "doc": {
+        "schema": "context-capsule/v1",
+        "snapshot": { "sourceSnapshotHash": "sha256:aa11bb22cc33dd44ee55ff6677889900aa11bb22cc33dd44ee55ff6677889900", "graphRoot": "sha256:bb11bb22cc33dd44ee55ff6677889900aa11bb22cc33dd44ee55ff6677889900" },
+        "query": { "kind": "named", "name": "why-changed", "args": { "file": "src/a.js" } },
+        "budget": { "bytes": 65536, "tokens": 16000 },
+        "hardConstraints": [
+          {
+            "text": "不得引入运行时依赖",
+            "anchor": { "pocket": "api", "file": "requirements.md", "block": "R1", "sourceHash": "sha256:6f1c2b0d1e5a4c3b2a1908f7e6d5c4b3a2918f7e6d5c4b3a2918f7e6d5c4b3a2" }
+          }
+        ],
+        "directEvidence": [
+          {
+            "text": "T42 把索引改成块级增量",
+            "reason": "direct-hit",
+            "cost": { "bytes": 120, "tokens": 30 },
+            "anchor": {
+              "pocket": "api",
+              "file": "log.md",
+              "block": "T42",
+              "eventId": "evt_01HQ8Z3K4M5N6P7Q8R9S0T",
+              "span": { "utf8Start": 18320, "utf8End": 19144 },
+              "sourceHash": "sha256:6f1c2b0d1e5a4c3b2a1908f7e6d5c4b3a2918f7e6d5c4b3a2918f7e6d5c4b3a2",
+              "excerptHash": "sha256:1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809"
+            }
+          }
+        ],
+        "decisions": [],
+        "testsAndFiles": [
+          { "path": "tests/graph-incremental.js", "basis": "structural" }
+        ],
+        "conflicts": [],
+        "gaps": [
+          { "what": "src/b.js 是否也走增量", "reason": "needs-expansion", "anchor": { "pocket": "api", "file": "log.md", "block": "T57", "sourceHash": "sha256:6f1c2b0d1e5a4c3b2a1908f7e6d5c4b3a2918f7e6d5c4b3a2918f7e6d5c4b3a2" } }
+        ],
+        "omissions": [],
+        "complete": true,
+        "planCounters": { "scanned": 12, "visited": 4, "materialized": 1 }
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "evidence-without-anchor",
+      "expect": "MISSING_ANCHOR",
+      "why": "没有来源的文本连被引用的资格都没有",
+      "doc": {
+        "schema": "context-capsule/v1",
+        "snapshot": { "sourceSnapshotHash": "sha256:aa11bb22cc33dd44ee55ff6677889900aa11bb22cc33dd44ee55ff6677889900", "graphRoot": "sha256:bb11bb22cc33dd44ee55ff6677889900aa11bb22cc33dd44ee55ff6677889900" },
+        "query": { "kind": "named", "name": "why-changed", "args": {} },
+        "budget": { "bytes": 1024, "tokens": 256 },
+        "hardConstraints": [],
+        "directEvidence": [ { "text": "看起来很重要的一句话", "reason": "direct-hit", "cost": { "bytes": 40, "tokens": 10 } } ],
+        "decisions": [],
+        "testsAndFiles": [],
+        "conflicts": [],
+        "gaps": [],
+        "omissions": [],
+        "complete": true,
+        "planCounters": { "scanned": 1, "visited": 1, "materialized": 1 }
+      }
+    },
+    {
+      "name": "complete-with-omissions",
+      "expect": "COMPLETE_WITH_OMISSIONS",
+      "why": "complete=true 意味着没有遗漏；两者不能同时成立",
+      "doc": {
+        "schema": "context-capsule/v1",
+        "snapshot": { "sourceSnapshotHash": "sha256:aa11bb22cc33dd44ee55ff6677889900aa11bb22cc33dd44ee55ff6677889900", "graphRoot": "sha256:bb11bb22cc33dd44ee55ff6677889900aa11bb22cc33dd44ee55ff6677889900" },
+        "query": { "kind": "named", "name": "why-changed", "args": {} },
+        "budget": { "bytes": 1024, "tokens": 256 },
+        "hardConstraints": [
+          { "text": "不得引入运行时依赖", "anchor": { "pocket": "api", "file": "requirements.md", "block": "R1", "sourceHash": "sha256:6f1c2b0d1e5a4c3b2a1908f7e6d5c4b3a2918f7e6d5c4b3a2918f7e6d5c4b3a2" } }
+        ],
+        "directEvidence": [],
+        "decisions": [],
+        "testsAndFiles": [],
+        "conflicts": [],
+        "gaps": [],
+        "omissions": [ { "what": "T42", "reason": "budget" } ],
+        "complete": true,
+        "planCounters": { "scanned": 1, "visited": 0, "materialized": 0 }
+      }
+    },
+    {
+      "name": "no-hard-constraints",
+      "expect": "MISSING_HARD_CONSTRAINT",
+      "why": "硬约束是 Capsule 存在的理由；空数组说明这次没取到，必须报错而不是给一份没约束的上下文",
+      "doc": {
+        "schema": "context-capsule/v1",
+        "snapshot": { "sourceSnapshotHash": "sha256:aa11bb22cc33dd44ee55ff6677889900aa11bb22cc33dd44ee55ff6677889900", "graphRoot": "sha256:bb11bb22cc33dd44ee55ff6677889900aa11bb22cc33dd44ee55ff6677889900" },
+        "query": { "kind": "named", "name": "why-changed", "args": {} },
+        "budget": { "bytes": 1024, "tokens": 256 },
+        "hardConstraints": [],
+        "directEvidence": [],
+        "decisions": [],
+        "testsAndFiles": [],
+        "conflicts": [],
+        "gaps": [],
+        "omissions": [],
+        "complete": true,
+        "planCounters": { "scanned": 0, "visited": 0, "materialized": 0 }
+      }
+    },
+    {
+      "name": "unknown-block",
+      "expect": "UNKNOWN_BLOCK",
+      "why": "Capsule 只有六个区块；多出来的字段说明有人把它当成了通用容器",
+      "doc": {
+        "schema": "context-capsule/v1",
+        "snapshot": { "sourceSnapshotHash": "sha256:aa11bb22cc33dd44ee55ff6677889900aa11bb22cc33dd44ee55ff6677889900", "graphRoot": "sha256:bb11bb22cc33dd44ee55ff6677889900aa11bb22cc33dd44ee55ff6677889900" },
+        "query": { "kind": "named", "name": "why-changed", "args": {} },
+        "budget": { "bytes": 1024, "tokens": 256 },
+        "hardConstraints": [
+          { "text": "不得引入运行时依赖", "anchor": { "pocket": "api", "file": "requirements.md", "block": "R1", "sourceHash": "sha256:6f1c2b0d1e5a4c3b2a1908f7e6d5c4b3a2918f7e6d5c4b3a2918f7e6d5c4b3a2" } }
+        ],
+        "directEvidence": [],
+        "decisions": [],
+        "testsAndFiles": [],
+        "conflicts": [],
+        "gaps": [],
+        "omissions": [],
+        "rawNotes": "顺手加的一段自由文本",
+        "complete": true,
+        "planCounters": { "scanned": 0, "visited": 0, "materialized": 0 }
+      }
+    }
+  ]
+}
