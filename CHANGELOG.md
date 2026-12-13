@@ -1,8 +1,38 @@
 # ContextPocket 3.9 — 更新日志
 
-本文件记录 Quan 用户可见变更。3.9 是「精准记忆供给与可信关联」系列，3.9.1 是 `develop` 上的补丁版；**3.8 已通过统一 Release `ContextPocket-3.8` 发布，仍是最近一个已发布版本**，xi / quan / yuan 三个版本同批发放。3.9 系列定版以 release 分支与 GitHub Release 归档为准。本项目不发布到 npm registry，安装与分发以 GitHub Release 归档或 clone 为准（见根目录 README）。
+本文件记录 Quan 用户可见变更。3.9 是「精准记忆供给与可信关联」系列，3.9.2 是 `develop` 上的补丁版；**3.8 已通过统一 Release `ContextPocket-3.8` 发布，仍是最近一个已发布版本**，xi / quan / yuan 三个版本同批发放。3.9 系列定版以 release 分支与 GitHub Release 归档为准。本项目不发布到 npm registry，安装与分发以 GitHub Release 归档或 clone 为准（见根目录 README）。
 
-## [Unreleased]
+## [3.9.2] - 2026-12-13
+
+M1（Xi Fast Lane）收口。三条快路径之外补齐 §4.3C / §4.3E / §4.4，Xi 的读写路径到此完整；命令面仍是 11 / 11，核心文件仍是 5 个，零派生写盘不变。
+
+### Xi：Streaming Read 与扫描审计（PLAN-3.9 §4.3C）
+
+- **一个解析器，两种喂法**：`parser.js` 把行状态机抽成 `createLogParser()`（`push` 喂文本、`end` 收尾），`parseLogText` 变成它的薄包装。整段解析与流式解析因此是**同一台状态机**，不可能各说一套；`lite/tests/streaming.js` 用 5 种切片粒度锁定"切法不同、结果相同"。`parser.js` 属共享核心，已同步到 `lib/` 与 `lang/lib/`，主包同源受益。
+- **单遍流式读取**：`fastlane.js` 新增 `streamLog()` —— 按 64 KiB 分块读、只在 `\n` 处切字节（`\n` 是 ASCII，切在换行必然切在字符边界），BOM / CRLF / 无尾换行按 `normalizeText` 同一规则处理，一次 `open` 顺序读完。`search` / `why` / 全量 `graph` 三条全局读改走这条路径，只留结论不留块对象。
+- **`--expand` 不再二次读取**：`links.js` 拆出 `createGraphBuilder()`，同一次扫描可以同时喂检索打分与图节点。此前 `search --expand` / `why --expand` 是"检索一遍 + `deriveLinks` 再来一遍"，同一份 `log.md` 解析两次；`lite/tests/streaming.js` 直接数 `log.md` 的打开次数，五条全局读都必须是 1 次。
+- **扫描完成 / 截断语义分开**：`read` 审计对象给出 `totalBytes` / `scannedBytes` / `complete` / `truncated` / `stopReason` / `unscanned` / `blocksScanned` / `files`，并在结果层补 `outputTruncated`。`complete` 说"候选字节有没有扫完"，`outputTruncated` 说"这一页有没有给全"，两者可以同时为真也可以同时为假，不再用一个 `truncated` 混着表达。**排序依赖全局分数，所以扫描一定走完**：`search --limit 1` 在 30 条命中里仍扫完全部候选，`complete` 为 true、`unscanned` 为空 —— 凑够 limit 就停会给出假的 top-N。
+- **未扫描范围如实上报**：`unscanned` 给出精确字节区间 `{ file, fromByte, toByte }`。真的提前停手时（读取器支持调用方喊停）`complete: false` / `truncated: true` 并列出剩余区间；精确 T 号命中后跳过 `log-archive.md` 则记 `complete: false` 但 `truncated: false`（同号块本来就会被 `log.md` 覆盖，答案不残缺），`stopReason: "id-hit"` 说明为什么还有字节没读。
+- **命令面不变**：审计进 `search` / `why` / `graph` 的 `--json`；人读输出只在**真截断**时多一行黄色提示，扫描完整时逐字不变（这三条命令默认省 token，"我扫完了"是废话）。仍是 5 个核心文件、11 命令 / 11 工具、零派生写盘，CLI 与 MCP 同源。
+- **性能实测**（单样本，不外推）：9,533,393 字节 / 30,000 块日志；Windows 10.0.26300、AMD Ryzen 7 8745HS、Node v22.23.4；每格独立进程 n=5 取 p50；内存口径为"答案仍在引用时 GC 后的 `heapUsed`"。全量 `parseLogAll` 1,301 ms / **+91.3 MB**；`why` 流式 1,474 ms / **+0.4 MB**；`search` 流式 2,405 ms / **+0.6 MB**；`deriveLinks` 流式 2,294 ms / **+43.6 MB**（30k 节点 / 150k 边是图本身，流不掉）。流式省的是"同时持有全部块"，不是解析本身，所以耗时与全量读同量级，不作加速宣称。
+
+### Xi：Neighbor Read —— `graph --from <node>` 单跳邻接（PLAN-3.9 §4.3E）
+
+- **复用 `graph`，不加命令**：`--from <node>` 把全图视图切成"一个节点的一跳邻接"，仍是 `graph` 命令、仍是 `context_pocket_graph` 工具的一个参数，命令面与工具数保持 11 / 11。
+- **节点写法**：`T12` / `t12` / `T12-fix` / `ADR-7` / `adr:ADR-7` / `ADR-0007` / `R3` / `req:R3` / `tag:bug` / `file:path` / 裸路径（含 Windows 反斜杠与 `./` 前缀）。翻译只做"写法 → 图上已有 id"的定值映射，**不新建节点**：查不到就报错退出 1，而不是返回一个空邻接 —— 节点不在图上就是不在，凭空给个空结果是撒谎。
+- **这是结构查询，不是相关性查询**：入边出边都算邻接，方向留在每条边的 `from` / `to` 上；弱证据边照列并标 `weak`（藏掉一条边就是藏掉一个事实）；自环保留在 `edges` 里，但不把节点自己算成邻居。与 `--expand` 的分工在这里划清：`--expand` 走相关性、按证据强度滤掉弱边，`--from` 走结构、一条不落。
+- **输出契约**：节点按 id、边按 `(from, to, type)` 升序，一律 Unicode 码点序（与 `stableGraphView` 同一套），`--json` 两次调用字节相同。`--json` 的 `action` 为 `"neighbor"`，携带 `from`（用户原话）/ `node`（解析后的节点）/ `nodes` / `neighbors` / `edges` / `edgeCount` / `stats`（`outbound` / `inbound` / `weak` / `byType`）与既有的 `read` 扫描审计。
+- **组合语义**：`--type` 过滤边、`--as-of` 先切片再做邻接、`--limit` 只截这一页的边（`edgeCount` 仍是全量，`read.complete` 仍为 true —— 分页不等于截断扫描）。节点存在但不在 `--as-of` 切片里时，报错说"存在，但不在 T<n> 那一刻"，而不是笼统的"找不到" —— 这两种情况对用户是两件事。零派生缓存，图仍是每次调用现场派生。
+- **测试**：`lite/tests/neighbor.js` 11 条 —— 节点写法矩阵、结构语义（弱边 / 自环 / 双向 / 码点序）、只答一跳、裸路径入边、`--type` 与 `--as-of` 组合、`--limit` 分页不改计数、未知节点两条入口都报错、切片外节点单独措辞、`--json` 字节稳定、MCP 与 CLI 同一份邻接、命令与工具数不变。
+
+### Xi：MCP 进程内解析复用（PLAN-3.9 §4.4）
+
+- **缓存键从"元数据"换成"内容"**：`shared/parser.js` 的常驻解析缓存原先用 `mtime / ctime / size / ino` 作签名，现在改为 **文件身份（路径 + 文件名）+ 解析器版本 + 内容哈希（sha1）**。理由是元数据相同而内容不同确实可能发生（同长度重写、备份工具回填时间戳、镜像里 mtime 被规范化），而长驻进程一旦吃到这种缓存，就会用旧解析结果回答新内容。
+- **代价说清楚**：算内容哈希仍然要读完那 8 个源文件，所以这里**省的是解析成本，不是 I/O**，与 §4.4 的口径一致（"内容哈希仍需读取文件时，只能宣称省去解析成本，不能宣称零 I/O"）。sha1 吞吐比解析高两个量级，这笔账仍然划算。
+- **解析器版本进键**：`PARSE_CACHE_VERSION` 是显式常量，解析语义变了就 bump。升级解析器后旧缓存不会继续吐旧形状的结果 —— 这类 bug 只在"先跑过一次、再升级、再调用"的路径上出现，最难复现。
+- **缺文件 ≠ 空文件**：签名对"文件不存在"与"文件为空"写不同的标记，否则删掉 `log.md` 永远不会让缓存失效。
+- **只在 MCP 进程开**：缓存默认关闭（CLI 一次调用一个进程，开了也永不命中），由 `lite/mcp-server-lite.js` 启动时显式启用；只在内存、进程退出即消失、不写盘，复用结果与冷启动全量解析逐字节一致。
+- **测试**：`lite/tests/parse-cache.js` 6 条 —— 复用结果与冷解析逐字节相同、同内容改 mtime 仍复用、改内容回填 mtime 必重解、删除与空文件区分、不落地任何文件、按口袋隔离与 `resetParseCache` 精确失效、MCP 入口确实开了缓存。
 
 ## [3.9.1] - 2026-12-13
 

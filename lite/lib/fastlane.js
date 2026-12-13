@@ -30,7 +30,7 @@
 const fs = require('fs');
 const path = require('path');
 const { SESSION_LINE_RE } = require('./constants');
-const { readText } = require('./io');
+const { readText, normalizeText } = require('./io');
 // 切片仍然交给同一个 parser：这里只做"切哪一段"，不做"怎么理解一段"。
 const parser = require('./parser');
 const parseTags = parser.parseTags;
@@ -592,6 +592,223 @@ function readExact(pocketDir, tId) {
   };
 }
 
+// ============================================================
+// Streaming Read（PLAN-3.9 §4.3C）—— 全局问题
+// ============================================================
+//
+// `search` / `why` / 全量 `graph` 问的是全局问题：排序用全局分数、图要全部节点与边。
+// 这类问题**不能**用尾部读取回答，也不该为了"看起来快"而在 limit 满足时停手 ——
+// 那样给出的 top-N 是假的。它们真正能省的是"把整份日志先摊成块对象"：
+// 边读边交块，调用方只留自己要的东西。
+//
+// 三条读路径的分工因此是：
+//   - Tail Read（readTurns）：只要最近 N 块，别处不读；
+//   - Exact Read（readExact）：只要目标块，别处不读；
+//   - Streaming Read（本函数）：全部候选都要看，但只过一遍、只留结论。
+//
+// 仍然是**同一台状态机**：字节切分在这里，行到块的语义在 `createLogParser`。
+// 这里不认 `## T<n>`、不认小节名 —— 认标题是解析器的事，两处各认一遍迟早分叉。
+//
+// 审计语义（三个字段互不替代，别混着用）：
+//   - `complete` / `truncated`：**扫描**有没有走完候选字节；
+//   - `stopReason`：`'eof'`（走完）或 `'visitor'`（调用方喊停）；
+//   - `unscanned`：没扫到的字节区间（`complete` 时为空数组）。
+// 输出分页是另一件事（`hasMore` / `truncated` 在结果层），扫描完整但只返回一页
+// 是正常状态，不能因此声称"没扫完"，反过来也不能拿分页旗标掩盖真的没扫完。
+
+/** 流式读取的块大小：64 KiB 与尾部窗口同量级，一次读一块，不整份进内存。 */
+const STREAM_CHUNK_BYTES = 64 * 1024;
+
+/** 全局读认的两份日志，顺序即优先级：log.md 覆盖 log-archive.md（与 mergeLogs 一致）。 */
+const STREAM_LOG_FILES = ['log.md', 'log-archive.md'];
+
+function fileSizeOrNull(filePath) {
+  try {
+    return fs.statSync(filePath).size;
+  } catch (e) {
+    return null;
+  }
+}
+
+/**
+ * 把一份日志按块喂给增量解析器。
+ *
+ * 只在 `\n` 处切字节：`\n` 是 ASCII，绝不可能落在多字节 UTF-8 序列中间，所以
+ * "切在换行"天然等于"切在字符边界"，不需要额外的解码器状态。切点之后的残字节
+ * 留到下一块拼回去，于是 `\r\n` 也不会被劈开。
+ *
+ * @param {string} filePath
+ * @param {number} totalBytes
+ * @param {object} logParser createLogParser() 的实例
+ * @param {function} shouldStop 每喂完一块问一次：调用方是否已经够了
+ * @returns {{scannedBytes: number}} 真正喂进解析器的原始字节数
+ */
+function pumpFile(filePath, totalBytes, logParser, shouldStop) {
+  let fd;
+  try {
+    fd = fs.openSync(filePath, 'r');
+  } catch (e) {
+    return { scannedBytes: 0 };
+  }
+
+  const chunk = Buffer.allocUnsafe(STREAM_CHUNK_BYTES);
+  let offset = 0;
+  let carry = null;
+  let consumed = 0;
+  let atStart = true;
+
+  try {
+    while (offset < totalBytes) {
+      const want = Math.min(STREAM_CHUNK_BYTES, totalBytes - offset);
+      let read = 0;
+      try {
+        read = fs.readSync(fd, chunk, 0, want, offset);
+      } catch (e) {
+        return { scannedBytes: consumed };
+      }
+      if (read <= 0) break;
+      offset += read;
+
+      let buf = chunk.subarray(0, read);
+      if (carry && carry.length > 0) buf = Buffer.concat([carry, buf]);
+
+      // BOM 只可能在文件最前面：丢掉它（与 normalizeText 同一条规则），
+      // 但它仍然算"扫过"，否则 complete 会在有 BOM 的文件上永远为 false。
+      if (atStart) {
+        if (buf.length >= 3 && buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf) {
+          buf = buf.subarray(3);
+        }
+        atStart = false;
+      }
+
+      const nl = buf.lastIndexOf(0x0a);
+      if (nl === -1) {
+        // 这一块里没有完整行：整块留到下一轮（空行也没有，没东西可喂）
+        carry = Buffer.from(buf);
+        continue;
+      }
+
+      const text = normalizeText(buf.subarray(0, nl + 1).toString('utf8'));
+      carry = Buffer.from(buf.subarray(nl + 1));
+      // 已喂进解析器的原始字节数：读到的减去还没喂的残行
+      consumed = offset - carry.length;
+      logParser.push(text);
+      if (shouldStop()) return { scannedBytes: consumed };
+    }
+
+    // 末尾没有换行结尾的残行（手改文件常见），交给解析器收尾
+    if (carry && carry.length > 0) {
+      logParser.push(normalizeText(carry.toString('utf8')));
+    }
+    return { scannedBytes: offset };
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+/**
+ * Streaming Read：单遍扫完 log.md + log-archive.md，边扫边交块。
+ *
+ * 不重复加载同一文件：一次 `open`、顺序读、读完就关。同一个块不会被解析两遍，
+ * 也不会为了拿它的 WHEN 再回头读一次文件。
+ *
+ * 去重规则与 `mergeLogs` 一致：log.md 优先，归档里同号的块被跳过。
+ * **顺序不同**：`parseLogAll` 按编号升序返回，这里按文件顺序返回。调用方必须
+ * 对顺序不敏感（`search` 靠全局排序、`graph` 靠最终排序、`why` 显式按编号排），
+ * 否则就是在依赖一个流式读取根本不该承诺的性质。
+ *
+ * @param {string} pocketDir
+ * @param {object} [opts]
+ * @param {function} [opts.onBlock] `(block, file)` 每个 T-block 收尾时回调；返回 `false` 表示"够了"
+ * @param {function} [opts.onFix] `(fix, file)` 每个 `T<n>-fix` 块收尾时回调
+ * @returns {{read: object}} 读取审计（见文件头"审计语义"）
+ */
+function streamLog(pocketDir, opts) {
+  const options = opts || {};
+  const onBlock = typeof options.onBlock === 'function' ? options.onBlock : null;
+  const onFix = typeof options.onFix === 'function' ? options.onFix : null;
+
+  const read = {
+    path: 'stream',
+    totalBytes: 0,
+    scannedBytes: 0,
+    complete: true,
+    truncated: false,
+    stopReason: 'eof',
+    unscanned: [],
+    blocksScanned: 0,
+    files: [],
+  };
+
+  const seen = new Set();
+  let stop = false;
+
+  for (const file of STREAM_LOG_FILES) {
+    const filePath = path.join(pocketDir, file);
+
+    if (stop) {
+      // 已经喊停：这份文件一个字节都没读，如实记进未扫描范围
+      const size = fileSizeOrNull(filePath);
+      const total = size === null ? 0 : size;
+      read.totalBytes += total;
+      read.files.push({ file, totalBytes: total, scannedBytes: 0, complete: total === 0, present: size !== null, skipped: true });
+      if (total > 0) read.unscanned.push({ file, fromByte: 0, toByte: total });
+      continue;
+    }
+
+    const size = fileSizeOrNull(filePath);
+    if (size === null) {
+      read.files.push({ file, totalBytes: 0, scannedBytes: 0, complete: true, present: false });
+      continue;
+    }
+    read.totalBytes += size;
+
+    const logParser = parser.createLogParser({
+      // 全局读不保留块对象：留下的是调用方的结论，不是三万份中间态
+      collect: false,
+      onBlock: (block) => {
+        // 与 mergeLogs 同一套标记：source 两份都写，archived 只给归档块加，
+        // 这样流式读出来的块与 parseLogAll 的块逐字段可比。
+        block.source = file;
+        if (file === 'log-archive.md') block.archived = true;
+        read.blocksScanned++;
+        if (seen.has(block.id)) return;
+        seen.add(block.id);
+        if (onBlock && onBlock(block, file) === false) stop = true;
+      },
+      onFix: (fix) => {
+        if (onFix) onFix(fix, file);
+      },
+    });
+
+    const pumped = pumpFile(filePath, size, logParser, () => stop);
+    logParser.end();
+
+    // 一份文件的"扫完"看字节：调用方喊停时，如果这一份恰好已经整份喂完，
+    // 它仍然是扫完的 —— 不能因为"停过"就给一份扫干净的记 incomplete。
+    const fileComplete = pumped.scannedBytes >= size;
+    read.files.push({
+      file,
+      totalBytes: size,
+      scannedBytes: pumped.scannedBytes,
+      complete: fileComplete,
+      present: true,
+    });
+    read.scannedBytes += pumped.scannedBytes;
+    if (!fileComplete) {
+      read.unscanned.push({ file, fromByte: pumped.scannedBytes, toByte: size });
+    }
+  }
+
+  // 扫描是否完整，只由"还有没有没扫到的字节"决定；与输出分页无关。
+  // 停过就记 'visitor'，哪怕停下的位置正好在一份文件的末尾 —— 后面那份没读，
+  // 说 'eof' 就是把"没扫完"说成"扫完了"。
+  if (stop) read.stopReason = 'visitor';
+  read.complete = read.unscanned.length === 0;
+  read.truncated = !read.complete;
+  return { read };
+}
+
 module.exports = {
   FAST_TAIL_BYTES,
   readTail,
@@ -605,4 +822,7 @@ module.exports = {
   readTurns,
   readExact,
   readLogText,
+  // 读取侧（3.9 §4.3C）：全局问题的单遍流式读取 + 扫描完成/截断审计
+  STREAM_CHUNK_BYTES,
+  streamLog,
 };

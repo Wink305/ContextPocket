@@ -26,7 +26,7 @@ const { POCKET_DIR_NAME } = require('../lib/constants');
 const { bootstrap } = require('../lib/bootstrap');
 const { verify } = require('../lib/validator');
 const { recall, recallWindow, searchAny, why, diff } = require('../lib/query');
-const { deriveLinks, buildContext, formatContextLines, stableGraphView, asOfGraphView, XI_GRAPH_SCHEMA } = require('../lib/links');
+const { deriveLinks, buildContext, formatContextLines, stableGraphView, asOfGraphView, resolveNodeId, neighborView, XI_GRAPH_SCHEMA } = require('../lib/links');
 const { turnFields, textOption, sectionFields, hasAnySection } = require('../lib/fields');
 const { describeWhen, describeWhenLine } = require('../lib/when');
 const { colorize, formatVerifyResult, formatStatus, briefRecallLines } = require('../lib/formatter');
@@ -635,6 +635,27 @@ function cmdRecall(options, positional) {
   console.log('');
 }
 
+/**
+ * 扫描审计的人读提示（PLAN-3.9 §4.3C）。
+ *
+ * 只在**扫描**被截断时出现 —— 分页（`hasMore` / `edges truncated`）是另一件事，
+ * 各有各的提示。扫描完整时保持沉默：这三条命令默认要省 token，而"我扫完了"
+ * 在正常路径上是废话；真的没扫完则必须说出来，不能让用户以为"就这些"。
+ *
+ * @param {object} read searchAny / why / deriveLinks 填好的读取审计
+ */
+function printReadAudit(read) {
+  if (!read || !read.truncated) return;
+  const ranges = (read.unscanned || [])
+    .map((r) => `${r.file} [${r.fromByte}–${r.toByte})`)
+    .join(', ');
+  console.log(colorize(
+    `  ⚠️  scan truncated (${read.scannedBytes}/${read.totalBytes} bytes, ${read.stopReason})` +
+    (ranges ? ` — unscanned: ${ranges}` : ''),
+    'yellow'
+  ));
+}
+
 // ============================================================
 // 命令：search
 // ============================================================
@@ -667,6 +688,9 @@ function cmdSearch(options, positional) {
   }
   // 输出分级：默认紧凑（一行一命中），--full 展开命中片段预览
   const full = options.full === true;
+  // 读取审计（3.9 §4.3C）：搜索是全局问题，扫描必须走完；`read` 如实记下
+  // 扫了多少字节、有没有被截断、哪一段没扫。传对象接收，不混进结果契约。
+  const read = {};
   const { results, total, hasMore, offset, limit, expandedCount, expansionTruncated } = searchAny(pocketDir, keyword, {
     limit: options.limit,
     offset: options.offset,
@@ -676,6 +700,7 @@ function cmdSearch(options, positional) {
     toDate,
     expand,
     rank: !!options.rank,
+    read,
   });
 
   if (options.json) {
@@ -695,6 +720,7 @@ function cmdSearch(options, positional) {
       expandedCount,
       expansionTruncated,
       expand,
+      read,
       results,
     });
   }
@@ -776,6 +802,8 @@ function cmdSearch(options, positional) {
     console.log('  ' + colorize(`  ↳ ${total - offset - direct.length} more — next page: --offset ${offset + direct.length}`, 'dim'));
     console.log('  ' + colorize('    all of them: --limit 0', 'dim'));
   }
+  // 扫描截断是另一回事：分页只说明"这一页没给全"，扫描截断说明"候选根本没看完"
+  printReadAudit(read);
   console.log('');
 }
 
@@ -806,7 +834,9 @@ function cmdWhy(options, positional) {
   }
   // 输出分级：默认紧凑（证据徽章 + gist），--full 展开引用片段
   const full = options.full === true;
-  const results = why(pocketDir, filePath, { limit, expand, rank: !!options.rank });
+  // 读取审计（3.9 §4.3C）：反向检索也是全局问题，扫描走完，`read` 如实记下范围
+  const read = {};
+  const results = why(pocketDir, filePath, { limit, expand, rank: !!options.rank, read });
 
   // linked = 通过图上的关系连过来的轮次（它没碰过这个文件）；分开显示，
   // count 也只数真正提到过这个文件的那些。
@@ -819,6 +849,7 @@ function cmdWhy(options, positional) {
       file: filePath,
       count: direct.length,
       limit,
+      read,
       results,
       expanded: { depth: expand, count: linked.length, truncated: !!results.expansionTruncated },
     });
@@ -871,6 +902,7 @@ function cmdWhy(options, positional) {
   if (results.expansionTruncated) {
     console.log(colorize('  (additional graph context omitted at the 100-node safety limit)', 'dim'));
   }
+  printReadAudit(read);
   console.log('');
 }
 
@@ -908,13 +940,115 @@ function cmdGraph(options) {
     }
   }
   // Lite：每次调用都现场派生，零写盘 —— 没有缓存，也就没有 rebuild / verify
-  const graph = deriveLinks(pocketDir);
+  // 读取审计（3.9 §4.3C）：全量图要每个节点与每条边，扫描必须走完
+  const read = {};
+  const graph = deriveLinks(pocketDir, { read });
   // 输出走 xi-graph/v2 契约：节点按 id、边按 (from, to, type) 升序，码点序比较。
   // deriveLinks 的排序（localeCompare）留给派生层，CLI / MCP 的「显示哪几条」必须
   // 用同一份顺序，否则 --limit 在两个入口会截出不同的边（不变量 4）。
   const stable = stableGraphView(graph);
   // 时间切片在稳定顺序之上做，顺序与截断语义都不受影响。
   const sliced = asOfGraphView(stable, asOf);
+
+  // §4.3E Neighbor Read：`--from <node>` 只回答一个节点的一跳邻接。
+  // 复用 graph 命令本身（不新增命令 / 工具），派生规则、稳定排序、读取审计同源；
+  // 也不为它增加任何派生缓存 —— 图还是这次调用现场派生的那一张。
+  if (options.from !== undefined) {
+    if (options.from === true || String(options.from).trim() === '') {
+      failJson(options, 'graph: --from needs a node id (e.g. --from T12, --from file:lite/lib/search.js).');
+      console.error(colorize('\n  ❌ Error:', 'red') + ' --from needs a node id');
+      console.error('     Examples: --from T12 · --from ADR-7 · --from req:R1 · --from tag:bug · --from lite/lib/search.js\n');
+      process.exit(1);
+    }
+    const raw = String(options.from).trim();
+    const nodeId = resolveNodeId(sliced, raw);
+    if (!nodeId) {
+      // 节点在全图上存在、却不在 asOf 切片里 —— 这与"根本没这个节点"是两回事，
+      // 报错必须说清是哪一种，否则用户会去翻一个明明写着 T2 的日志。
+      const outsideSlice = asOf === null ? null : resolveNodeId(stable, raw);
+      if (outsideSlice) {
+        const message = 'graph: "' + raw + '" exists but is not present at T' + asOf
+          + ' — the --as-of slice excludes it.';
+        failJson(options, message);
+        console.error(colorize('\n  ❌ Error:', 'red') + ' "' + raw + '" exists, but not at T' + asOf);
+        console.error('     The --as-of slice only keeps what was already in effect at T' + asOf + '.\n');
+        process.exit(1);
+      }
+      failJson(options, 'graph: no node matches "' + raw + '" in this pocket. Try a T-id (T12), an ADR (ADR-7), a requirement (req:R1), a tag (tag:bug) or a file path.');
+      console.error(colorize('\n  ❌ Error:', 'red') + ' no node matches "' + raw + '"');
+      console.error('     Try a T-id (T12) · an ADR (ADR-7) · a requirement (req:R1) · a tag (tag:bug) · a file path.\n');
+      process.exit(1);
+    }
+
+    const view = neighborView(sliced, nodeId, { type: typeFilter });
+    const shownEdges = limit === 0 ? view.edges : view.edges.slice(0, limit);
+    const edgeTruncated = limit === 0 ? false : view.edges.length > shownEdges.length;
+
+    if (options.json) {
+      emitJson({
+        schema: XI_GRAPH_SCHEMA,
+        ok: true,
+        action: 'neighbor',
+        derived: 'runtime',
+        // from 保留用户原话，node 是解析后的真实节点：两者不同时，调用方能看出是哪种写法命中的
+        from: raw,
+        node: view.node,
+        nodes: view.nodes,
+        neighbors: view.neighbors,
+        edges: shownEdges,
+        edgeCount: view.edges.length,
+        // 这里说"这一页的边没给全"；扫描有没有走完看 read
+        truncated: edgeTruncated,
+        type: typeFilter,
+        asOf,
+        stats: view.stats,
+        read,
+      });
+    }
+
+    const outEdges = shownEdges.filter((e) => e.from === nodeId);
+    const inEdges = shownEdges.filter((e) => e.from !== nodeId);
+    const label = view.node.label ? ' · ' + view.node.label : '';
+
+    console.log('');
+    console.log(colorize('  ContextPocket Lite · Neighbor read', 'bold'));
+    console.log('  ' + colorize('─'.repeat(40), 'dim'));
+    console.log(`  ${view.node.id} · ${view.node.type}${label}`);
+    const typeParts = Object.keys(view.stats.byType).sort().map((t) => `${t} ${view.stats.byType[t]}`);
+    console.log(`  neighbors: ${view.stats.neighbors} · edges: ${view.stats.edges}`
+      + ` (out ${view.stats.outbound} · in ${view.stats.inbound} · weak ${view.stats.weak})`);
+    if (typeParts.length) console.log(colorize('  by type: ' + typeParts.join(' · '), 'dim'));
+    console.log(colorize('  runtime-derived · one hop only · zero cache files written', 'dim'));
+    if (asOf !== null) console.log(colorize(`  as of T${asOf}: ${view.stats.neighbors} neighbors in scope`, 'cyan'));
+    console.log('');
+
+    if (edgeTruncated) {
+      console.log(colorize(`  Edges (${view.edges.length}, showing first ${shownEdges.length} — --limit 0 for all):`, 'cyan'));
+    }
+    if (shownEdges.length === 0) {
+      console.log(colorize('    (no edges touch this node' + (typeFilter ? ` of type "${typeFilter}"` : '') + ')', 'dim'));
+    }
+    const printEdge = (e) => {
+      const weak = e.evidence === 'weak' ? colorize(' · weak', 'yellow') : '';
+      const via = e.via ? colorize(` · via ${e.via}`, 'dim') : '';
+      console.log(`    ${e.from} ${colorize('—' + e.type + '→', 'magenta')} ${e.to}${weak}${via}`);
+      console.log(colorize(`      source: ${e.source}${e.tId !== null && e.tId !== undefined ? ' · T' + e.tId : ''}`, 'dim'));
+    };
+    if (outEdges.length) {
+      console.log(colorize(`  Out (${outEdges.length}):`, 'cyan'));
+      outEdges.forEach(printEdge);
+    }
+    if (inEdges.length) {
+      if (outEdges.length) console.log('');
+      console.log(colorize(`  In (${inEdges.length}):`, 'cyan'));
+      inEdges.forEach(printEdge);
+    }
+    console.log('');
+    console.log(colorize('  One hop only — pass --expand on search / why to walk further, or drop --from for the whole graph.', 'dim'));
+    printReadAudit(read);
+    console.log('');
+    return;
+  }
 
   let edges = sliced.edges;
   if (typeFilter) edges = edges.filter((e) => e.type === typeFilter);
@@ -938,6 +1072,10 @@ function cmdGraph(options) {
       // 这两个数字回答的是「花了多少」，两者不要混用。
       visitedNodes: sliced.visitedNodes,
       visitedEdges: sliced.visitedEdges,
+      // 读取审计（3.9 §4.3C）：扫了多少字节、有没有截断、哪一段没扫。
+      // 与上面的 `truncated`（边列表分页）不是一件事：那个说"这一页没给全"，
+      // 这个说"候选根本没看完"。
+      read,
     });
   }
 
@@ -981,6 +1119,7 @@ function cmdGraph(options) {
   console.log('');
   console.log(colorize('  Derived from log.md / log-archive.md / decisions.md / requirements.md / code-map.md —', 'dim'));
   console.log(colorize('  every edge cites its source line; weak evidence is marked.', 'dim'));
+  printReadAudit(read);
   console.log('');
 }
 

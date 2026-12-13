@@ -19,7 +19,7 @@ const { verify } = require('./lib/validator');
 const { bootstrap } = require('./lib/bootstrap');
 const { recall, recallWindow, searchAny, why, diff } = require('./lib/query');
 const { appendLogBlock, amendLogBlock, generateHandoff } = require('./lib/writer');
-const { deriveLinks, buildContext, formatContextLines, stableGraphView, asOfGraphView } = require('./lib/links');
+const { deriveLinks, buildContext, formatContextLines, stableGraphView, asOfGraphView, resolveNodeId, neighborView } = require('./lib/links');
 const { turnFields, textOption, sectionFields, hasAnySection } = require('./lib/fields');
 const { describeWhen } = require('./lib/when');
 const { briefRecallLines } = require('./lib/formatter');
@@ -32,6 +32,18 @@ const { TOOL_DESCRIPTIONS, SERVER_INSTRUCTIONS, firstUseSteps } = require('./lib
 // lite/package.json 是版本的唯一来源（lib/version.js），CLI 的 --version 读同一处。
 const { pkgVersion } = require('./lib/version');
 const SERVER_VERSION = pkgVersion().version;
+
+// ============================================================
+// 进程内解析复用（3.9 §4.4）
+// ============================================================
+//
+// 只有长驻的 MCP 进程开这个缓存：CLI 一次调用一个进程，开了也永远不命中，
+// 还会把"每次都是冷启动"的测试口径搞脏。缓存键是内容哈希 + 解析器版本，
+// 每次复用前都重新验证内容身份，所以外部改写同样会被看见。
+//
+// 它省的是**解析**成本，不是 I/O —— 算内容哈希仍然要读完源文件。
+// 只在内存里，进程退出即消失，不写盘。
+require('./lib/parser').enableParseCache();
 
 // ============================================================
 // MCP stdio transport
@@ -337,6 +349,10 @@ const TOOLS = [
           type: 'integer',
           minimum: 0,
           description: 'Slice the graph to turn T-id (non-negative integer). Same T-id semantics as search --as-of; omit for the full graph.',
+        },
+        from: {
+          type: 'string',
+          description: 'Neighbor read: one node id — T12, T12-fix, ADR-7, req:R1, tag:bug, file:path or a bare path. Returns only that node\'s one-hop adjacency (in and out, weak edges included and marked). Combines with type and asOf; omit for the whole graph.',
         },
       },
     },
@@ -827,6 +843,25 @@ function toolRecall(args) {
   };
 }
 
+/**
+ * 扫描审计的人读提示（PLAN-3.9 §4.3C）。
+ *
+ * 只在**扫描**被截断时出现：分页（"N more"）说的是"这一页没给全"，
+ * 扫描截断说的是"候选根本没看完"。两者混成一句话，调用方就会把
+ * "还有下一页"读成"结果不可信"，或者反过来把真的没扫完当成正常分页。
+ *
+ * @param {object} read searchAny / why / deriveLinks 填好的读取审计
+ * @returns {string|null} 无需提示时返回 null
+ */
+function readAuditLine(read) {
+  if (!read || !read.truncated) return null;
+  const ranges = (read.unscanned || [])
+    .map((r) => `${r.file} [${r.fromByte}–${r.toByte})`)
+    .join(', ');
+  return `> ⚠️ scan truncated (${read.scannedBytes}/${read.totalBytes} bytes, ${read.stopReason})` +
+    (ranges ? ` — unscanned: ${ranges}` : '');
+}
+
 function toolSearch(args) {
   const pocketDir = getPocketDir();
   const keyword = args.keyword;
@@ -846,6 +881,9 @@ function toolSearch(args) {
       isError: true,
     };
   }
+  // 读取审计（3.9 §4.3C）：搜索是全局问题，扫描必须走完；read 如实记下
+  // 扫了多少字节、有没有被截断、哪一段没扫。传对象接收，不混进结果契约。
+  const searchRead = {};
   const { results, total, hasMore, offset, limit, expansionTruncated } = searchAny(pocketDir, keyword, {
     limit: args.limit,
     offset: args.offset,
@@ -855,6 +893,7 @@ function toolSearch(args) {
     toDate: typeof args.toDate === 'string' && args.toDate ? args.toDate : null,
     expand: searchExpand,
     rank: args.rank === true,
+    read: searchRead,
   });
 
   // 扩展出来的轮次单独一组：不是关键词命中，是通过图上的关系连过来的
@@ -929,6 +968,12 @@ function toolSearch(args) {
     lines.push('');
     lines.push(`_${total - offset - direct.length} more — next page: {"offset": ${offset + direct.length}}; all of them: {"limit": 0}_`);
   }
+  // 扫描截断与分页是两件事：分页只说"这一页没给全"，扫描截断说"候选没看完"
+  const searchScanLine = readAuditLine(searchRead);
+  if (searchScanLine) {
+    lines.push('');
+    lines.push(searchScanLine);
+  }
 
   return {
     content: [{ type: 'text', text: lines.join('\n') }],
@@ -955,7 +1000,9 @@ function toolWhy(args) {
       isError: true,
     };
   }
-  const results = why(pocketDir, filePath, { limit, expand: whyExpand, rank: args.rank === true });
+  // 读取审计（3.9 §4.3C）：反向检索也是全局问题，扫描走完，read 如实记下范围
+  const whyRead = {};
+  const results = why(pocketDir, filePath, { limit, expand: whyExpand, rank: args.rank === true, read: whyRead });
   // 输出分级：默认紧凑（证据徽章 + gist），full:true 展开引用片段
   const full = args.full === true;
 
@@ -1003,6 +1050,11 @@ function toolWhy(args) {
   if (results.expansionTruncated) {
     lines.push('- *(additional graph context omitted at the 100-node safety limit)*');
   }
+  const whyScanLine = readAuditLine(whyRead);
+  if (whyScanLine) {
+    lines.push('');
+    lines.push(whyScanLine);
+  }
 
   return {
     content: [{ type: 'text', text: lines.join('\n') }],
@@ -1040,11 +1092,79 @@ function toolGraph(args) {
   }
   // Lite：每次调用都现场派生，零写盘 —— 没有 rebuild / verify action
   // （那些管理的是 full 包的 assets/graph.jsonl 缓存）。
-  const graph = deriveLinks(pocketDir);
+  const graphRead = {};
+  const graph = deriveLinks(pocketDir, { read: graphRead });
   // 与 CLI 共用 xi-graph/v2 的稳定顺序：节点按 id、边按 (from, to, type) 升序。
   // 两个入口的 limit 截断必须落在同一批边上，否则命令面与工具面会各说一套。
   const stable = stableGraphView(graph);
   const sliced = asOfGraphView(stable, asOf);
+
+  // §4.3E Neighbor Read：from 只回答一个节点的一跳邻接。复用 graph 工具本身
+  // （工具总数不变），派生与排序与 CLI 的 `graph --from` 同一份实现。
+  const fromRaw = args.from === undefined || args.from === null || String(args.from).trim() === ''
+    ? null
+    : String(args.from).trim();
+  if (fromRaw !== null) {
+    const nodeId = resolveNodeId(sliced, fromRaw);
+    if (!nodeId) {
+      // 与 CLI 同一套措辞：节点存在但不在 asOf 切片里，和"根本没这个节点"要分开说
+      const outsideSlice = asOf === null ? null : resolveNodeId(stable, fromRaw);
+      if (outsideSlice) {
+        return {
+          content: [{ type: 'text', text: `❌ Error: "${fromRaw}" exists but is not present at T${asOf} — the asOf slice excludes it.` }],
+          isError: true,
+        };
+      }
+      return {
+        content: [{ type: 'text', text: `❌ Error: no node matches "${fromRaw}" in this pocket. Try a T-id (T12), an ADR (ADR-7), a requirement (req:R1), a tag (tag:bug) or a file path.` }],
+        isError: true,
+      };
+    }
+    const view = neighborView(sliced, nodeId, { type: typeFilter });
+    const shownEdges = limit === 0 ? view.edges : view.edges.slice(0, limit);
+    const edgeTruncated = limit === 0 ? false : view.edges.length > shownEdges.length;
+    const outEdges = shownEdges.filter((e) => e.from === nodeId);
+    const inEdges = shownEdges.filter((e) => e.from !== nodeId);
+
+    const lines = [];
+    lines.push('## ContextPocket Lite · Neighbor read');
+    lines.push(`- **${view.node.id}** · ${view.node.type}${view.node.label ? ' · ' + view.node.label : ''}`);
+    lines.push(`- Neighbors: ${view.stats.neighbors} · Edges: ${view.stats.edges} (out ${view.stats.outbound} · in ${view.stats.inbound} · weak ${view.stats.weak})`);
+    const typeParts = Object.keys(view.stats.byType).sort().map((t) => `${t} ${view.stats.byType[t]}`);
+    if (typeParts.length) lines.push(`- By type: ${typeParts.join(' · ')}`);
+    lines.push('- Derived: runtime, one hop only — no cache file, nothing is written');
+    if (asOf !== null) lines.push(`- As of T${asOf}: ${view.stats.neighbors} neighbors in scope`);
+    lines.push('');
+
+    if (edgeTruncated) {
+      lines.push(`*${view.edges.length} edges, showing first ${shownEdges.length} — pass limit=0 for all.*`);
+      lines.push('');
+    }
+    if (shownEdges.length === 0) {
+      lines.push(`*(no edges touch this node${typeFilter ? ` of type "${typeFilter}"` : ''})*`);
+    }
+    const edgeLine = (e) => {
+      const weak = e.evidence === 'weak' ? ' · **weak**' : '';
+      const via = e.via ? ` · via ${e.via}` : '';
+      const src = `source ${e.source}${e.tId !== null && e.tId !== undefined ? ' · T' + e.tId : ''}`;
+      return `- \`${e.from}\` —${e.type}→ \`${e.to}\`${weak}${via} (${src})`;
+    };
+    if (outEdges.length) {
+      lines.push(`### Out (${outEdges.length})`);
+      outEdges.forEach((e) => lines.push(edgeLine(e)));
+    }
+    if (inEdges.length) {
+      if (outEdges.length) lines.push('');
+      lines.push(`### In (${inEdges.length})`);
+      inEdges.forEach((e) => lines.push(edgeLine(e)));
+    }
+    lines.push('');
+    lines.push('One hop only — pass expand (1-3) on search / why to walk further, or omit from for the whole graph.');
+    const neighborScanLine = readAuditLine(graphRead);
+    if (neighborScanLine) lines.push(neighborScanLine);
+
+    return { content: [{ type: 'text', text: lines.join('\n') }] };
+  }
 
   let edges = sliced.edges;
   if (typeFilter) edges = edges.filter((e) => e.type === typeFilter);
@@ -1086,6 +1206,8 @@ function toolGraph(args) {
   }
   lines.push('');
   lines.push('Derived from log.md / log-archive.md / decisions.md / code-map.md / requirements.md — every edge cites its source; weak evidence is marked.');
+  const graphScanLine = readAuditLine(graphRead);
+  if (graphScanLine) lines.push(graphScanLine);
 
   return { content: [{ type: 'text', text: lines.join('\n') }] };
 }

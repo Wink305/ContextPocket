@@ -5,10 +5,10 @@
 [English](README.md) · [文档](docs/) · [更新日志](CHANGELOG.md) · [安全政策](SECURITY.md)
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](LICENSE)
-[![Version: 3.9.1](https://img.shields.io/badge/version-3.9.1-blueviolet.svg)](CHANGELOG.md)
+[![Version: 3.9.2](https://img.shields.io/badge/version-3.9.2-blueviolet.svg)](CHANGELOG.md)
 [![Pocket format: v2](https://img.shields.io/badge/pocket-v2-blue.svg)](docs/format-spec.md)
 
-> **3.9 是「精准记忆供给」系列（当前补丁版 3.9.1），在 `develop` 线开发；3.8 是最近一个已发布 tag（`ContextPocket-3.8`），xi / quan / yuan 三个版本同批发放。** 项目不通过 npm 分发，请从[发布页](https://github.com/Wink305/ContextPocket/releases)下载归档，或在本 checkout 执行 `npm link`。
+> **3.9 是「精准记忆供给」系列（当前补丁版 3.9.2），在 `develop` 线开发；3.8 是最近一个已发布 tag（`ContextPocket-3.8`），xi / quan / yuan 三个版本同批发放。** 项目不通过 npm 分发，请从[发布页](https://github.com/Wink305/ContextPocket/releases)下载归档，或在本 checkout 执行 `npm link`。
 
 ## 为什么需要 ContextPocket
 
@@ -20,6 +20,7 @@ AI 会话会遗忘，项目记忆不该属于某个聊天供应商、账号或�
 - 连接轮次、文件、需求、决策与知识，支持追查“为什么这样改”。
 - 复核更正、不确定性和证据质量，不静默改写历史。
 - 3.6 加入稳定 CP-EVENT 身份、记录时间与事实有效时间切片、Node Graph v2、有界图查询和本地 intent 账本。3.7 Quan 增加影响分析、场景分析、项目规则检查和记忆诊断。3.8 把断言图升级到 `node-graph/v4`（14 类节点 / 13 类边），新增带 Merkle 根与增量重建的分段图存储、回执 v2 证明和两层工作区图 v5；口袋格式始终为 v2，无需迁移。
+- **3.9 线（进行中）把 Xi 的读写路径做便宜、也做诚实。** `log append` 先做有界尾部检查再追加，不再重读整份日志；`recall` 只解析它要的那一块；全局读（`search` / `why` / 全量 `graph`）单遍流式扫过日志，不再整份摊开。每次扫描都会说明「扫完了没有」以及「哪段字节没扫」——「凑够结果」和「扫完所有候选」是两件事，而按全局分数排序就必须扫完全部候选。`graph --from <node>` 回答单个节点的一跳邻接，这是结构查询而不是相关性遍历：出入边都算，弱证据边照列并标记。MCP 进程内按口袋复用一份解析结果，键是内容哈希与解析器版本，不是 mtime。Xi 的命令面仍是 11 / 11，5 个核心文件，零派生缓存。
 
 **Markdown 是唯一真相源。** 搜索索引、关系图等都是派生缓存。运行时零依赖；默认不调用模型，也不会上传项目记忆。
 

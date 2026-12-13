@@ -7,6 +7,7 @@
 
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 const { readFileSafe, isPlaceholderLine, maxNumber, minNumber } = require('./core');
 const { TBLOCK_SECTIONS, REQ_STATUSES, SESSION_LINE_RE } = require('./constants');
 const { WHEN_LINE_RE, parseWhenLine } = require('./when');
@@ -162,27 +163,66 @@ function mergeLogs(live, archived) {
 }
 
 /**
- * 解析 log 文本（log.md 与 log-archive.md 共用同一格式）
- * @param {string|null} content
- * @returns {object} { sessions, blocks, fixBlocks, latestT, firstT, tIds, implausible, lineCount }
+ * 增量解析器：log.md / log-archive.md 的**唯一**解析器。
+ *
+ * 为什么要有它：全局读（search / why / 全量 graph）必须看完整份日志，而
+ * "把 5 MB 变成 3.4 万个块对象再遍历"是这条路径上最贵的一步。让解析器边读边交块，
+ * 调用方就能只留自己真正要的东西，不必先摊开全部块。
+ *
+ * 硬约束：这是**同一台状态机**，不是第二套实现。`parseLogText` 只是
+ * 「喂一整段 + 收全部块」的一层薄包装，所以"整份解析"与"流式解析"对同一份文本
+ * 必然给出同一批块 —— 两条路径不可能各自漂移。
+ *
+ * 喂进来的文本必须已经过 `normalizeText`（BOM / CRLF 规范化），并且按 `\n`
+ * 切成完整行；最后一段没有换行结尾的残行由 `end()` 收尾。
+ *
+ * @param {object} [options]
+ * @param {boolean} [options.collect=true] 是否把块累积进返回值（流式调用方传 false）
+ * @param {function} [options.onBlock] 每个 T-block 收尾时回调（先于 collect 之外的任何使用）
+ * @param {function} [options.onFix] 每个 `T<n>-fix` 块收尾时回调
+ * @returns {{push: function, end: function, summary: function, lineCount: function}}
  */
-function parseLogText(content) {
-  if (!content) {
-    return { sessions: [], blocks: [], fixBlocks: [], latestT: 0, firstT: 0, tIds: [], implausible: [], lineCount: 0 };
-  }
+function createLogParser(options) {
+  const opts = options || {};
+  const collect = opts.collect !== false;
+  const onBlock = typeof opts.onBlock === 'function' ? opts.onBlock : null;
+  const onFix = typeof opts.onFix === 'function' ? opts.onFix : null;
 
-  const lines = content.split('\n');
   const sessions = [];
   const blocks = [];
   const fixBlocks = [];
   const implausible = [];
+
   let currentSession = null;
   let currentBlock = null;
   let currentFix = null;
   let currentSection = null;
 
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
+  let pending = '';
+  let lineIndex = 0;
+  let ended = false;
+
+  function emitBlock() {
+    if (!currentBlock) return;
+    const block = finalizeBlock(currentBlock);
+    currentBlock = null;
+    currentSection = null;
+    if (collect) blocks.push(block);
+    if (onBlock) onBlock(block);
+  }
+
+  function emitFix() {
+    if (!currentFix) return;
+    const fix = finalizeFix(currentFix);
+    currentFix = null;
+    currentSection = null;
+    if (collect) fixBlocks.push(fix);
+    if (onFix) onFix(fix);
+  }
+
+  /** 一行 → 状态机。分支顺序即语义，改动等于改格式。 */
+  function processLine(line) {
+    const i = lineIndex++;
 
     // Session 分隔线: --- SESSION: YYYY-MM-DD ---（定义见 constants，archive 切分要用同一份）
     const sessionMatch = line.match(SESSION_LINE_RE);
@@ -193,7 +233,7 @@ function parseLogText(content) {
         blockIds: [],
       };
       sessions.push(currentSession);
-      continue;
+      return;
     }
 
     // 时间结构行（v2）: --- WHEN: 2026-10-03 09:00 → 11:30 ---
@@ -201,7 +241,7 @@ function parseLogText(content) {
     // 下面的"不在小节里就忽略"分支，所以新版写出的 pocket 用旧版读只是看不到时间。
     if (currentBlock && !currentBlock.when && WHEN_LINE_RE.test(line)) {
       currentBlock.when = parseWhenLine(line);
-      continue;
+      return;
     }
 
     // 稳定身份结构行（3.7）: --- CP-EVENT: evt_… | parent: evt_… | at: … ---
@@ -209,11 +249,11 @@ function parseLogText(content) {
     // 让 legacy 派生身份接手 —— 半个 ID 比没有 ID 更危险。
     if (currentBlock && !currentBlock.eventMeta && CP_EVENT_RE.test(line)) {
       currentBlock.eventMeta = parseEventLine(line);
-      continue;
+      return;
     }
     if (currentFix && !currentFix.eventMeta && CP_EVENT_RE.test(line)) {
       currentFix.eventMeta = parseEventLine(line);
-      continue;
+      return;
     }
 
     // 更正块标题: ## T5-fix · <what> · [correction]（SKILL.md「Corrections」）
@@ -223,10 +263,7 @@ function parseLogText(content) {
     // 记到上一个 T-block 头上，把两轮的内容搅在一起。
     const fixMatch = line.match(/^##\s+T(\d+)-fix\s*·\s*(.+?)(?:\s*·\s*(.+))?\s*$/);
     if (fixMatch) {
-      if (currentBlock) {
-        blocks.push(finalizeBlock(currentBlock));
-        currentBlock = null;
-      }
+      emitBlock();
       currentFix = {
         targetId: parseInt(fixMatch[1], 10),
         fixId: 'T' + fixMatch[1] + '-fix',
@@ -238,20 +275,15 @@ function parseLogText(content) {
         session: currentSession ? currentSession.date : null,
       };
       currentSection = null;
-      continue;
+      return;
     }
 
     // T-block 标题: ## T123 · gist · [tag1] [tag2]
     const tblockMatch = line.match(/^##\s+T(\d+)\s*·\s*(.+?)(?:\s*·\s*(.+))?\s*$/);
     if (tblockMatch) {
-      // 保存上一个 block / 更正块
-      if (currentBlock) {
-        blocks.push(finalizeBlock(currentBlock));
-      }
-      if (currentFix) {
-        fixBlocks.push(finalizeFix(currentFix));
-        currentFix = null;
-      }
+      // 保存上一个 block / 更正块（块先收，更正块后收 —— 与旧实现的收尾顺序一致）
+      emitBlock();
+      emitFix();
 
       const parsedId = toPlausibleId(tblockMatch[1]);
       // 畸形编号不能丢掉整轮内容：换成畸形号段，块仍然可被 recall/搜索到，
@@ -280,7 +312,7 @@ function parseLogText(content) {
         currentSession.blockIds.push(tId);
       }
       currentSection = null;
-      continue;
+      return;
     }
 
     // 子节标题: ### User / ### Action / ...（T-block 与更正块共用同一套小节机器）
@@ -300,21 +332,21 @@ function parseLogText(content) {
           container.unknownSections.push(sectionName);
         }
       }
-      continue;
+      return;
     }
 
     // 子节内容（列表项）
     if (container && currentSection && line.startsWith('- ')) {
       const item = line.slice(2).trim();
       container.sections[currentSection].push(item);
-      continue;
+      return;
     }
 
     // 更正块正文（不在任何小节里的行）：`Corrects T<a>: …` 引用行按规范就写在块的
     // 开头，不能丢 —— verify 的"决策 vs 更正"检查要拿它定位被更正的轮次。
     if (currentFix && !currentSection && line.trim() && !line.startsWith('#') && !line.startsWith('---')) {
       currentFix.body.push(line.trim());
-      continue;
+      return;
     }
 
     // 子节内容（续行，非空行，不以 # 开头）
@@ -327,23 +359,75 @@ function parseLogText(content) {
     }
   }
 
-  // 保存最后一个 block / 更正块
-  if (currentBlock) {
-    blocks.push(finalizeBlock(currentBlock));
-  }
-  if (currentFix) {
-    fixBlocks.push(finalizeFix(currentFix));
+  function summary() {
+    const realIds = plausibleIds(blocks);
+    const latestT = realIds.length > 0 ? maxNumber(realIds) : 0;
+    // log.md 里第一条真实存在的 T，不是"历史上最早的那条"：归档会把旧块搬走，
+    // 这时范围必须从剩下的第一条算起（index.md 的 `T<start>–T<latest>` 用它）。
+    const firstT = realIds.length > 0 ? minNumber(realIds) : 0;
+    return { sessions, blocks, fixBlocks, latestT, firstT, tIds: realIds, implausible, lineCount: lineIndex };
   }
 
-  const realIds = plausibleIds(blocks);
-  const latestT = realIds.length > 0 ? maxNumber(realIds) : 0;
-  // log.md 里第一条真实存在的 T，不是"历史上最早的那条"：归档会把旧块搬走，
-  // 这时范围必须从剩下的第一条算起（index.md 的 `T<start>–T<latest>` 用它）。
-  const firstT = realIds.length > 0 ? minNumber(realIds) : 0;
-  // 末尾换行会多出一个空段，去掉它才等于 `wc -l` 的行数（archive_at 按行数比较）
-  const lineCount = lines.length - (lines[lines.length - 1] === '' ? 1 : 0);
+  return {
+    /**
+     * 喂一段文本。可以按任意行边界切分，调用方不必一次给全。
+     * @param {string|null} text
+     */
+    push(text) {
+      if (ended) throw new Error('createLogParser: push() after end()');
+      if (!text) return;
+      const source = pending.length > 0 ? pending + text : text;
+      let start = 0;
+      while (true) {
+        const nl = source.indexOf('\n', start);
+        if (nl === -1) break;
+        processLine(source.slice(start, nl));
+        start = nl + 1;
+      }
+      pending = start >= source.length ? '' : source.slice(start);
+    },
+    /**
+     * 收尾：把最后一段没有换行结尾的残行交给状态机，并收掉最后一个块。
+     * @returns {object} 与 parseLogText 同形状的汇总
+     */
+    end() {
+      if (ended) return summary();
+      ended = true;
+      if (pending.length > 0) {
+        const rest = pending;
+        pending = '';
+        processLine(rest);
+      }
+      // 保存最后一个 block / 更正块
+      emitBlock();
+      emitFix();
+      return summary();
+    },
+    /** 不结束也能看当前汇总（块尚未收尾的那一块不在里面）。 */
+    summary,
+    /** 已经处理过的行数 —— 等于 `wc -l` 的口径（末尾换行不多算一行）。 */
+    lineCount() {
+      return lineIndex;
+    },
+  };
+}
 
-  return { sessions, blocks, fixBlocks, latestT, firstT, tIds: realIds, implausible, lineCount };
+/**
+ * 解析 log 文本（log.md 与 log-archive.md 共用同一格式）
+ *
+ * 薄包装：喂完整段给增量解析器，收下全部块。**不要**在这里另写一遍循环 ——
+ * 一旦整份解析和流式解析分成两套实现，两套对同一个文件的理解决不可能长期一致。
+ *
+ * @param {string|null} content
+ * @returns {object} { sessions, blocks, fixBlocks, latestT, firstT, tIds, implausible, lineCount }
+ */
+function parseLogText(content) {
+  if (!content) {
+    return { sessions: [], blocks: [], fixBlocks: [], latestT: 0, firstT: 0, tIds: [], implausible: [], lineCount: 0 };
+  }
+  const parser = createLogParser();
+  parser.push(content);
+  return parser.end();
 }
 
 function finalizeBlock(block) {
@@ -899,14 +983,18 @@ function parseAllUncached(pocketDir) {
 //
 // MCP server 是长驻进程：一次 status / verify / handoff 会多次 parseAll，
 // 而大口袋的单次 parse 是几十毫秒。这里按 pocketDir 记住"上次解析结果 +
-// 当时的源文件签名"，签名一致就直接复用。
+// 当时的源文件内容签名"，签名一致就直接复用。
 //
 // 默认关闭：CLI 进程本来就短命，测试也不该被跨用例缓存影响。只有 MCP
 // server 在启动时显式 enableParseCache()，把这条优化限制在常驻进程里。
+// 缓存只在内存里，进程退出即消失，不写盘。
 //
 // 返回的对象按**只读**约定使用；调用方需要派生（例如 yuan 合并 log-archive）
-// 必须新建顶层对象，不能原地改 cached.log。签名包含 mtime / ctime / size /
-// ino，原子写与普通写都会让缓存失效。
+// 必须新建顶层对象，不能原地改 cached.log。
+//
+// 键 = 文件身份（路径 + 文件名）+ 解析器版本 + 内容哈希（见 parseSignature）：
+// 内容变了、解析器升级了、文件删了，任何一条都会让缓存失效。验证走内容而不走
+// mtime，理由写在 parseSignature 的注释里。
 
 const PARSE_CACHE_FILES = [
   'log.md',
@@ -922,17 +1010,46 @@ const PARSE_CACHE_LIMIT = 16;
 const parseMemo = new Map();
 let parseCacheEnabled = false;
 
+/**
+ * 解析器版本：**解析语义变了就 bump**。
+ *
+ * 它进缓存键，作用不是性能而是正确性：解析器升级后，旧进程里缓存的块对象与新
+ * 解析器对同一份文件的理解可能不同。不把版本算进键，长驻进程会在升级后继续吐
+ * 旧形状的结果 —— 那种 bug 只在"先跑过一次、再升级、再调用"的路径上出现，
+ * 恰恰是最难复现的一类。
+ */
+const PARSE_CACHE_VERSION = 'parse/v1';
+
+/**
+ * 内容签名（3.9 §4.4）。
+ *
+ * 为什么不再用 mtime / ctime / size / ino：那四个数描述的是"文件元数据变没变"，
+ * 不是"内容是不是同一份"。§4.4 明确要求「每次复用前必须验证内容身份，不能只信
+ * mtime」—— 元数据可以相同而内容不同（同长度重写、备份工具回填时间戳、容器镜像
+ * 里 mtime 被规范化），一旦发生，长驻进程就会拿旧解析结果回答新内容。
+ *
+ * 代价说清楚：算签名要读完这 8 个文件，所以这里**省的是解析成本，不是 I/O**。
+ * 这也正是 §4.4 允许的口径 ——「内容哈希仍需读取文件时，只能宣称省去解析成本，
+ * 不能宣称零 I/O」。sha1 的吞吐比解析高两个量级，这笔账仍然划算。
+ *
+ * 缺文件与空文件必须区分：否则"删掉 log.md"与"log.md 是空的"会撞成同一个签名，
+ * 删除这类事件就永远不会让缓存失效。
+ *
+ * @param {string} pocketDir
+ * @returns {string}
+ */
 function parseSignature(pocketDir) {
-  const parts = [];
+  const hash = crypto.createHash('sha1');
+  hash.update(PARSE_CACHE_VERSION);
   for (const file of PARSE_CACHE_FILES) {
+    hash.update('\u0000' + file + '\u0000');
     try {
-      const stat = fs.statSync(path.join(pocketDir, file));
-      parts.push(file + ':' + stat.mtimeMs + ':' + stat.ctimeMs + ':' + stat.size + ':' + stat.ino);
+      hash.update(fs.readFileSync(path.join(pocketDir, file)));
     } catch (e) {
-      parts.push(file + ':-');
+      hash.update('\u0001missing');
     }
   }
-  return parts.join('|');
+  return hash.digest('hex');
 }
 
 function enableParseCache() {
@@ -1054,6 +1171,9 @@ module.exports = {
   parseLog,
   parseLogAll,
   parseLogText,
+  // 增量解析器：parseLogText 是它的薄包装。全局读（search / why / 全量 graph）
+  // 通过它边读边交块，不把整份日志先摊成块对象 —— 但仍然只有这一台状态机。
+  createLogParser,
   // 标签解析单独导出：3.9 M1 的读取侧只扫标题行就要知道一块带什么标签
   // （找 `[correction]`），复用这一份而不是在 fastlane 里再写一个，
   // 否则两处对 `[a] [b]` 的理解迟早会分叉。

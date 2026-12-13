@@ -1,6 +1,6 @@
 # Compatibility
 
-> 本文对应 skill 3.9.1（Quan）。3.9.1 属 3.9 系列（3.9 精准记忆供给线）的补丁版本；项目不通过 npm registry 分发，以 GitHub Release 归档或 clone 为准。
+> 本文对应 skill 3.9.2（Quan）。3.9.2 属 3.9 系列（3.9 精准记忆供给线）的补丁版本；项目不通过 npm registry 分发，以 GitHub Release 归档或 clone 为准。
 
 ContextPocket 将项目上下文保存为 Markdown，因此无需专用集成，助手也可以直接读取。自动记录和其他托管功能需要访问项目文件，并根据使用方式调用 CLI 或连接 MCP 服务。
 
