@@ -599,8 +599,8 @@ test('yuan: workspace manifest registers pockets by relative path and qualified 
   addTurn(web.pocketDir, 'web layout');
 
   const version = parseJson(runLang(['version', '--json'], workspace));
-  assert.strictEqual(version.version, '3.8');
-  assert.strictEqual(version.display, '3.8-yuan');
+  assert.strictEqual(version.version, '3.9.1');
+  assert.strictEqual(version.display, '3.9-yuan');
   assert.strictEqual(version.edition, 'yuan');
 
   assert.strictEqual(parseJson(runLang(['workspace', 'init', '--name', 'payments', '--json'], workspace)).name, 'payments');

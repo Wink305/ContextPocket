@@ -1,6 +1,24 @@
-# ContextPocket 3.8 — 更新日志
+# ContextPocket 3.9 — 更新日志
 
-本文件记录 Quan 用户可见变更。**3.8 已通过统一 Release `ContextPocket-3.8` 发布，xi / quan / yuan 三个版本同批发放**；本项目不发布到 npm registry，安装与分发以 GitHub Release 归档或 clone 为准（见根目录 README）。
+本文件记录 Quan 用户可见变更。3.9 是「精准记忆供给与可信关联」系列，3.9.1 是 `develop` 上的补丁版；**3.8 已通过统一 Release `ContextPocket-3.8` 发布，仍是最近一个已发布版本**，xi / quan / yuan 三个版本同批发放。3.9 系列定版以 release 分支与 GitHub Release 归档为准。本项目不发布到 npm registry，安装与分发以 GitHub Release 归档或 clone 为准（见根目录 README）。
+
+## [Unreleased]
+
+## [3.9.1] - 2026-12-13
+
+### Xi：Fast Lane 与 Streaming Read 预筛
+
+- Xi 新增追加 / Tail / Exact 三条读快路径（`lite/lib/fastlane.js`）：`log append` 走有界尾部检查后一次追加，`recall` 只解析目标块与更正块，六种拿不准的情形一律退回全文。快路径与全量参考路径逐字段一致，由 `lite/tests/fastlane.js` 的 14 条断言守护；`CP_LITE_FAST=0` 可整体回退。
+- Xi 与 Quan 的 `search` 现场扫描增加 Streaming Read 廉价预筛：`tokenize(text)` 的每个词元都是原文子串，故「文档含全部查询词元」必然推出「每个词元都作为子串出现在某字段」。用 `indexOf` 先行拒掉某个词元在所有字段都不出现的文档，**只拒绝确定不命中的文档，不改匹配语义或排序**；字段在需要分词时再懒加载词元集合。新增 4 条差分回归，覆盖预筛与全量参考路径、Lite / Quan / 倒排索引、子串非词元及 300 块日志。省掉的是分词成本，不是 token 数，也不是索引构建成本。
+- 性能实测：5,245,667 字节 / 2,222 块日志，查询 `payload rarequark` 命中 22 块，n=10；Windows 10.0.26300、AMD Ryzen 7 8745HS、Node v24.18.0。主包 `scanAll` 的预筛开 / 关，冷进程 p50/p95 为 462.87/578.37 ms 与 588.00/661.68 ms；同进程热调用为 411.77/448.93 ms 与 522.61/565.43 ms。CLI `search`（索引缺失、包含重建）与 `search --no-index` 的冷进程 p50/p95 分别为 988.68/1102.68 ms 与 713.22/729.41 ms；热调用为 296.21/323.64 ms 与 754.35/828.93 ms。每组 10 次，nearest-rank p95；每次 CLI 调用使用新进程，未清操作系统文件缓存。此结果只描述该样本，不外推为普遍性能保证。
+- 本次只实现可证明安全的子串必要条件预筛，不代表 Streaming Read 全部完成；`PLAN-3.9.md` §4.3C 中单遍流式读取、`limit` 语义区分与截断范围上报仍未完成。
+- 快路径实现遵循「一个 parser，两种数据源」：`fastlane` 只决定切哪一段，理解那一段始终交给 `parseLogText`，不引入第二个解析器，也不产生任何派生缓存文件。Xi 仍为 5 个核心文件、11 命令 / 11 工具、零派生写盘。
+
+### 版本与工程
+
+- 版本线由 3.8 推进到 3.9.1（`package.json` 真值 + 各处抄本同步）。
+- `hai` 仍是规划版本，不属于本次三版本发放口径；其版本号保持 3.8。
+- 发版流程切换到 Git Flow：`feature/* → develop → release/x.y.z → main`，`hotfix/*` 从发布点拉出并回合 `develop`；CI 对 `develop` / `release/**` / `hotfix/**` 与 `main`、tag 跑同一套门禁；`scripts/release.js` 增加分支护栏（冻结分支外告警，`--from-branch` 硬拒绝）。
 
 ## [3.8] - 2026-12-11
 
