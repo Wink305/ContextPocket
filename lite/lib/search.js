@@ -371,6 +371,48 @@ function formatDocHit(doc, highlights, matchCount) {
 // ============================================================
 
 /**
+ * Streaming Read 的廉价预筛：字段只先规范化，不建词元集合。
+ *
+ * 依据是一个可证明的必要条件：`tokenize` 产出的每个词元都是同一段规范化文本的
+ * 子串（CJK 二字组直接是子串；拉丁词是 split 出来的片段；中英混排里的字母数字
+ * 片段也是子串）。所以「文档含全部查询词元」必然推出「文档含全部词元的子串」。
+ * 反过来，只要有一个词元在文档的任何字段里连子串都不是，这份文档就不可能命中；
+ * 这类文档不必分词，直接跳过。
+ *
+ * 预筛只拒绝本来就命不中的文档，不参与打分：命中判定仍然逐字段比对词元集合，
+ * 权重与 score 与全量参考路径逐字一致。`opts.prefilter === false` 关掉预筛即
+ * 退回全量参考路径（回归差分见 lite/tests/prefilter.js）。
+ */
+function prefilterFields(doc) {
+  return docFields(doc).map(([text, weight]) => ({
+    weight,
+    norm: text ? normText(text) : '',
+    terms: null,
+  }));
+}
+
+function fieldsMaybeContain(fields, tokens) {
+  for (const term of tokens) {
+    let seen = false;
+    for (const f of fields) {
+      if (f.norm.indexOf(term) !== -1) {
+        seen = true;
+        break;
+      }
+    }
+    if (!seen) return false;
+  }
+  return true;
+}
+
+function passesSubstringPrefilter(rawFields, tokens) {
+  return fieldsMaybeContain(rawFields.map(([text, weight]) => ({
+    weight,
+    norm: text ? normText(text) : '',
+  })), tokens);
+}
+
+/**
  * 全量扫描：不读索引文件，直接从 markdown 真相源现场分词。
  *
  * 与主包 lib/indexer.js 的 scanAll 严格同一套语义（同一个 tokenize、同样的分词
@@ -379,9 +421,11 @@ function formatDocHit(doc, highlights, matchCount) {
  *
  * @param {string} pocketDir
  * @param {string} keyword
+ * @param {object} [opts]
+ * @param {false} [opts.prefilter] 传 false 关闭廉价预筛，走全量参考路径
  * @returns {object[]}
  */
-function scanAll(pocketDir, keyword) {
+function scanAll(pocketDir, keyword, opts = {}) {
   const kw = String(keyword || '').trim();
   if (!kw) return [];
 
@@ -397,18 +441,23 @@ function scanAll(pocketDir, keyword) {
   const tokens = tokenize(kw);
   if (tokens.length === 0) return [];
 
+  const prefilter = opts.prefilter !== false;
   const candidates = [];
   for (const [key, doc] of docs) {
-    const fields = docFields(doc).map(([text, weight]) => ({
-      weight,
-      terms: text ? new Set(tokenize(text)) : new Set(),
-    }));
+    const fields = prefilterFields(doc);
+    if (prefilter && !fieldsMaybeContain(fields, tokens)) continue;
+
     let score = 0;
     let matched = true;
     for (const term of tokens) {
       let best = 0;
       for (const f of fields) {
-        if (f.weight > best && f.terms.has(term)) best = f.weight;
+        if (f.weight <= best) continue;
+        // 子串检查是词元集合的廉价必要条件：不包含该子串的字段不可能含该词元，
+        // 也就不必为它分词。命中仍以词元集合为准，权重与全量路径一致。
+        if (f.norm.indexOf(term) === -1) continue;
+        if (f.terms === null) f.terms = f.norm ? new Set(tokenize(f.norm)) : new Set();
+        if (f.terms.has(term)) best = f.weight;
       }
       if (best === 0) {
         matched = false;
@@ -425,4 +474,5 @@ function scanAll(pocketDir, keyword) {
 module.exports = {
   scanAll,
   tokenize,
+  passesSubstringPrefilter,
 };

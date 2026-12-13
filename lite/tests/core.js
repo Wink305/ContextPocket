@@ -662,10 +662,10 @@ test('CLI help, MCP tool list, version, unknown commands, and command-specific h
 
   const version = runCli(['--version'], projectDir);
   assert.strictEqual(version.status, 0);
-  assert.match(version.stdout, /3\.8-xi/);
+  assert.match(version.stdout, /3\.9-xi/);
   const versionJson = runCliJson(['version', '--json'], projectDir).json;
-  assert.strictEqual(versionJson.version, '3.8');
-  assert.strictEqual(versionJson.display, '3.8-xi');
+  assert.strictEqual(versionJson.version, '3.9.1');
+  assert.strictEqual(versionJson.display, '3.9-xi');
 
   assert.strictEqual(runCli(['unknown-command'], projectDir).status, 1);
   const commandHelp = runCli(['status', '--help'], projectDir);

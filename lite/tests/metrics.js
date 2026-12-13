@@ -194,7 +194,9 @@ test('Lite metrics stay below the full package and exact T-id search skips unrel
     // 138.3 → 149.1：3.9 M1 的 lib/fastlane.js（追加快路径 + 结构索引 + Tail / Exact
     // 两条读路径）进包，writer.js / query.js 接上后同步变长。属于功能变化，
     // 上调基线、不动容差。
-    ['package size kB', litePack.sizeKb, mainPack.sizeKb, 149.1, 606.1],
+    // 606.1 → 613.3：3.9.1 的 scanAll 子串必要条件预筛与字段级懒分词（shared/indexer.js）
+    // 进包，Lite 现场扫描同步采用同一判定（lite/lib/search.js）；属于功能变化。
+    ['package size kB', litePack.sizeKb, mainPack.sizeKb, 149.1, 613.3],
   ];
   for (const [label, liteValue, mainValue, expectedLite, expectedMain] of measured) {
     assert.ok(liteValue < mainValue, `${label}: Lite ${liteValue} must be below full ${mainValue}`);
