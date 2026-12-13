@@ -26,7 +26,7 @@ const { POCKET_DIR_NAME } = require('../lib/constants');
 const { bootstrap } = require('../lib/bootstrap');
 const { verify } = require('../lib/validator');
 const { recall, recallWindow, searchAny, why, diff } = require('../lib/query');
-const { deriveLinks, buildContext, formatContextLines, stableGraphView, asOfGraphView, XI_GRAPH_SCHEMA } = require('../lib/links');
+const { deriveLinks, buildContext, formatContextLines, stableGraphView, asOfGraphView, resolveNodeId, neighborView, XI_GRAPH_SCHEMA } = require('../lib/links');
 const { turnFields, textOption, sectionFields, hasAnySection } = require('../lib/fields');
 const { describeWhen, describeWhenLine } = require('../lib/when');
 const { colorize, formatVerifyResult, formatStatus, briefRecallLines } = require('../lib/formatter');
@@ -949,6 +949,106 @@ function cmdGraph(options) {
   const stable = stableGraphView(graph);
   // 时间切片在稳定顺序之上做，顺序与截断语义都不受影响。
   const sliced = asOfGraphView(stable, asOf);
+
+  // §4.3E Neighbor Read：`--from <node>` 只回答一个节点的一跳邻接。
+  // 复用 graph 命令本身（不新增命令 / 工具），派生规则、稳定排序、读取审计同源；
+  // 也不为它增加任何派生缓存 —— 图还是这次调用现场派生的那一张。
+  if (options.from !== undefined) {
+    if (options.from === true || String(options.from).trim() === '') {
+      failJson(options, 'graph: --from needs a node id (e.g. --from T12, --from file:lite/lib/search.js).');
+      console.error(colorize('\n  ❌ Error:', 'red') + ' --from needs a node id');
+      console.error('     Examples: --from T12 · --from ADR-7 · --from req:R1 · --from tag:bug · --from lite/lib/search.js\n');
+      process.exit(1);
+    }
+    const raw = String(options.from).trim();
+    const nodeId = resolveNodeId(sliced, raw);
+    if (!nodeId) {
+      // 节点在全图上存在、却不在 asOf 切片里 —— 这与"根本没这个节点"是两回事，
+      // 报错必须说清是哪一种，否则用户会去翻一个明明写着 T2 的日志。
+      const outsideSlice = asOf === null ? null : resolveNodeId(stable, raw);
+      if (outsideSlice) {
+        const message = 'graph: "' + raw + '" exists but is not present at T' + asOf
+          + ' — the --as-of slice excludes it.';
+        failJson(options, message);
+        console.error(colorize('\n  ❌ Error:', 'red') + ' "' + raw + '" exists, but not at T' + asOf);
+        console.error('     The --as-of slice only keeps what was already in effect at T' + asOf + '.\n');
+        process.exit(1);
+      }
+      failJson(options, 'graph: no node matches "' + raw + '" in this pocket. Try a T-id (T12), an ADR (ADR-7), a requirement (req:R1), a tag (tag:bug) or a file path.');
+      console.error(colorize('\n  ❌ Error:', 'red') + ' no node matches "' + raw + '"');
+      console.error('     Try a T-id (T12) · an ADR (ADR-7) · a requirement (req:R1) · a tag (tag:bug) · a file path.\n');
+      process.exit(1);
+    }
+
+    const view = neighborView(sliced, nodeId, { type: typeFilter });
+    const shownEdges = limit === 0 ? view.edges : view.edges.slice(0, limit);
+    const edgeTruncated = limit === 0 ? false : view.edges.length > shownEdges.length;
+
+    if (options.json) {
+      emitJson({
+        schema: XI_GRAPH_SCHEMA,
+        ok: true,
+        action: 'neighbor',
+        derived: 'runtime',
+        // from 保留用户原话，node 是解析后的真实节点：两者不同时，调用方能看出是哪种写法命中的
+        from: raw,
+        node: view.node,
+        nodes: view.nodes,
+        neighbors: view.neighbors,
+        edges: shownEdges,
+        edgeCount: view.edges.length,
+        // 这里说"这一页的边没给全"；扫描有没有走完看 read
+        truncated: edgeTruncated,
+        type: typeFilter,
+        asOf,
+        stats: view.stats,
+        read,
+      });
+    }
+
+    const outEdges = shownEdges.filter((e) => e.from === nodeId);
+    const inEdges = shownEdges.filter((e) => e.from !== nodeId);
+    const label = view.node.label ? ' · ' + view.node.label : '';
+
+    console.log('');
+    console.log(colorize('  ContextPocket Lite · Neighbor read', 'bold'));
+    console.log('  ' + colorize('─'.repeat(40), 'dim'));
+    console.log(`  ${view.node.id} · ${view.node.type}${label}`);
+    const typeParts = Object.keys(view.stats.byType).sort().map((t) => `${t} ${view.stats.byType[t]}`);
+    console.log(`  neighbors: ${view.stats.neighbors} · edges: ${view.stats.edges}`
+      + ` (out ${view.stats.outbound} · in ${view.stats.inbound} · weak ${view.stats.weak})`);
+    if (typeParts.length) console.log(colorize('  by type: ' + typeParts.join(' · '), 'dim'));
+    console.log(colorize('  runtime-derived · one hop only · zero cache files written', 'dim'));
+    if (asOf !== null) console.log(colorize(`  as of T${asOf}: ${view.stats.neighbors} neighbors in scope`, 'cyan'));
+    console.log('');
+
+    if (edgeTruncated) {
+      console.log(colorize(`  Edges (${view.edges.length}, showing first ${shownEdges.length} — --limit 0 for all):`, 'cyan'));
+    }
+    if (shownEdges.length === 0) {
+      console.log(colorize('    (no edges touch this node' + (typeFilter ? ` of type "${typeFilter}"` : '') + ')', 'dim'));
+    }
+    const printEdge = (e) => {
+      const weak = e.evidence === 'weak' ? colorize(' · weak', 'yellow') : '';
+      const via = e.via ? colorize(` · via ${e.via}`, 'dim') : '';
+      console.log(`    ${e.from} ${colorize('—' + e.type + '→', 'magenta')} ${e.to}${weak}${via}`);
+      console.log(colorize(`      source: ${e.source}${e.tId !== null && e.tId !== undefined ? ' · T' + e.tId : ''}`, 'dim'));
+    };
+    if (outEdges.length) {
+      console.log(colorize(`  Out (${outEdges.length}):`, 'cyan'));
+      outEdges.forEach(printEdge);
+    }
+    if (inEdges.length) {
+      if (outEdges.length) console.log('');
+      console.log(colorize(`  In (${inEdges.length}):`, 'cyan'));
+      inEdges.forEach(printEdge);
+    }
+    console.log('');
+    console.log(colorize('  One hop only — pass --expand on search / why to walk further, or drop --from for the whole graph.', 'dim'));
+    printReadAudit(read);
+    console.log('');
+    return;
+  }
 
   let edges = sliced.edges;
   if (typeFilter) edges = edges.filter((e) => e.type === typeFilter);

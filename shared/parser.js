@@ -7,6 +7,7 @@
 
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 const { readFileSafe, isPlaceholderLine, maxNumber, minNumber } = require('./core');
 const { TBLOCK_SECTIONS, REQ_STATUSES, SESSION_LINE_RE } = require('./constants');
 const { WHEN_LINE_RE, parseWhenLine } = require('./when');
@@ -982,14 +983,18 @@ function parseAllUncached(pocketDir) {
 //
 // MCP server 是长驻进程：一次 status / verify / handoff 会多次 parseAll，
 // 而大口袋的单次 parse 是几十毫秒。这里按 pocketDir 记住"上次解析结果 +
-// 当时的源文件签名"，签名一致就直接复用。
+// 当时的源文件内容签名"，签名一致就直接复用。
 //
 // 默认关闭：CLI 进程本来就短命，测试也不该被跨用例缓存影响。只有 MCP
 // server 在启动时显式 enableParseCache()，把这条优化限制在常驻进程里。
+// 缓存只在内存里，进程退出即消失，不写盘。
 //
 // 返回的对象按**只读**约定使用；调用方需要派生（例如 yuan 合并 log-archive）
-// 必须新建顶层对象，不能原地改 cached.log。签名包含 mtime / ctime / size /
-// ino，原子写与普通写都会让缓存失效。
+// 必须新建顶层对象，不能原地改 cached.log。
+//
+// 键 = 文件身份（路径 + 文件名）+ 解析器版本 + 内容哈希（见 parseSignature）：
+// 内容变了、解析器升级了、文件删了，任何一条都会让缓存失效。验证走内容而不走
+// mtime，理由写在 parseSignature 的注释里。
 
 const PARSE_CACHE_FILES = [
   'log.md',
@@ -1005,17 +1010,46 @@ const PARSE_CACHE_LIMIT = 16;
 const parseMemo = new Map();
 let parseCacheEnabled = false;
 
+/**
+ * 解析器版本：**解析语义变了就 bump**。
+ *
+ * 它进缓存键，作用不是性能而是正确性：解析器升级后，旧进程里缓存的块对象与新
+ * 解析器对同一份文件的理解可能不同。不把版本算进键，长驻进程会在升级后继续吐
+ * 旧形状的结果 —— 那种 bug 只在"先跑过一次、再升级、再调用"的路径上出现，
+ * 恰恰是最难复现的一类。
+ */
+const PARSE_CACHE_VERSION = 'parse/v1';
+
+/**
+ * 内容签名（3.9 §4.4）。
+ *
+ * 为什么不再用 mtime / ctime / size / ino：那四个数描述的是"文件元数据变没变"，
+ * 不是"内容是不是同一份"。§4.4 明确要求「每次复用前必须验证内容身份，不能只信
+ * mtime」—— 元数据可以相同而内容不同（同长度重写、备份工具回填时间戳、容器镜像
+ * 里 mtime 被规范化），一旦发生，长驻进程就会拿旧解析结果回答新内容。
+ *
+ * 代价说清楚：算签名要读完这 8 个文件，所以这里**省的是解析成本，不是 I/O**。
+ * 这也正是 §4.4 允许的口径 ——「内容哈希仍需读取文件时，只能宣称省去解析成本，
+ * 不能宣称零 I/O」。sha1 的吞吐比解析高两个量级，这笔账仍然划算。
+ *
+ * 缺文件与空文件必须区分：否则"删掉 log.md"与"log.md 是空的"会撞成同一个签名，
+ * 删除这类事件就永远不会让缓存失效。
+ *
+ * @param {string} pocketDir
+ * @returns {string}
+ */
 function parseSignature(pocketDir) {
-  const parts = [];
+  const hash = crypto.createHash('sha1');
+  hash.update(PARSE_CACHE_VERSION);
   for (const file of PARSE_CACHE_FILES) {
+    hash.update('\u0000' + file + '\u0000');
     try {
-      const stat = fs.statSync(path.join(pocketDir, file));
-      parts.push(file + ':' + stat.mtimeMs + ':' + stat.ctimeMs + ':' + stat.size + ':' + stat.ino);
+      hash.update(fs.readFileSync(path.join(pocketDir, file)));
     } catch (e) {
-      parts.push(file + ':-');
+      hash.update('\u0001missing');
     }
   }
-  return parts.join('|');
+  return hash.digest('hex');
 }
 
 function enableParseCache() {

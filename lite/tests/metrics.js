@@ -199,8 +199,13 @@ test('Lite metrics stay below the full package and exact T-id search skips unrel
     // 149.1 → 158.5：3.9 §4.3C 的 Streaming Read 进包 —— parser.js 把行状态机抽成
     // createLogParser（parseLogText 变成它的薄包装），fastlane.js 增加按字节分块、
     // 带扫描审计的单遍读取，search / why / deriveLinks 三条全局读改走流式。
+    // 158.5 → 164.7：3.9 §4.3E / §4.4 —— links.js 增加 resolveNodeId / neighborView
+    // （单跳邻接与节点名解析），bin 与 mcp 两侧接线，help 的 graph 段补 --from 契约；
+    // shared/parser.js 的解析缓存键换成内容哈希（多一个 crypto 引用与签名函数）。
     // 涨的是功能与随之而来的注释，不是文档浮动；上调基线、不动容差。
-    ['package size kB', litePack.sizeKb, mainPack.sizeKb, 158.5, 613.3],
+    // 613.3 → 619.5：同一轮里主包也涨 —— shared/parser.js 的解析缓存改内容哈希后
+    // 同步到 lib/ 与 lang/lib/ 两份副本，CHANGELOG 同时补了 §4.3E / §4.4 两节。
+    ['package size kB', litePack.sizeKb, mainPack.sizeKb, 164.7, 619.5],
   ];
   for (const [label, liteValue, mainValue, expectedLite, expectedMain] of measured) {
     assert.ok(liteValue < mainValue, `${label}: Lite ${liteValue} must be below full ${mainValue}`);

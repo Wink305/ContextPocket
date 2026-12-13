@@ -827,6 +827,124 @@ function asOfGraphView(view, asOf) {
   };
 }
 
+// ============================================================
+// 单跳邻接读取（3.9 §4.3E Neighbor Read）
+// ============================================================
+
+/**
+ * 把用户写的节点名翻译成图里真实存在的 id；翻不出来返回 null。
+ *
+ * 接受：`T12` / `t12` / `T12-fix` / `ADR-7` / `adr:ADR-7` / `R3` / `req:R3` /
+ * `tag:bug` / `file:lite/lib/search.js` / 裸路径 `lite/lib/search.js`。
+ *
+ * 只做翻译，**不造节点**：邻接查询问的是「这个节点连着什么」，节点不在图上就是
+ * 不在，凭空返回一个空邻接等于撒谎。候选按「原样 → 规范写法 → 裸路径当文件」
+ * 的固定顺序试，第一个命中的就是答案 —— 同一份输入永远解析到同一个节点。
+ *
+ * @param {{nodes?: object[]}} graph
+ * @param {string} raw
+ * @returns {string|null}
+ */
+function resolveNodeId(graph, raw) {
+  const wanted = String(raw === undefined || raw === null ? '' : raw).trim();
+  if (!wanted) return null;
+  const ids = new Set((graph.nodes || []).map((node) => node.id));
+
+  const candidates = [wanted];
+  const turn = /^t(\d+)$/i.exec(wanted);
+  if (turn) candidates.push('T' + parseInt(turn[1], 10));
+  const fix = /^t(\d+)-fix$/i.exec(wanted);
+  if (fix) candidates.push('T' + parseInt(fix[1], 10) + '-fix');
+  const adr = /^adr[-:]?(?:adr-)?(\d+)$/i.exec(wanted);
+  if (adr) {
+    // 决策文件里编号可能补零（ADR-0007），两种写法都试 —— 仍是定值映射，不是模糊匹配
+    const n = String(parseInt(adr[1], 10));
+    candidates.push('adr:ADR-' + n);
+    const padded = n.padStart(4, '0');
+    if (padded !== n) candidates.push('adr:ADR-' + padded);
+  }
+  const req = /^(?:req:)?r(\d+)$/i.exec(wanted);
+  if (req) candidates.push('req:R' + req[1]);
+  if (/^tag:/i.test(wanted)) candidates.push('tag:' + wanted.slice(4).trim());
+  const asFile = normFile(wanted);
+  candidates.push('file:' + asFile);
+  if (asFile.startsWith('./')) candidates.push('file:' + asFile.slice(2));
+
+  for (const id of candidates) {
+    if (ids.has(id)) return id;
+  }
+  return null;
+}
+
+/**
+ * 单跳邻接视图（3.9 §4.3E Neighbor Read）。
+ *
+ * 回答的是「这个节点直接连着谁」，**不是**「谁和它相关」：
+ *   - 入边与出边都算邻接，方向留在每条边的 from / to 上，不会被说反；
+ *   - 弱证据边照样列出来并保留 `evidence` 字段 —— 这是结构查询，藏掉一条边就是
+ *     藏掉一个事实；`--expand` 那条相关性路径才按证据强度滤掉弱边；
+ *   - 自环保留在 edges 里，但不把节点自己算成邻居。
+ *
+ * 纯函数：不读盘、不写盘、不用时钟。排序走码点序，与 stableGraphView 同一套，
+ * 所以同一份图永远得到同一串字节（`--json` 的字节稳定靠这一条）。
+ *
+ * @param {{nodes?: object[], edges?: object[]}} graph
+ * @param {string} nodeId 已经由 resolveNodeId() 解析过的真实 id
+ * @param {{type?: string|null}} [opts] 按边类型过滤
+ * @returns {{node: object, nodes: object[], neighbors: string[], edges: object[], stats: object}|null}
+ */
+function neighborView(graph, nodeId, opts) {
+  const options = opts || {};
+  const typeFilter = options.type ? String(options.type) : null;
+  const nodeById = new Map((graph.nodes || []).map((node) => [node.id, node]));
+  const center = nodeById.get(nodeId) || null;
+  if (!center) return null;
+
+  let edges = (graph.edges || []).filter((e) => e.from === nodeId || e.to === nodeId);
+  if (typeFilter) edges = edges.filter((e) => e.type === typeFilter);
+  edges = edges.slice().sort((a, b) => compareByCodePoint(a.from, b.from)
+    || compareByCodePoint(a.to, b.to)
+    || compareByCodePoint(a.type, b.type));
+
+  const neighborIds = new Set();
+  for (const edge of edges) {
+    const other = edge.from === nodeId ? edge.to : edge.from;
+    if (other !== nodeId) neighborIds.add(other);
+  }
+  const neighbors = [...neighborIds].sort(compareByCodePoint);
+  const nodes = [center]
+    .concat(neighbors.map((id) => nodeById.get(id)).filter(Boolean))
+    .sort((a, b) => compareByCodePoint(a.id, b.id));
+
+  const byType = {};
+  let weak = 0;
+  let outbound = 0;
+  let inbound = 0;
+  for (const edge of edges) {
+    byType[edge.type] = (byType[edge.type] || 0) + 1;
+    if (edge.evidence === WEAK) weak++;
+    if (edge.from === nodeId) outbound++;
+    if (edge.to === nodeId) inbound++;
+  }
+
+  return {
+    node: center,
+    nodes,
+    neighbors,
+    edges,
+    stats: {
+      // nodes 含中心节点本身；neighbors 才是"一跳能到几个"
+      nodes: nodes.length,
+      neighbors: neighbors.length,
+      edges: edges.length,
+      byType,
+      weak,
+      outbound,
+      inbound,
+    },
+  };
+}
+
 module.exports = {
   deriveLinks,
   // 图累加器：让"同一次扫描"同时喂检索打分与图节点（search/why 的 --expand
@@ -839,6 +957,10 @@ module.exports = {
   stableGraphView,
   asOfGraphView,
   activeAtAsOf,
+  // 单跳邻接（§4.3E）：CLI 的 `graph --from` 与 MCP 的 graph(from=...) 共用这两份，
+  // 免得两个入口对"T12 到底连着谁"各算一套。
+  resolveNodeId,
+  neighborView,
   compareByCodePoint,
   XI_GRAPH_SCHEMA,
   MAX_EXPAND_DEPTH,
