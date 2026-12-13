@@ -1,8 +1,10 @@
 # ContextPocket 3.9 — 更新日志
 
-本文件记录 Quan 用户可见变更。3.9 是「精准记忆供给与可信关联」系列，3.9.1 是 `develop` 上的补丁版；**3.8 已通过统一 Release `ContextPocket-3.8` 发布，仍是最近一个已发布版本**，xi / quan / yuan 三个版本同批发放。3.9 系列定版以 release 分支与 GitHub Release 归档为准。本项目不发布到 npm registry，安装与分发以 GitHub Release 归档或 clone 为准（见根目录 README）。
+本文件记录 Quan 用户可见变更。3.9 是「精准记忆供给与可信关联」系列，3.9.2 是 `develop` 上的补丁版；**3.8 已通过统一 Release `ContextPocket-3.8` 发布，仍是最近一个已发布版本**，xi / quan / yuan 三个版本同批发放。3.9 系列定版以 release 分支与 GitHub Release 归档为准。本项目不发布到 npm registry，安装与分发以 GitHub Release 归档或 clone 为准（见根目录 README）。
 
-## [Unreleased]
+## [3.9.2] - 2026-12-13
+
+M1（Xi Fast Lane）收口。三条快路径之外补齐 §4.3C / §4.3E / §4.4，Xi 的读写路径到此完整；命令面仍是 11 / 11，核心文件仍是 5 个，零派生写盘不变。
 
 ### Xi：Streaming Read 与扫描审计（PLAN-3.9 §4.3C）
 

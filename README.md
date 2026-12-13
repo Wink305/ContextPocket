@@ -5,10 +5,10 @@
 [简体中文](README.zh-CN.md) · [Documentation](docs/) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](LICENSE)
-[![Version: 3.9.1](https://img.shields.io/badge/version-3.9.1-blueviolet.svg)](CHANGELOG.md)
+[![Version: 3.9.2](https://img.shields.io/badge/version-3.9.2-blueviolet.svg)](CHANGELOG.md)
 [![Pocket format: v2](https://img.shields.io/badge/pocket-v2-blue.svg)](docs/format-spec.md)
 
-> **3.9 is the in-progress "precise memory supply" line (current patch 3.9.1), developed on `develop`; 3.8 is the last tagged release (`ContextPocket-3.8`), with xi / quan / yuan shipped together.** Packages are not distributed through npm; use the [release page](https://github.com/Wink305/ContextPocket/releases) for archives, or link this checkout with `npm link`.
+> **3.9 is the in-progress "precise memory supply" line (current patch 3.9.2), developed on `develop`; 3.8 is the last tagged release (`ContextPocket-3.8`), with xi / quan / yuan shipped together.** Packages are not distributed through npm; use the [release page](https://github.com/Wink305/ContextPocket/releases) for archives, or link this checkout with `npm link`.
 
 ## Why ContextPocket
 
@@ -20,6 +20,7 @@ AI sessions forget. Project memory should not belong to one chat provider, accou
 - Trace relationships between turns, files, requirements, decisions and knowledge.
 - Review corrections, uncertainty and evidence quality without silently rewriting history.
 - The 3.6 release added stable CP-EVENT identities, dual recorded/valid timelines, Node Graph v2, bounded graph queries and a local intent ledger. The 3.7 Quan line added impact analysis, scenario analysis, project-rule checks and memory diagnostics. The 3.8 line upgrades the assertion graph to `node-graph/v4` (14 node / 13 edge types), adds the segment graph store with Merkle roots and incremental rebuild, receipt v2 proofs and the two-layer workspace graph v5; all of these keep the v2 pocket format.
+- **The 3.9 line (in progress) makes Xi's read paths cheap and honest.** `log append` goes through a bounded tail check instead of re-reading the log, `recall` parses only the block it needs, and the global reads (`search` / `why` / full `graph`) stream the log once instead of loading it whole. Every scan reports whether it finished and which byte ranges it skipped — "found enough results" and "scanned every candidate" are separate facts, and sorting by a global score always scans everything. `graph --from <node>` answers one node's one-hop adjacency as a structure query (both directions, weak edges included and marked), not a relevance walk. The MCP server keeps one in-process parse per pocket, keyed by content hash and parser version rather than mtime. The command surface stays at 11 / 11 for Xi, with 5 core files and zero derived caches.
 
 **Markdown is the source of truth.** Search indexes, graph data and other caches are derived. ContextPocket has no runtime dependencies, does not call a model by default, and does not upload project memory.
 
