@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+### Xi：Streaming Read 与扫描审计（PLAN-3.9 §4.3C）
+
+- **一个解析器，两种喂法**：`parser.js` 把行状态机抽成 `createLogParser()`（`push` 喂文本、`end` 收尾），`parseLogText` 变成它的薄包装。整段解析与流式解析因此是**同一台状态机**，不可能各说一套；`lite/tests/streaming.js` 用 5 种切片粒度锁定"切法不同、结果相同"。`parser.js` 属共享核心，已同步到 `lib/` 与 `lang/lib/`，主包同源受益。
+- **单遍流式读取**：`fastlane.js` 新增 `streamLog()` —— 按 64 KiB 分块读、只在 `\n` 处切字节（`\n` 是 ASCII，切在换行必然切在字符边界），BOM / CRLF / 无尾换行按 `normalizeText` 同一规则处理，一次 `open` 顺序读完。`search` / `why` / 全量 `graph` 三条全局读改走这条路径，只留结论不留块对象。
+- **`--expand` 不再二次读取**：`links.js` 拆出 `createGraphBuilder()`，同一次扫描可以同时喂检索打分与图节点。此前 `search --expand` / `why --expand` 是"检索一遍 + `deriveLinks` 再来一遍"，同一份 `log.md` 解析两次；`lite/tests/streaming.js` 直接数 `log.md` 的打开次数，五条全局读都必须是 1 次。
+- **扫描完成 / 截断语义分开**：`read` 审计对象给出 `totalBytes` / `scannedBytes` / `complete` / `truncated` / `stopReason` / `unscanned` / `blocksScanned` / `files`，并在结果层补 `outputTruncated`。`complete` 说"候选字节有没有扫完"，`outputTruncated` 说"这一页有没有给全"，两者可以同时为真也可以同时为假，不再用一个 `truncated` 混着表达。**排序依赖全局分数，所以扫描一定走完**：`search --limit 1` 在 30 条命中里仍扫完全部候选，`complete` 为 true、`unscanned` 为空 —— 凑够 limit 就停会给出假的 top-N。
+- **未扫描范围如实上报**：`unscanned` 给出精确字节区间 `{ file, fromByte, toByte }`。真的提前停手时（读取器支持调用方喊停）`complete: false` / `truncated: true` 并列出剩余区间；精确 T 号命中后跳过 `log-archive.md` 则记 `complete: false` 但 `truncated: false`（同号块本来就会被 `log.md` 覆盖，答案不残缺），`stopReason: "id-hit"` 说明为什么还有字节没读。
+- **命令面不变**：审计进 `search` / `why` / `graph` 的 `--json`；人读输出只在**真截断**时多一行黄色提示，扫描完整时逐字不变（这三条命令默认省 token，"我扫完了"是废话）。仍是 5 个核心文件、11 命令 / 11 工具、零派生写盘，CLI 与 MCP 同源。
+- **性能实测**（单样本，不外推）：9,533,393 字节 / 30,000 块日志；Windows 10.0.26300、AMD Ryzen 7 8745HS、Node v22.23.4；每格独立进程 n=5 取 p50；内存口径为"答案仍在引用时 GC 后的 `heapUsed`"。全量 `parseLogAll` 1,301 ms / **+91.3 MB**；`why` 流式 1,474 ms / **+0.4 MB**；`search` 流式 2,405 ms / **+0.6 MB**；`deriveLinks` 流式 2,294 ms / **+43.6 MB**（30k 节点 / 150k 边是图本身，流不掉）。流式省的是"同时持有全部块"，不是解析本身，所以耗时与全量读同量级，不作加速宣称。
+
 ## [3.9.1] - 2026-12-13
 
 ### Xi：Fast Lane 与 Streaming Read 预筛

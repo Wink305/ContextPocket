@@ -23,8 +23,16 @@
  */
 
 const path = require('path');
-const { parseLogAll, parseDecisions, parseRequirements } = require('./parser');
+const { parseDecisions, parseRequirements } = require('./parser');
 const { readFileSafe, extractFilesFromBlock } = require('./core');
+
+/**
+ * Streaming Read（PLAN-3.9 §4.3C）：全量 graph 是全局问题，日志侧走单遍流式读取。
+ * 惰性 require，理由同 query.js —— 不查图的命令不该为一个读路径模块付加载成本。
+ */
+function fastLane() {
+  return require('./fastlane');
+}
 
 const STRONG = 'strong';
 const WEAK = 'weak';
@@ -70,10 +78,22 @@ function turnNum(id) {
 
 /**
  * 派生整张图。纯函数（只读磁盘），同一份口袋每次调用结果逐字一致。
+ *
+ * 3.9 §4.3C：日志侧从"parseLogAll 摊成全部块再遍历"改成单遍流式读取 ——
+ * 节点与边是累加出来的，块本身不必留到最后。这不是另一套派生规则：
+ * 每条规则还是下面这几行，只是喂块的来源换成了流。
+ *
+ * 读取审计走 `opts.read`（传入一个对象即被填充），**不**混进返回值：
+ * 返回值与主包 lib/links.js 逐字一致是 compat 锁盯着的契约，审计属于读取方式，
+ * 不属于这张图。
+ *
  * @param {string} pocketDir
+ * @param {object} [opts]
+ * @param {object} [opts.read] 接收读取审计（扫描完成 / 截断 / 未扫描范围）
  * @returns {{nodes: Array, edges: Array, stats: object}}
  */
-function deriveLinks(pocketDir) {
+function deriveLinks(pocketDir, opts) {
+  const options = opts || {};
   const nodes = new Map();
   const edges = new Map();
 
@@ -102,9 +122,8 @@ function deriveLinks(pocketDir) {
     });
   };
 
-  const logData = parseLogAll(pocketDir);
-
-  for (const block of logData.blocks) {
+  /** 一轮 T-block 贡献的节点与边。 */
+  const addTurnBlock = (block) => {
     const from = turnNodeId(block.id);
     const source = block.source || 'log.md';
     addNode(from, 'turn', block.gist, { archived: !!block.archived, source });
@@ -132,143 +151,259 @@ function deriveLinks(pocketDir) {
     for (const target of (block.corrects || [])) {
       addEdge({ from, to: turnNodeId(target), type: 'references', source, tId: block.id, via: 'corrects' });
     }
-  }
+  };
 
   // `## T<n>-fix` 不是 T-block（不参与发号），单独作为更正节点连到被更正的轮次
-  for (const fix of (logData.fixBlocks || [])) {
+  const addCorrection = (fix) => {
     addNode(fix.fixId, 'correction', fix.gist, { source: 'log.md', recordedAt: null, validFrom: null, validTo: null });
     addEdge({ from: fix.fixId, to: turnNodeId(fix.targetId), type: 'references', source: 'log.md', tId: fix.targetId, recordedAt: null, via: 'fix' });
     for (const target of (fix.corrects || [])) {
       addEdge({ from: fix.fixId, to: turnNodeId(target), type: 'references', source: 'log.md', tId: target, recordedAt: null, via: 'corrects' });
     }
-  }
+  };
 
-  for (const adr of parseDecisions(pocketDir).adrs) {
-    const from = adrNodeId(adr.id);
-    addNode(from, 'decision', adr.title, {
-      recordedAt: adr.createdAt,
-      validFrom: adr.createdAt,
+  return { addBlock: addTurnBlock, addFix: addCorrection, finish };
+}
+
+/**
+ * 图累加器：`addBlock` / `addFix` 喂日志里的块，`finish` 收尾成整张图。
+ *
+ * 为什么要能分两步：`search --expand` / `why --expand` 先做全局检索、再走图。
+ * 之前那是**两次全量读取**（scanAll 一遍，deriveLinks 又一遍），同一份 log.md 被
+ * 解析两次 —— §4.3C 明确不要这个。有了累加器，同一次扫描可以同时喂检索打分和
+ * 图节点，expand 只多走一趟内存。
+ *
+ * `finish()` 里依次补上决策 / 需求 / code-map 与时间字段 —— 与派生规则本身无关，
+ * 它们不依赖块的到达顺序。
+ *
+ * @param {string} pocketDir
+ */
+function createGraphBuilder(pocketDir) {
+  const nodes = new Map();
+  const edges = new Map();
+
+  const addNode = (id, type, label, extra) => {
+    if (!nodes.has(id)) nodes.set(id, Object.assign({ id, type, label: label || '' }, extra || {}));
+  };
+
+  // 同一对节点、同一种关系只留一条：Action 里同一路径被写两次不该造出两条边。
+  const addEdge = (e) => {
+    const key = [e.from, e.type, e.to].join('\u0000');
+    if (edges.has(key)) return;
+    const recordedAt = e.recordedAt === undefined
+      ? (turnNum(e.from) === null ? e.tId : turnNum(e.from))
+      : e.recordedAt;
+    edges.set(key, {
+      from: e.from,
+      to: e.to,
+      type: e.type,
+      evidence: e.evidence || STRONG,
+      source: e.source,
+      tId: e.tId === undefined ? null : e.tId,
+      recordedAt,
+      validFrom: recordedAt,
       validTo: null,
+      via: e.via || null,
     });
-    addEdge({ from, to: turnNodeId(adr.createdAt), type: 'decided-in', source: 'decisions.md', tId: adr.createdAt });
-    const sup = /ADR-(\d+)/i.exec(String(adr.supersedes || ''));
-    if (sup) {
-      addEdge({ from, to: adrNodeId(sup[1]), type: 'supersedes', source: 'decisions.md', tId: adr.createdAt });
-      const superseded = nodes.get(adrNodeId(sup[1]));
-      if (superseded && (superseded.validTo === null || adr.createdAt < superseded.validTo)) {
-        superseded.validTo = adr.createdAt;
-      }
-    }
-  }
+  };
 
-  for (const node of nodes.values()) {
-    if (node.type !== 'turn') continue;
-    const tId = turnNum(node.id);
-    node.recordedAt = tId;
-    node.validFrom = tId;
-    node.validTo = null;
-  }
+  /** 一轮 T-block 贡献的节点与边。 */
+  const addTurnBlock = (block) => {
+    const from = turnNodeId(block.id);
+    const source = block.source || 'log.md';
+    addNode(from, 'turn', block.gist, { archived: !!block.archived, source });
 
-  for (const edge of edges.values()) {
-    if (edge.type !== 'references' || edge.via !== 'corrects' ||
-        turnNum(edge.from) === null || turnNum(edge.to) === null) continue;
-    const correctedTurn = edge.to;
-    const correctedAt = edge.recordedAt;
-    for (const fact of edges.values()) {
-      if (fact.from !== correctedTurn || fact.type === 'references' || correctedAt === null) continue;
-      if (fact.validTo === null || correctedAt < fact.validTo) fact.validTo = correctedAt;
-    }
-  }
-
-  // 需求节点：条目里明确写着 opened T<n> / completed T<m> / impl: <files>，全是强证据。
-  // Lite 的口袋没有 requirements.md，parseRequirements 返回空，这里自然不产生节点 ——
-  // 派生规则与主包 lib/links.js 同一份（2.5 起主包也已带上同样的规则），
-  // 同一份口袋两边派生出同一张图，compat 测试逐字节盯着。
-  for (const req of parseRequirements(pocketDir).items) {
-    if (isPlaceholderValue(req.text)) continue;
-    const from = reqNodeId(req.id);
-    addNode(from, 'requirement', req.text, { source: 'requirements.md', status: req.status });
-
-    if (req.openedAt) {
-      addEdge({ from, to: turnNodeId(req.openedAt), type: 'opened-in', source: 'requirements.md', tId: req.openedAt });
-    }
-    if (req.completedAt) {
-      addEdge({ from, to: turnNodeId(req.completedAt), type: 'completed-in', source: 'requirements.md', tId: req.completedAt });
-    }
-    for (const f of req.impl || []) {
-      if (isPlaceholderValue(f)) continue;
-      const to = fileNodeId(f);
-      addNode(to, 'file', normFile(f));
-      addEdge({ from, to, type: 'implements', source: 'requirements.md', tId: req.openedAt });
-    }
-    for (const tag of req.tags || []) {
-      if (isPlaceholderValue(tag)) continue;
+    // 轮次自带的标签 → tag 节点（强证据：标签是块标题里显式写着的）
+    for (const tag of (block.tags || [])) {
       const to = tagNodeId(tag);
       addNode(to, 'tag', String(tag).trim());
-      addEdge({ from, to, type: 'tagged', source: 'requirements.md', tId: req.openedAt });
+      addEdge({ from, to, type: 'tagged', source, tId: block.id });
     }
-  }
 
-  // code-map 的 `T<n>: <last change>` 行按最近的文件条目归属。
-  // 尽力而为：手写格式解析不到就不建边，绝不猜 —— 无来源的边一律不建。
-  const codeMap = readFileSafe(path.join(pocketDir, 'code-map.md')) || '';
-  const dirsAtDepth = [];
-  let currentFile = null;
-  for (const line of codeMap.split('\n')) {
-    // 与 parser.parseCodeMapEntries 同一套「深度 → 目录前缀」算法，
-    // 这样模板里的真实目录树（src/ 下面挂 a.ts）也能拼出完整路径，
-    // 不会把 a.ts 和 log 里的 src/a.ts 当成两个不同节点。
-    const connIdx = line.search(/[├└]/);
-    if (connIdx !== -1) {
-      const depth = Math.floor(connIdx / 4);
-      const text = line.slice(connIdx + 4).trim();
-      const entry = /^(.+?)\s*→\s*(.+)$/.exec(text);
-      const name = entry ? entry[1].trim() : text;
-      // 模板里的 `<entry-file>` / `<subdir-1>/` 是占位，不是真路径。
-      // 目录占位带尾斜杠，先剥掉再判，否则 `<subdir-1>/` 会漏进目录前缀
-      if (isPlaceholderValue(name.replace(/\/$/, ''))) continue;
-      if (name.endsWith('/')) {
-        dirsAtDepth[depth] = name;
-        dirsAtDepth.length = depth + 1;
-      } else if (entry) {
-        currentFile = normFile(dirsAtDepth.slice(0, depth).join('') + name);
-      }
+    for (const f of extractFilesFromBlock(block)) {
+      const to = fileNodeId(f);
+      addNode(to, 'file', normFile(f));
+      addEdge({ from, to, type: 'modifies', source, tId: block.id });
     }
-    const changed = /^\s*[│\s]*T(\d+)\s*:\s*(.*)$/.exec(line);
-    if (changed && currentFile) {
-      // code-map 树里的条目常只写文件名（src/ 是上一行目录），而 log 里是完整路径。
-      // 精确命中优先；否则按 basename 找**唯一**一个已知文件节点，歧义就跳过。
-      // 宁可少一条边，也不造幽灵节点 —— 与 writer 的「歧义不配对」同一取舍。
-      let target = fileNodeId(currentFile);
-      if (!nodes.has(target)) {
-        const base = currentFile.split('/').pop();
-        const matches = [...nodes.values()].filter(
-          (n) => n.type === 'file' && n.id.slice(5).split('/').pop() === base
-        );
-        if (matches.length === 1) target = matches[0].id;
-      }
-      if (!nodes.has(target)) continue;
-      const tId = parseInt(changed[1], 10);
-      addEdge({ from: target, to: turnNodeId(tId), type: 'last-changed', source: 'code-map.md', tId, via: changed[2].trim() });
+
+    for (const m of (block.mentions || [])) {
+      const to = fileNodeId(m.path);
+      addNode(to, 'file', normFile(m.path));
+      addEdge({ from, to, type: 'mentions', source, tId: block.id, evidence: WEAK, via: m.section });
     }
-  }
 
-  // 过滤掉指向幽灵节点的边（例如 decisions.md 引用了一个不存在的 T 号），
-  // 再按 (type, from, to) 稳定排序，保证输出可复现、可写回归锁。
-  const nodeIds = new Set(nodes.keys());
-  const outEdges = [...edges.values()]
-    .filter((e) => nodeIds.has(e.from) && nodeIds.has(e.to))
-    .sort((a, b) => a.type.localeCompare(b.type) || a.from.localeCompare(b.from) || a.to.localeCompare(b.to));
-  const outNodes = [...nodes.values()].sort((a, b) => a.id.localeCompare(b.id));
-
-  const byType = {};
-  for (const e of outEdges) byType[e.type] = (byType[e.type] || 0) + 1;
-
-  return {
-    nodes: outNodes,
-    edges: outEdges,
-    stats: { nodes: outNodes.length, edges: outEdges.length, byType },
+    // `Corrects T<n>` 是显式引用，普通轮次也可能带 [correction] 标签
+    for (const target of (block.corrects || [])) {
+      addEdge({ from, to: turnNodeId(target), type: 'references', source, tId: block.id, via: 'corrects' });
+    }
   };
+
+  // `## T<n>-fix` 不是 T-block（不参与发号），单独作为更正节点连到被更正的轮次
+  const addCorrection = (fix) => {
+    addNode(fix.fixId, 'correction', fix.gist, { source: 'log.md', recordedAt: null, validFrom: null, validTo: null });
+    addEdge({ from: fix.fixId, to: turnNodeId(fix.targetId), type: 'references', source: 'log.md', tId: fix.targetId, recordedAt: null, via: 'fix' });
+    for (const target of (fix.corrects || [])) {
+      addEdge({ from: fix.fixId, to: turnNodeId(target), type: 'references', source: 'log.md', tId: target, recordedAt: null, via: 'corrects' });
+    }
+  };
+
+  function finish() {
+    for (const adr of parseDecisions(pocketDir).adrs) {
+      const from = adrNodeId(adr.id);
+      addNode(from, 'decision', adr.title, {
+        recordedAt: adr.createdAt,
+        validFrom: adr.createdAt,
+        validTo: null,
+      });
+      addEdge({ from, to: turnNodeId(adr.createdAt), type: 'decided-in', source: 'decisions.md', tId: adr.createdAt });
+      const sup = /ADR-(\d+)/i.exec(String(adr.supersedes || ''));
+      if (sup) {
+        addEdge({ from, to: adrNodeId(sup[1]), type: 'supersedes', source: 'decisions.md', tId: adr.createdAt });
+        const superseded = nodes.get(adrNodeId(sup[1]));
+        if (superseded && (superseded.validTo === null || adr.createdAt < superseded.validTo)) {
+          superseded.validTo = adr.createdAt;
+        }
+      }
+    }
+
+    for (const node of nodes.values()) {
+      if (node.type !== 'turn') continue;
+      const tId = turnNum(node.id);
+      node.recordedAt = tId;
+      node.validFrom = tId;
+      node.validTo = null;
+    }
+
+    for (const edge of edges.values()) {
+      if (edge.type !== 'references' || edge.via !== 'corrects' ||
+          turnNum(edge.from) === null || turnNum(edge.to) === null) continue;
+      const correctedTurn = edge.to;
+      const correctedAt = edge.recordedAt;
+      for (const fact of edges.values()) {
+        if (fact.from !== correctedTurn || fact.type === 'references' || correctedAt === null) continue;
+        if (fact.validTo === null || correctedAt < fact.validTo) fact.validTo = correctedAt;
+      }
+    }
+
+    // 需求节点：条目里明确写着 opened T<n> / completed T<m> / impl: <files>，全是强证据。
+    // Lite 的口袋没有 requirements.md，parseRequirements 返回空，这里自然不产生节点 ——
+    // 派生规则与主包 lib/links.js 同一份（2.5 起主包也已带上同样的规则），
+    // 同一份口袋两边派生出同一张图，compat 测试逐字节盯着。
+    for (const req of parseRequirements(pocketDir).items) {
+      if (isPlaceholderValue(req.text)) continue;
+      const from = reqNodeId(req.id);
+      addNode(from, 'requirement', req.text, { source: 'requirements.md', status: req.status });
+
+      if (req.openedAt) {
+        addEdge({ from, to: turnNodeId(req.openedAt), type: 'opened-in', source: 'requirements.md', tId: req.openedAt });
+      }
+      if (req.completedAt) {
+        addEdge({ from, to: turnNodeId(req.completedAt), type: 'completed-in', source: 'requirements.md', tId: req.completedAt });
+      }
+      for (const f of req.impl || []) {
+        if (isPlaceholderValue(f)) continue;
+        const to = fileNodeId(f);
+        addNode(to, 'file', normFile(f));
+        addEdge({ from, to, type: 'implements', source: 'requirements.md', tId: req.openedAt });
+      }
+      for (const tag of req.tags || []) {
+        if (isPlaceholderValue(tag)) continue;
+        const to = tagNodeId(tag);
+        addNode(to, 'tag', String(tag).trim());
+        addEdge({ from, to, type: 'tagged', source: 'requirements.md', tId: req.openedAt });
+      }
+    }
+
+    // code-map 的 `T<n>: <last change>` 行按最近的文件条目归属。
+    // 尽力而为：手写格式解析不到就不建边，绝不猜 —— 无来源的边一律不建。
+    const codeMap = readFileSafe(path.join(pocketDir, 'code-map.md')) || '';
+    const dirsAtDepth = [];
+    let currentFile = null;
+    for (const line of codeMap.split('\n')) {
+      // 与 parser.parseCodeMapEntries 同一套「深度 → 目录前缀」算法，
+      // 这样模板里的真实目录树（src/ 下面挂 a.ts）也能拼出完整路径，
+      // 不会把 a.ts 和 log 里的 src/a.ts 当成两个不同节点。
+      const connIdx = line.search(/[├└]/);
+      if (connIdx !== -1) {
+        const depth = Math.floor(connIdx / 4);
+        const text = line.slice(connIdx + 4).trim();
+        const entry = /^(.+?)\s*→\s*(.+)$/.exec(text);
+        const name = entry ? entry[1].trim() : text;
+        // 模板里的 `<entry-file>` / `<subdir-1>/` 是占位，不是真路径。
+        // 目录占位带尾斜杠，先剥掉再判，否则 `<subdir-1>/` 会漏进目录前缀
+        if (isPlaceholderValue(name.replace(/\/$/, ''))) continue;
+        if (name.endsWith('/')) {
+          dirsAtDepth[depth] = name;
+          dirsAtDepth.length = depth + 1;
+        } else if (entry) {
+          currentFile = normFile(dirsAtDepth.slice(0, depth).join('') + name);
+        }
+      }
+      const changed = /^\s*[│\s]*T(\d+)\s*:\s*(.*)$/.exec(line);
+      if (changed && currentFile) {
+        // code-map 树里的条目常只写文件名（src/ 是上一行目录），而 log 里是完整路径。
+        // 精确命中优先；否则按 basename 找**唯一**一个已知文件节点，歧义就跳过。
+        // 宁可少一条边，也不造幽灵节点 —— 与 writer 的「歧义不配对」同一取舍。
+        let target = fileNodeId(currentFile);
+        if (!nodes.has(target)) {
+          const base = currentFile.split('/').pop();
+          const matches = [...nodes.values()].filter(
+            (n) => n.type === 'file' && n.id.slice(5).split('/').pop() === base
+          );
+          if (matches.length === 1) target = matches[0].id;
+        }
+        if (!nodes.has(target)) continue;
+        const tId = parseInt(changed[1], 10);
+        addEdge({ from: target, to: turnNodeId(tId), type: 'last-changed', source: 'code-map.md', tId, via: changed[2].trim() });
+      }
+    }
+
+    // 过滤掉指向幽灵节点的边（例如 decisions.md 引用了一个不存在的 T 号），
+    // 再按 (type, from, to) 稳定排序，保证输出可复现、可写回归锁。
+    const nodeIds = new Set(nodes.keys());
+    const outEdges = [...edges.values()]
+      .filter((e) => nodeIds.has(e.from) && nodeIds.has(e.to))
+      .sort((a, b) => a.type.localeCompare(b.type) || a.from.localeCompare(b.from) || a.to.localeCompare(b.to));
+    const outNodes = [...nodes.values()].sort((a, b) => a.id.localeCompare(b.id));
+
+    const byType = {};
+    for (const e of outEdges) byType[e.type] = (byType[e.type] || 0) + 1;
+
+    return {
+      nodes: outNodes,
+      edges: outEdges,
+      stats: { nodes: outNodes.length, edges: outEdges.length, byType },
+    };
+  }
+
+  return { addBlock: addTurnBlock, addFix: addCorrection, finish };
+}
+
+/**
+ * 派生整张图。纯函数（只读磁盘），同一份口袋每次调用结果逐字一致。
+ *
+ * 3.9 §4.3C：日志侧从"parseLogAll 摊成全部块再遍历"改成单遍流式读取 ——
+ * 节点与边是累加出来的，块本身不必留到最后。这不是另一套派生规则：
+ * 每条规则还是 createGraphBuilder 里那几行，只是喂块的来源换成了流。
+ *
+ * 读取审计走 `opts.read`（传入一个对象即被填充），**不**混进返回值：
+ * 返回值与主包 lib/links.js 逐字一致是 compat 锁盯着的契约，审计属于读取方式，
+ * 不属于这张图。
+ *
+ * @param {string} pocketDir
+ * @param {object} [opts]
+ * @param {object} [opts.read] 接收读取审计（扫描完成 / 截断 / 未扫描范围）
+ * @returns {{nodes: Array, edges: Array, stats: object}}
+ */
+function deriveLinks(pocketDir, opts) {
+  const options = opts || {};
+  const builder = createGraphBuilder(pocketDir);
+  const { read } = fastLane().streamLog(pocketDir, {
+    onBlock: (block) => builder.addBlock(block),
+    onFix: (fix) => builder.addFix(fix),
+  });
+  if (options.read) Object.assign(options.read, read);
+  return builder.finish();
 }
 
 /**
@@ -694,6 +829,9 @@ function asOfGraphView(view, asOf) {
 
 module.exports = {
   deriveLinks,
+  // 图累加器：让"同一次扫描"同时喂检索打分与图节点（search/why 的 --expand
+  // 因此不必把 log.md 读第二遍）。派生规则只有这一份，deriveLinks 是它的包装。
+  createGraphBuilder,
   buildContext,
   formatContextLines,
   expandFrom,

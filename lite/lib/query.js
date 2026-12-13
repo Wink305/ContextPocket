@@ -20,7 +20,7 @@ const fs = require('fs');
 const { parseLogAll, parseAll } = require('./parser');
 const { readFileSafe, intOption, extractFilesFromBlock } = require('./core');
 const { scanAll } = require('./search');
-const { deriveLinks, expandFrom } = require('./links');
+const { deriveLinks, createGraphBuilder, expandFrom } = require('./links');
 
 /**
  * 3.9 M1 的读取侧：结构索引 + Tail / Exact 两条快路径。
@@ -401,15 +401,21 @@ function diff(pocketDir, tA, tB) {
  * 与主包唯一差别：图从现场 deriveLinks 取（Lite 零缓存），而非主包 readGraph
  * 的 assets/graph.jsonl。expandFrom 是纯函数，两边对同一份口袋给出同一组节点。
  *
+ * 3.9 §4.3C：`opts.graph` 允许调用方把**同一次扫描**里累加好的图传进来。
+ * 检索已经看过每一块，再调一次 deriveLinks 就是把 log.md 读第二遍 ——
+ * 传了图就一次都不读。
+ *
  * @param {string} pocketDir
  * @param {string[]} seedIds 起点节点 id
  * @param {number} depth 跳数（1-3）
+ * @param {object} [opts] { rank, graph }
  * @returns {{turns: Array<{id:number, gist:string, tags:string[], archived:boolean, distance:number, via:string}>, hasMore: boolean}}
  */
 function expandTurns(pocketDir, seedIds, depth, opts) {
   if (!seedIds || seedIds.length === 0) return { turns: [], hasMore: false };
-  const graph = deriveLinks(pocketDir);
-  const res = expandFrom(graph, seedIds, depth, opts);
+  const options = opts || {};
+  const graph = options.graph || deriveLinks(pocketDir);
+  const res = expandFrom(graph, seedIds, depth, options);
   const out = [];
   for (const n of res.nodes) {
     if (n.type !== 'turn') continue;
@@ -550,10 +556,15 @@ function filterByTime(rows, opts = {}) {
  * @param {string} [opts.fromDate] - 日期下界 yyyy-mm-dd（闭区间）
  * @param {string} [opts.toDate] - 日期上界 yyyy-mm-dd（闭区间）
  * @param {number} [opts.expand=0] - 多跳扩展深度（0 = 不扩展，行为逐字不变；上限 3）
+ * @param {object} [opts.read] - 传入对象即接收读取审计（扫描完成 / 截断 / 未扫描范围）
  * @returns {{ results: object[], total: number, offset: number, limit: number|null, hasMore: boolean, viaIndex: boolean, expandedCount: number }}
  */
 function searchAny(pocketDir, keyword, opts = {}) {
-  const rows = scanAll(pocketDir, keyword);
+  const audit = opts.read || null;
+  // --expand 要图：在同一次扫描里累加，别为了建图把 log.md 再读一遍
+  const depth = intOption(opts.expand, 0);
+  const graphBuilder = depth > 0 ? createGraphBuilder(pocketDir) : null;
+  const rows = scanAll(pocketDir, keyword, { read: audit, graphBuilder });
 
   // 时间窗口过滤在分页之前施加，保证 total 和分页口径都是过滤后的真实总数
   const filtered = filterByTime(rows, opts);
@@ -564,16 +575,24 @@ function searchAny(pocketDir, keyword, opts = {}) {
   const limit = wanted > 0 ? wanted : null;
   const results = limit === null ? filtered.slice(offset) : filtered.slice(offset, offset + limit);
 
+  if (audit) {
+    // 与 why 同一条口径：分页截断（outputTruncated）不是扫描截断（truncated）。
+    // 排序是全局的，扫描一定走完；"只给了一页"不能记成"没扫完"。
+    audit.outputTruncated = offset + results.length < total;
+  }
+
   // 多跳扩展：默认 0 = 行为逐字不变（compat 锁盯着这一点）。扩展出来的轮次
   // **追加在分页之后**，所以 total / hasMore 仍然是关键词命中的口径，不会被撑大。
-  // 图走现场 deriveLinks（零缓存），与主包 readGraph 对同一份口袋给出同一组节点。
-  const depth = intOption(opts.expand, 0);
+  // 图来自本次扫描累加的那一张（与 deriveLinks 逐字节相同），不是第二次读取。
   let expanded = [];
   let expansionTruncated = false;
   if (depth > 0 && results.length > 0) {
     const seeds = results.map(rowToNodeId).filter(Boolean);
     const seen = new Set(results.filter((r) => r.type === 'T').map((r) => 'T' + r.id));
-    const expansion = expandTurns(pocketDir, seeds, depth, { rank: !!opts.rank });
+    const expansion = expandTurns(pocketDir, seeds, depth, {
+      rank: !!opts.rank,
+      graph: graphBuilder ? graphBuilder.finish() : undefined,
+    });
     expansionTruncated = expansion.hasMore;
     expanded = expansion.turns
       .filter((t) => !seen.has('T' + t.id))
@@ -619,11 +638,16 @@ function searchAny(pocketDir, keyword, opts = {}) {
  * 返回值按 changed 在前、mentioned 在后排序，各组内最近的在前面，所以截断到
  * limit 时先掉的是"只提到过"的轮次，不会把真正的改动记录挤掉。
  *
+ * 3.9 §4.3C：日志侧走单遍流式读取，命中就留、没命中就扔。排序是全局的
+ * （changed 组整体优先、组内按轮号降序），所以**不能**在凑够 limit 条时就停 ——
+ * 那样"最近 N 轮改过它"会变成"扫描顺序里最早的 N 轮"，是错的。
+ *
  * @param {string} pocketDir
  * @param {string} filePath - 完整或部分文件路径
  * @param {object} [opts]
  * @param {number} [opts.limit=10] - 最多返回 N 条
  * @param {number} [opts.expand=0] - 多跳扩展深度（0 = 不扩展；扩展轮次 evidence='linked'）
+ * @param {object} [opts.read] - 传入对象即接收读取审计（扫描完成 / 截断 / 未扫描范围）
  * @returns {object[]} 匹配的 T-block 列表（改过的在前面，组内最近的在前面）
  */
 function why(pocketDir, filePath, opts = {}) {
@@ -631,59 +655,82 @@ function why(pocketDir, filePath, opts = {}) {
     return [];
   }
 
-  const logData = parseLogAll(pocketDir);
+  const audit = opts.read || null;
   const limit = opts.limit || 10;
   // 统一路径分隔符（Windows/Unix 兼容）
   const needle = filePath.toLowerCase().replace(/\\/g, '/');
   const changed = [];
   const mentioned = [];
 
+  // --expand 要图：在同一次扫描里累加，别为了建图把 log.md 再读一遍（§4.3C）
+  const depth = intOption(opts.expand, 0);
+  const graphBuilder = depth > 0 ? createGraphBuilder(pocketDir) : null;
+
   // 文件引用在任何一节都可能出现：Action 改的文件、Attachments 挂的截图、
   // Uncertain 里待查的路径、Conflicts 里点名的模块……所以直接扫 constants 里那份
   // 唯一的节名清单。
   const SEARCHABLE = require('./constants').TBLOCK_SECTIONS;
 
-  for (const block of logData.blocks) {
-    const references = [];
+  const { read: scanRead } = fastLane().streamLog(pocketDir, {
+    onBlock(block) {
+      if (graphBuilder) graphBuilder.addBlock(block);
+      const references = [];
 
-    for (const section of SEARCHABLE) {
-      const items = block.sections[section] || [];
-      for (const item of items) {
-        const lower = item.toLowerCase().replace(/\\/g, '/');
-        if (lower.includes(needle)) {
-          references.push({ section, text: item });
+      for (const section of SEARCHABLE) {
+        const items = block.sections[section] || [];
+        for (const item of items) {
+          const lower = item.toLowerCase().replace(/\\/g, '/');
+          if (lower.includes(needle)) {
+            references.push({ section, text: item });
+          }
         }
       }
-    }
 
-    if (references.length === 0) continue;
+      if (references.length === 0) return;
 
-    // Action 里的引用排前面，读的人先看到"这轮改了什么"
-    references.sort((a, b) => (a.section === 'Action' ? -1 : 0) - (b.section === 'Action' ? -1 : 0));
-    const match = {
-      id: block.id,
-      gist: block.gist,
-      tags: block.tags,
-      archived: !!block.archived,
-      evidence: references.some((r) => r.section === 'Action') ? 'changed' : 'mentioned',
-      references: references.slice(0, 5),
-      refCount: references.length,
-    };
-    (match.evidence === 'changed' ? changed : mentioned).push(match);
-  }
+      // Action 里的引用排前面，读的人先看到"这轮改了什么"
+      references.sort((a, b) => (a.section === 'Action' ? -1 : 0) - (b.section === 'Action' ? -1 : 0));
+      const match = {
+        id: block.id,
+        gist: block.gist,
+        tags: block.tags,
+        archived: !!block.archived,
+        evidence: references.some((r) => r.section === 'Action') ? 'changed' : 'mentioned',
+        references: references.slice(0, 5),
+        refCount: references.length,
+      };
+      (match.evidence === 'changed' ? changed : mentioned).push(match);
+    },
+    onFix(fix) {
+      if (graphBuilder) graphBuilder.addFix(fix);
+    },
+  });
+  if (audit) Object.assign(audit, scanRead);
 
-  // 组内倒序（最近的在前面），strong 组整体优先，最后截断到 limit
-  changed.reverse();
-  mentioned.reverse();
+  // 组内倒序（最近的在前面），strong 组整体优先，最后截断到 limit。
+  //
+  // 显式按轮号降序，而不是"把扫描顺序反过来"：流式读取按文件顺序交块
+  // （log.md → log-archive.md），不是 parseLogAll 的编号升序。依赖扫描顺序的话，
+  // 同一份口袋会因为在两份文件之间怎么切而给出不同顺序 —— 而"最近的在前面"
+  // 说的是编号，不是扫描次序。
+  changed.sort((a, b) => b.id - a.id);
+  mentioned.sort((a, b) => b.id - a.id);
   const direct = changed.concat(mentioned).slice(0, limit);
+
+  if (audit) {
+    // 分页截断与扫描截断是两件事：扫描完整但只给一页，不能记成"没扫完"
+    audit.outputTruncated = changed.length + mentioned.length > direct.length;
+  }
 
   // 多跳扩展：默认 0 = 行为逐字不变。扩展出来的轮次追加在后面，
   // evidence 标成 'linked'（不是 changed 也不是 mentioned —— 它没碰过这个文件，
   // 是通过图上的关系连过来的），调用方据此分开显示。
-  const depth = intOption(opts.expand, 0);
   if (depth > 0 && direct.length > 0) {
     const seen = new Set(direct.map((r) => 'T' + r.id));
-    const expansion = expandTurns(pocketDir, [...seen], depth, { rank: !!opts.rank });
+    const expansion = expandTurns(pocketDir, [...seen], depth, {
+      rank: !!opts.rank,
+      graph: graphBuilder ? graphBuilder.finish() : undefined,
+    });
     const extra = expansion.turns
       .filter((t) => !seen.has('T' + t.id))
       .map((t) => ({

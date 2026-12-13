@@ -15,9 +15,18 @@
  */
 
 const path = require('path');
-const { parseLogAll, parseLogText, parseDecisions, parseRequirements, parsePreferences, toPlausibleId, MAX_PLAUSIBLE_ID } = require('./parser');
+const fs = require('fs');
+const { parseLogText, parseDecisions, parseRequirements, parsePreferences, toPlausibleId, MAX_PLAUSIBLE_ID } = require('./parser');
 const { readFileSafe } = require('./core');
 const { SESSION_LINE_RE } = require('./constants');
+
+/**
+ * Streaming Read（PLAN-3.9 §4.3C）：全局检索要走单遍流式读取。
+ * 惰性 require，理由同 query.js —— `status` 这类冷启动命令不该为一个读路径模块付加载成本。
+ */
+function fastlane() {
+  return require('./fastlane');
+}
 
 const MAX_DOC_TEXT = 4000; // 非 T 文档存进索引的最大字符数（用于命中后校验/高亮）
 const CJK_RUN = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\u3040-\u30ff\uac00-\ud7af]+/g;
@@ -112,36 +121,61 @@ function fixToDoc(fix, archived, targetWhen) {
 }
 
 /**
- * 从各真相源收集全部索引文档
+ * 从各真相源收集索引文档
+ *
+ * 3.9 §4.3C 之后这里不再是"先把全部文档装进 Map 再打分"：日志侧走单遍流式读取，
+ * 边读边打分，只留下真正命中的文档。ADR / 需求 / 偏好各自是一份小文件，
+ * 读一遍就够，没有流式的必要。
+ *
  * @param {string} pocketDir
- * @returns {{docs: Map<string, object>, latestT: number}}
+ * @param {object} ctx `{ tokens, prefilter, consider }`
+ * @param {object|null} read 读取审计的接收对象
  */
-function collectDocs(pocketDir) {
-  const docs = new Map();
+function collectDocs(pocketDir, ctx, read) {
+  const consider = ctx.consider;
 
-  // T-block：log.md 优先，log-archive.md 补充（正常互不重叠）
-  for (const file of ['log.md', 'log-archive.md']) {
-    const content = readFileSafe(path.join(pocketDir, file));
-    if (!content) continue;
-    const data = parseLogText(content);
-    for (const block of data.blocks) {
-      const key = 'T' + block.id;
-      if (docs.has(key)) continue;
-      const doc = blockToDoc(block);
-      // 归档块必须带上标记，否则"命中历史"和"命中当前日志"在结果里无法区分
-      doc.archived = file === 'log-archive.md';
-      docs.set(key, doc);
-    }
-    // 更正块（T<n>-fix）：key 用 fixId，手写撞名加 @n 后缀，绝不静默丢文档
-    // when 取它更正的那轮的时间（targetWhen）：FIX 没有自己的 WHEN 结构行
-    const whenByTId = new Map();
-    for (const b of data.blocks) if (b.when) whenByTId.set(b.id, b.when);
-    for (const fix of data.fixBlocks) {
-      let key = fix.fixId;
-      let n = 2;
-      while (docs.has(key)) key = fix.fixId + '@' + n++;
-      docs.set(key, fixToDoc(fix, file === 'log-archive.md', whenByTId.get(fix.targetId)));
-    }
+  // ---- 日志侧：单遍流式（PLAN-3.9 §4.3C）----
+  //
+  // 之前这里是"两份日志各读一遍 + parseLogText 摊成全部块 + 再遍历打分"。全局检索
+  // 确实要看每一块，但不需要**同时**持有每一块：打完分就只剩命中与否，块本身可以扔。
+  // 顺序不参与结果 —— 命中的先后由 sortCandidates 的 (score, turn, key) 全序决定。
+  //
+  // FIX 文档要它更正的那一轮的 WHEN，而那一轮可能在这份文件里的任何位置，
+  // 所以按文件记住 `编号 → WHEN`（只有 when，不是整块）；更正块本身很少，
+  // 先攒起来，等这一份读完再落成文档。
+  const whenByFile = new Map();
+  const pendingFixes = [];
+  // 同一次扫描里顺带建图：`--expand` 需要的图与检索看的是同一批块，
+  // 再读一遍 log.md 只为建图就是"重复加载同一文件"（§4.3C 明确不要）。
+  const graphBuilder = ctx.graphBuilder || null;
+  const { read: scanRead } = fastlane().streamLog(pocketDir, {
+    onBlock(block, file) {
+      if (block.when) {
+        let byId = whenByFile.get(file);
+        if (!byId) { byId = new Map(); whenByFile.set(file, byId); }
+        byId.set(block.id, block.when);
+      }
+      if (graphBuilder) graphBuilder.addBlock(block);
+      consider('T' + block.id, blockToDoc(block));
+    },
+    onFix(fix, file) {
+      if (graphBuilder) graphBuilder.addFix(fix);
+      pendingFixes.push({ fix, file });
+    },
+  });
+  if (read) Object.assign(read, scanRead);
+
+  // 更正块（T<n>-fix）：key 用 fixId，手写撞名加 @n 后缀，绝不静默丢文档
+  // when 取它更正的那轮的时间（targetWhen）：FIX 没有自己的 WHEN 结构行
+  const usedFixKeys = new Set();
+  for (const entry of pendingFixes) {
+    const byId = whenByFile.get(entry.file);
+    const targetWhen = byId ? byId.get(entry.fix.targetId) : null;
+    let key = entry.fix.fixId;
+    let n = 2;
+    while (usedFixKeys.has(key)) key = entry.fix.fixId + '@' + n++;
+    usedFixKeys.add(key);
+    consider(key, fixToDoc(entry.fix, entry.file === 'log-archive.md', targetWhen));
   }
 
   // ADR
@@ -154,7 +188,7 @@ function collectDocs(pocketDir) {
       adr.decision,
       adr.consequences,
     ].filter(Boolean).join('\n');
-    docs.set('ADR-' + adr.id, {
+    consider('ADR-' + adr.id, {
       type: 'ADR',
       adrId: adr.id,
       title: adr.title,
@@ -167,7 +201,7 @@ function collectDocs(pocketDir) {
   // 需求
   const reqs = parseRequirements(pocketDir);
   for (const r of reqs.items) {
-    docs.set('R' + r.id, {
+    consider('R' + r.id, {
       type: 'R',
       rId: r.id,
       status: r.status,
@@ -182,18 +216,8 @@ function collectDocs(pocketDir) {
   // 偏好行
   const prefs = parsePreferences(pocketDir);
   prefs.items.forEach((line, i) => {
-    docs.set('pref:' + i, { type: 'pref', idx: i, text: line });
+    consider('pref:' + i, { type: 'pref', idx: i, text: line });
   });
-
-  return { docs, latestT: maxT(docs) };
-}
-
-function maxT(docs) {
-  let latest = 0;
-  for (const [key, doc] of docs) {
-    if (doc.type === 'T' && doc.tId > latest) latest = doc.tId;
-  }
-  return latest;
 }
 
 // ============================================================
@@ -229,18 +253,55 @@ function normText(s) {
 
 /**
  * `T7` 这样的查询直接命中那一轮，与走不走索引无关
+ *
+ * 读取审计：这是**精确命中**（§4.3B），在 log.md 找到就不读 log-archive.md ——
+ * 同号块本来就会被 log.md 覆盖（mergeLogs 的规则），再读它不可能改变答案。
+ * 所以 `complete: false`（确实还有字节没扫）但 `truncated: false`（答案不残缺），
+ * 两个字段分开正是为了让这种情形不被误报成截断。
+ *
  * @returns {object[]|null} null 表示这不是 id 形式的查询；命中不到该轮时返回空数组
  */
-function idShortcutHit(pocketDir, kw) {
+function idShortcutHit(pocketDir, kw, read) {
   const m = kw.match(/^T(\d+)$/i);
   if (!m) return null;
   const tId = parseInt(m[1], 10); // T007 归一到 T7，与文档 key 的写法一致
+
+  const files = ['log.md', 'log-archive.md'];
+  const sizes = files.map((file) => {
+    try {
+      return fs.statSync(path.join(pocketDir, file)).size;
+    } catch (e) {
+      return null;
+    }
+  });
+  const audit = read || null;
+  if (audit) {
+    audit.path = 'exact-id';
+    audit.totalBytes = sizes.reduce((sum, s) => sum + (s || 0), 0);
+    audit.scannedBytes = 0;
+    audit.complete = true;
+    audit.truncated = false;
+    audit.stopReason = 'eof';
+    audit.unscanned = [];
+    audit.blocksScanned = 0;
+    audit.files = [];
+  }
+
   // 只解析命中那一块：按行首定位可信编号===tId 的块头，切到下一个块头，单独解析。
   // session 取决于块前最近的 SESSION 行，回填即可；畸形占位号（超可信上限）按号定位
   // 不可靠，回落逐文件全量解析。与主包 idShortcutHitFromLogs 逐字同源（log.md 优先）。
-  for (const file of ['log.md', 'log-archive.md']) {
+  for (let fi = 0; fi < files.length; fi++) {
+    const file = files[fi];
     const content = readFileSafe(path.join(pocketDir, file));
-    if (!content) continue;
+    if (!content) {
+      if (audit) audit.files.push({ file, totalBytes: 0, scannedBytes: 0, complete: true, present: false });
+      continue;
+    }
+    if (audit) {
+      // 这份文件是整份解码 + 切行的，字节确实都读过了
+      audit.scannedBytes += sizes[fi] || 0;
+      audit.files.push({ file, totalBytes: sizes[fi] || 0, scannedBytes: sizes[fi] || 0, complete: true, present: true });
+    }
     const lines = content.split('\n');
     let startLine = -1;
     for (let i = 0; i < lines.length; i++) {
@@ -266,6 +327,23 @@ function idShortcutHit(pocketDir, kw) {
       block = parseLogText(content).blocks.find((b) => b.id === tId); // 畸形占位号回落
     }
     if (!block) continue;
+
+    if (audit) {
+      audit.blocksScanned += 1;
+      audit.stopReason = 'id-hit';
+      // 后面那几份没读：如实记成未扫描范围，但不算截断（答案已经完整）
+      for (let rest = fi + 1; rest < files.length; rest++) {
+        const size = sizes[rest] || 0;
+        audit.files.push({
+          file: files[rest], totalBytes: size, scannedBytes: 0,
+          complete: size === 0, present: sizes[rest] !== null, skipped: true,
+        });
+        if (size > 0) audit.unscanned.push({ file: files[rest], fromByte: 0, toByte: size });
+      }
+      audit.complete = audit.unscanned.length === 0;
+      audit.truncated = false;
+    }
+
     const doc = blockToDoc(block);
     doc.archived = file === 'log-archive.md';
     return [formatDocHit(doc, [{ field: 'gist', text: doc.gist || '' }], 1)];
@@ -419,36 +497,52 @@ function passesSubstringPrefilter(rawFields, tokens) {
  * AND、同一份 shapeHits 与排序），所以 Lite 的 search 与主包的 `search --no-index`
  * 必然给出数量、顺序、形状都相同的结果 —— compat.js 的回归锁盯的就是这个。
  *
+ * 3.9 §4.3C：日志侧改成**单遍流式**。这不改变任何一条命中判据，只改变"什么时候
+ * 可以扔掉一块"——打完分就只剩命中与否，块本身不必留到最后。排序是全局的
+ * （分数 + 轮号 + key 全序），所以**不能**在凑够 limit 条时就停：那样 top-N 是假的。
+ * 扫描一定走完，limit 只截输出。
+ *
  * @param {string} pocketDir
  * @param {string} keyword
  * @param {object} [opts]
  * @param {false} [opts.prefilter] 传 false 关闭廉价预筛，走全量参考路径
+ * @param {object} [opts.read] 传入一个对象即接收读取审计（扫描完成 / 截断 / 未扫描范围）
+ * @param {object} [opts.graphBuilder] 传入图累加器即在同一遍扫描里顺带建图（--expand 用）
  * @returns {object[]}
  */
 function scanAll(pocketDir, keyword, opts = {}) {
   const kw = String(keyword || '').trim();
-  if (!kw) return [];
+  const audit = opts.read || null;
+
+  if (!kw) {
+    if (audit) assignRead(audit, { path: 'none', stopReason: 'empty-query' });
+    return [];
+  }
 
   // Exact T-id lookups only need the turn logs. Avoid parsing unrelated decision,
   // requirement and preference documents for this common shortcut.
-  const shortcut = idShortcutHit(pocketDir, kw);
+  const shortcut = idShortcutHit(pocketDir, kw, audit);
   if (shortcut !== null) return shortcut;
 
-  const { docs } = collectDocs(pocketDir);
-  const byKey = {};
-  for (const [key, doc] of docs) byKey[key] = doc;
-
   const tokens = tokenize(kw);
-  if (tokens.length === 0) return [];
+  if (tokens.length === 0) {
+    if (audit) assignRead(audit, { path: 'none', stopReason: 'empty-query' });
+    return [];
+  }
 
   const prefilter = opts.prefilter !== false;
   const candidates = [];
-  for (const [key, doc] of docs) {
+  const byKey = {};
+
+  /**
+   * 一份文档 → 候选（命中才留）。判据与旧版逐字一致：词元 AND、字段权重取最高、
+   * 预筛只是先拒掉必然不命中的文档，不参与打分。
+   */
+  const consider = (key, doc) => {
     const fields = prefilterFields(doc);
-    if (prefilter && !fieldsMaybeContain(fields, tokens)) continue;
+    if (prefilter && !fieldsMaybeContain(fields, tokens)) return;
 
     let score = 0;
-    let matched = true;
     for (const term of tokens) {
       let best = 0;
       for (const f of fields) {
@@ -459,16 +553,34 @@ function scanAll(pocketDir, keyword, opts = {}) {
         if (f.terms === null) f.terms = f.norm ? new Set(tokenize(f.norm)) : new Set();
         if (f.terms.has(term)) best = f.weight;
       }
-      if (best === 0) {
-        matched = false;
-        break;
-      }
+      if (best === 0) return;
       score += best;
     }
-    if (matched) candidates.push({ key, score });
-  }
+    candidates.push({ key, score });
+    byKey[key] = doc;
+  };
+
+  collectDocs(pocketDir, { consider, graphBuilder: opts.graphBuilder || null }, audit);
 
   return shapeHits(byKey, candidates, tokens);
+}
+
+/** 把读取审计补成统一形状（空查询等没有真正扫描的情形用）。 */
+function assignRead(target, overrides) {
+  const base = {
+    path: 'none',
+    totalBytes: 0,
+    scannedBytes: 0,
+    complete: true,
+    truncated: false,
+    stopReason: 'empty-query',
+    unscanned: [],
+    blocksScanned: 0,
+    files: [],
+  };
+  for (const key of Object.keys(base)) target[key] = base[key];
+  Object.assign(target, overrides);
+  return target;
 }
 
 module.exports = {

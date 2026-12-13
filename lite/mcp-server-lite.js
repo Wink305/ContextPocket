@@ -827,6 +827,25 @@ function toolRecall(args) {
   };
 }
 
+/**
+ * 扫描审计的人读提示（PLAN-3.9 §4.3C）。
+ *
+ * 只在**扫描**被截断时出现：分页（"N more"）说的是"这一页没给全"，
+ * 扫描截断说的是"候选根本没看完"。两者混成一句话，调用方就会把
+ * "还有下一页"读成"结果不可信"，或者反过来把真的没扫完当成正常分页。
+ *
+ * @param {object} read searchAny / why / deriveLinks 填好的读取审计
+ * @returns {string|null} 无需提示时返回 null
+ */
+function readAuditLine(read) {
+  if (!read || !read.truncated) return null;
+  const ranges = (read.unscanned || [])
+    .map((r) => `${r.file} [${r.fromByte}–${r.toByte})`)
+    .join(', ');
+  return `> ⚠️ scan truncated (${read.scannedBytes}/${read.totalBytes} bytes, ${read.stopReason})` +
+    (ranges ? ` — unscanned: ${ranges}` : '');
+}
+
 function toolSearch(args) {
   const pocketDir = getPocketDir();
   const keyword = args.keyword;
@@ -846,6 +865,9 @@ function toolSearch(args) {
       isError: true,
     };
   }
+  // 读取审计（3.9 §4.3C）：搜索是全局问题，扫描必须走完；read 如实记下
+  // 扫了多少字节、有没有被截断、哪一段没扫。传对象接收，不混进结果契约。
+  const searchRead = {};
   const { results, total, hasMore, offset, limit, expansionTruncated } = searchAny(pocketDir, keyword, {
     limit: args.limit,
     offset: args.offset,
@@ -855,6 +877,7 @@ function toolSearch(args) {
     toDate: typeof args.toDate === 'string' && args.toDate ? args.toDate : null,
     expand: searchExpand,
     rank: args.rank === true,
+    read: searchRead,
   });
 
   // 扩展出来的轮次单独一组：不是关键词命中，是通过图上的关系连过来的
@@ -929,6 +952,12 @@ function toolSearch(args) {
     lines.push('');
     lines.push(`_${total - offset - direct.length} more — next page: {"offset": ${offset + direct.length}}; all of them: {"limit": 0}_`);
   }
+  // 扫描截断与分页是两件事：分页只说"这一页没给全"，扫描截断说"候选没看完"
+  const searchScanLine = readAuditLine(searchRead);
+  if (searchScanLine) {
+    lines.push('');
+    lines.push(searchScanLine);
+  }
 
   return {
     content: [{ type: 'text', text: lines.join('\n') }],
@@ -955,7 +984,9 @@ function toolWhy(args) {
       isError: true,
     };
   }
-  const results = why(pocketDir, filePath, { limit, expand: whyExpand, rank: args.rank === true });
+  // 读取审计（3.9 §4.3C）：反向检索也是全局问题，扫描走完，read 如实记下范围
+  const whyRead = {};
+  const results = why(pocketDir, filePath, { limit, expand: whyExpand, rank: args.rank === true, read: whyRead });
   // 输出分级：默认紧凑（证据徽章 + gist），full:true 展开引用片段
   const full = args.full === true;
 
@@ -1003,6 +1034,11 @@ function toolWhy(args) {
   if (results.expansionTruncated) {
     lines.push('- *(additional graph context omitted at the 100-node safety limit)*');
   }
+  const whyScanLine = readAuditLine(whyRead);
+  if (whyScanLine) {
+    lines.push('');
+    lines.push(whyScanLine);
+  }
 
   return {
     content: [{ type: 'text', text: lines.join('\n') }],
@@ -1040,7 +1076,8 @@ function toolGraph(args) {
   }
   // Lite：每次调用都现场派生，零写盘 —— 没有 rebuild / verify action
   // （那些管理的是 full 包的 assets/graph.jsonl 缓存）。
-  const graph = deriveLinks(pocketDir);
+  const graphRead = {};
+  const graph = deriveLinks(pocketDir, { read: graphRead });
   // 与 CLI 共用 xi-graph/v2 的稳定顺序：节点按 id、边按 (from, to, type) 升序。
   // 两个入口的 limit 截断必须落在同一批边上，否则命令面与工具面会各说一套。
   const stable = stableGraphView(graph);
@@ -1086,6 +1123,8 @@ function toolGraph(args) {
   }
   lines.push('');
   lines.push('Derived from log.md / log-archive.md / decisions.md / code-map.md / requirements.md — every edge cites its source; weak evidence is marked.');
+  const graphScanLine = readAuditLine(graphRead);
+  if (graphScanLine) lines.push(graphScanLine);
 
   return { content: [{ type: 'text', text: lines.join('\n') }] };
 }

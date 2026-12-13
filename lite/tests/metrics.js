@@ -196,7 +196,11 @@ test('Lite metrics stay below the full package and exact T-id search skips unrel
     // 上调基线、不动容差。
     // 606.1 → 613.3：3.9.1 的 scanAll 子串必要条件预筛与字段级懒分词（shared/indexer.js）
     // 进包，Lite 现场扫描同步采用同一判定（lite/lib/search.js）；属于功能变化。
-    ['package size kB', litePack.sizeKb, mainPack.sizeKb, 149.1, 613.3],
+    // 149.1 → 158.5：3.9 §4.3C 的 Streaming Read 进包 —— parser.js 把行状态机抽成
+    // createLogParser（parseLogText 变成它的薄包装），fastlane.js 增加按字节分块、
+    // 带扫描审计的单遍读取，search / why / deriveLinks 三条全局读改走流式。
+    // 涨的是功能与随之而来的注释，不是文档浮动；上调基线、不动容差。
+    ['package size kB', litePack.sizeKb, mainPack.sizeKb, 158.5, 613.3],
   ];
   for (const [label, liteValue, mainValue, expectedLite, expectedMain] of measured) {
     assert.ok(liteValue < mainValue, `${label}: Lite ${liteValue} must be below full ${mainValue}`);
