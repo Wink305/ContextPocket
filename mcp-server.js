@@ -21,6 +21,7 @@ const { findPocketDir, readConfig, stripPlaceholders, toTId, intOption, getProje
 const { POCKET_DIR_NAME } = require('./lib/constants');
 const { parseAll } = require('./lib/parser');
 const { buildContextPack, buildContract } = require('./lib/context-pack');
+const { buildCapsule } = require('./lib/context-capsule');
 const { verifyCtxpack } = require('./lib/context-contract');
 const { buildPreflight } = require('./lib/preflight');
 const { reviewMemory } = require('./lib/memory-ir');
@@ -447,6 +448,11 @@ const TOOLS = [
           maximum: 1,
           description: 'With contract: share of the character budget reserved for hard constraints (default 0.4)',
         },
+        capsule: {
+          type: 'boolean',
+          description: 'Emit a 3.9 context capsule (context-capsule/v1): sourced blocks with dual byte/token budget, every item anchored, hard constraints never trimmed. Refuses with MISSING_HARD_CONSTRAINT when the pocket has no red lines. Read-only.',
+          default: false,
+        },
       },
     },
   },
@@ -548,8 +554,9 @@ const TOOLS = [
       properties: {
         action: {
           type: 'string',
-          enum: ['view', 'rebuild', 'verify', 'show', 'path', 'impact', 'timeline', 'diff', 'lint', 'stats', 'merkle'],
-          description: 'Legacy view/rebuild/verify and graph v2 show/path/impact/timeline/diff/lint queries; all query actions share the CLI layer.',
+          enum: ['view', 'rebuild', 'verify', 'show', 'path', 'impact', 'timeline', 'diff', 'lint', 'stats', 'merkle',
+            'deps-of', 'evidence-for', 'claims-by-file', 'tests-for-claim', 'active-at', 'conflicts', 'orphans'],
+          description: 'Legacy view/rebuild/verify and graph v2 show/path/impact/timeline/diff/lint queries; deps-of/evidence-for/claims-by-file/tests-for-claim/active-at/conflicts/orphans run the 3.9 Query IR named queries (full-scan-reference truth path); all query actions share the CLI layer.',
           default: 'view',
         },
         nodeId: { type: 'string' },
@@ -1978,6 +1985,39 @@ function toolSearch(args) {
 
 function toolPack(args) {
   const pocketDir = getPocketDir();
+  // Capsule 模式：与 CLI 共用 buildCapsule（显式 capsule:true 才走，默认 pack 不变）。
+  if (args.capsule === true) {
+    try {
+      const capsule = buildCapsule(pocketDir, args.task, {
+        maxBytes: args.maxChars,
+        maxTokens: args.maxTokens,
+        limit: args.limit,
+        backgroundProvider: (dir, query, opts) => buildContextPack(dir, query, opts),
+      });
+      return {
+        content: [{ type: 'text', text: JSON.stringify(capsule, null, 2) }],
+        structuredContent: {
+          schema: capsule.schema,
+          snapshot: capsule.snapshot,
+          budget: capsule.budget,
+          complete: capsule.complete,
+          planCounters: capsule.planCounters,
+          hardConstraints: capsule.hardConstraints,
+          directEvidence: capsule.directEvidence,
+          decisions: capsule.decisions,
+          testsAndFiles: capsule.testsAndFiles,
+          conflicts: capsule.conflicts,
+          gaps: capsule.gaps,
+          omissions: capsule.omissions,
+        },
+      };
+    } catch (e) {
+      return {
+        content: [{ type: 'text', text: `❌ Error: ${e.code ? '[' + e.code + '] ' : ''}${e.message}` }],
+        isError: true,
+      };
+    }
+  }
   // 契约模式：与 CLI 共用 buildContract，不复制任何编排逻辑。
   if (args.contract === true) {
     try {
@@ -2403,6 +2443,75 @@ function toolGraph(args) {
     else if (action === 'diff') query = graphQuery.diffContract(args.contractA, args.contractB);
     else query = graphQuery.lint(pocketDir, { graph });
     return { content: [{ type: 'text', text: JSON.stringify(query, null, 2) }], isError: query.ok === false };
+  }
+  if (['deps-of', 'evidence-for', 'claims-by-file', 'tests-for-claim', 'active-at', 'conflicts', 'orphans'].includes(action)) {
+    let payload;
+    try {
+      const graph = require(path.join(__dirname, 'lib', 'graph-store-bridge')).loadGraph(pocketDir).graph;
+      let namedArgs = {};
+      if (action === 'deps-of' || action === 'evidence-for' || action === 'tests-for-claim') {
+        namedArgs = { node: args.nodeId || args.target || args.from };
+      } else if (action === 'claims-by-file') {
+        namedArgs = { path: args.path || args.target || args.nodeId };
+      } else if (action === 'active-at') {
+        const raw = args.asOf;
+        let asOf = null;
+        if (typeof raw === 'number' && Number.isFinite(raw)) asOf = raw;
+        else if (typeof raw === 'string' && /^-?\d+$/.test(raw.trim())) asOf = Number(raw.trim());
+        else if (typeof raw === 'string' && raw.trim()) {
+          try { asOf = require(path.join(__dirname, 'lib', 'graph-primitives')).toEpochDay(raw); }
+          catch (dateError) {
+            // toEpochDay 自己抛的是 E_CANON_TIME（图存储口径）；MCP 契约统一收成
+            // INVALID_QUERY，与 CLI active-at 一致，调用方只需认一种错误码。
+            const e = new Error('active-at: invalid date "' + raw + '" (expected epoch day or YYYY-MM-DD)');
+            e.code = 'INVALID_QUERY';
+            throw e;
+          }
+        }
+        if (asOf === null || !Number.isFinite(asOf)) {
+          const e = new Error('active-at needs asOf as an epoch day number or a YYYY-MM-DD date');
+          e.code = 'INVALID_QUERY';
+          throw e;
+        }
+        namedArgs = { asOf };
+      }
+      const overrides = {};
+      const budget = {};
+      if (args.maxNodes !== undefined) budget.maxNodes = args.maxNodes;
+      if (args.maxVisited !== undefined) budget.maxEdges = args.maxVisited;
+      if (args.limit !== undefined) budget.limit = args.limit;
+      if (Object.keys(budget).length) overrides.budget = budget;
+      // 快档(graph-retrieval/v1):绑定通过走定位+名单(业务载荷与真值逐字相同),
+      // 过期/损坏/缺失如实回退真值并标 plan.fallback,不静默。
+      let retrieval = null;
+      try {
+        const bridge = require(path.join(__dirname, 'lib', 'graph-store-bridge'));
+        const read = bridge.readStore(pocketDir);
+        if (read.status === 'fresh' && read.manifest) {
+          retrieval = bridge.loadRetrieval(pocketDir, {
+            baseGraphRoot: read.manifest.graphRoot,
+            baseStoreManifestHash: bridge.storeManifestHashOf(read.manifest),
+            sourceSnapshotHash: require(path.join(__dirname, 'lib', 'memory-snapshot')).snapshotIdentity(pocketDir).memoryDigest,
+            nodeCount: graph.nodes.length,
+            edgeCount: graph.edges.length,
+          });
+        }
+      } catch (retrievalError) {
+        retrieval = {
+          locator: null,
+          locatorBuffer: null,
+          filterOrdinals: null,
+          fallback: true,
+          fallbackReason: (retrievalError && retrievalError.code) || 'STALE_RETRIEVAL_INDEX',
+          fallbackMessage: retrievalError && retrievalError.message,
+        };
+      }
+      payload = graphQuery.runNamedQuery(graph, action, namedArgs, overrides, retrieval);
+      payload.action = action;
+    } catch (error) {
+      payload = { ok: false, action: action, code: error.code || 'INVALID_QUERY', error: error.message };
+    }
+    return { content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }], isError: payload.ok === false };
   }
   if (action === 'stats' || action === 'merkle') {
     const bridge = require(path.join(__dirname, 'lib', 'graph-store-bridge'));

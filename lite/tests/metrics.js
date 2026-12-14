@@ -149,7 +149,11 @@ test('Lite metrics stay below the full package and exact T-id search skips unrel
     // 新建 docs/README.md 文档入口索引（README  basename 被 npm 自动纳入 tarball）。
     // 34 → 35：3.9 M1 的 lib/fastlane.js 进包（尾部窗口读取与一次追加）。
     // 这是功能变化，不是文档浮动；tests/fastlane.js 不在白名单里，不计入。
-    ['package files', litePack.files, mainPack.files, 35, 113],
+    // 113 → 114：3.9 M2 快档 lib/graph-retrieval.js 进包（定位表与过滤名单）。
+    // 114 → 115：3.9 M2 Capsule lib/context-capsule.js 进包（生成 / 展开 / 校验）。
+    // 两者都只多 lib/ 这一份：lang/lib 是 Yuan 的独立发行物，不在主包白名单里；
+    // Xi 侧没有这两个模块，所以 Lite 文件数不动。
+    ['package files', litePack.files, mainPack.files, 35, 115],
     ['cold-start module count', liteModules, mainModules, 20, null],
     // 475.4 / 82：README 收缩后是 453.9 / 77；新增 scripts/release.js（发版自动化）、
     // 3.0 转正文档、benchmark 脚本、shared/rank.js、shared/mcp-runtime.js、
@@ -205,7 +209,21 @@ test('Lite metrics stay below the full package and exact T-id search skips unrel
     // 涨的是功能与随之而来的注释，不是文档浮动；上调基线、不动容差。
     // 613.3 → 619.5：同一轮里主包也涨 —— shared/parser.js 的解析缓存改内容哈希后
     // 同步到 lib/ 与 lang/lib/ 两份副本，CHANGELOG 同时补了 §4.3E / §4.4 两节。
-    ['package size kB', litePack.sizeKb, mainPack.sizeKb, 164.7, 619.5],
+    // 619.5 → 627.9：3.9 M2 Gate C —— shared/graph-query.js 增加 Query IR 六阶段
+    // 执行器与八命名查询纯逻辑层（full-scan-reference 真值路径，不读索引仓），
+    // 经 sync-core 同步到 lib/ 与 lang/lib/ 两份副本进主包；Xi 侧无 graph-query，
+    // 故 Lite 基线不变。涨的是功能代码与注释，上调基线、不动容差。
+    // 627.9 → 629.8：3.9 M2 Gate C 接线 —— bin/context-pocket.js 的 graph 七个
+    // 命名查询子动作、mcp-server.js 的 context_pocket_graph 七个新 action、
+    // lib/help.js 补 graph 用法与工具描述（执行器本身已在上条计入，这次只涨接线）；
+    // Yuan 镜像经 sync-yuan-quan 同步同一份 bin 与帮助。文件数不变（113），
+    // Xi 侧无接线故基线不动。涨的是功能代码，上调基线、不动容差。
+    // 629.8 → 649.2：3.9 M2 后半 —— 快档 lib/graph-retrieval.js（定位表 + 过滤名单）
+    // 与 Capsule lib/context-capsule.js（生成 / 展开 / 双预算 / 自校验）进包；
+    // bin/context-pocket.js 的 --capsule 分支、mcp-server.js 的 capsule 动作、
+    // lib/help.js 的用法与工具描述同步变长。文件数 113 → 115（只多 lib/ 两份），
+    // Yuan 副本与 Xi 不进主包，Lite 侧基线不动。涨的是功能代码与注释，上调基线、不动容差。
+    ['package size kB', litePack.sizeKb, mainPack.sizeKb, 164.7, 649.2],
   ];
   for (const [label, liteValue, mainValue, expectedLite, expectedMain] of measured) {
     assert.ok(liteValue < mainValue, `${label}: Lite ${liteValue} must be below full ${mainValue}`);

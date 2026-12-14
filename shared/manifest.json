@@ -33,6 +33,8 @@
     "merkle.js",
     "graph-store.js",
     "graph-store-bridge.js",
+    "graph-retrieval.js",
+    "context-capsule.js",
     "graph-receipt.js",
     "derive-blocks.js",
     "projection-kernel.js",
@@ -168,6 +170,14 @@
       "lang/lib"
     ],
     "graph-store-bridge.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "graph-retrieval.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "context-capsule.js": [
       "lib",
       "lang/lib"
     ],

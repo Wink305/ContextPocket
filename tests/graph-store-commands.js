@@ -148,8 +148,15 @@ test('graph store: rebuild writes assets/graph byte-identically and verify catch
   assert.strictEqual(rebuilt.ok, true);
   assert.strictEqual(rebuilt.store.path, dir);
   assert.ok(fs.existsSync(path.join(dir, 'manifest.json')), 'rebuild 要写 manifest');
-  const files = fs.readdirSync(dir).sort();
+  const files = fs.readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => entry.name)
+    .sort();
   assert.deepStrictEqual(files, ['adjacency.bin', 'deps.json', 'edges.bin', 'leaves.bin', 'manifest.json', 'nodes.bin', 'strings.bin']);
+  // 3.9 起 rebuild 同时写 graph-retrieval/v1 快档：它是 assets/graph 下的子目录，
+  // 不是 store 的段 —— 段仍然是上面那七个文件，一个不多一个不少。
+  assert.ok(fs.existsSync(path.join(dir, 'retrieval', 'manifest.json')),
+    'rebuild 要同步建快档 manifest（删掉它可以回退真值路径，但不该默认缺失）');
   assert.ok(fs.existsSync(path.join(made.pocketDir, 'assets', 'graph.jsonl')), '旧 JSONL 审计视图仍然双写');
 
   const first = {};

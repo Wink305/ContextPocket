@@ -62,6 +62,7 @@ const { formatVerifyResult, formatStatus, colorize, formatSearchHitLines } = req
 const { bootstrap } = require('../lib/bootstrap');
 const { recall, recallWindow, diff, searchAny, why, checkConflicts, resolveRankMode } = require('../lib/query');
 const { buildContextPack, buildContract } = require('../lib/context-pack');
+const { buildCapsule } = require('../lib/context-capsule');
 const { verifyCtxpack } = require('../lib/context-contract');
 const { buildPreflight } = require('../lib/preflight');const { reviewMemory } = require('../lib/memory-ir');
 const { checkMemoryQuality } = require('../lib/memory-quality');
@@ -128,7 +129,7 @@ const VALUE_OPTIONS = new Set([
 // "rebuild" 当成 quiet 的值，导致开关失效）
 const BOOL_OPTIONS = new Set([
   'apply-refs', 'apply', 'auto', 'auto-suggest', 'diff', 'drift', 'dry-run', 'force', 'full', 'help', 'h', 'include-archive', 'interactive', 'json', 'list', 'list-only', 'no-conflict-check', 'no-hub', 'no-index', 'semantic',
-  'no-diff', 'quiet', 'read', 'rebuild', 'trust', 'check', 'audit', 'verify', 'version', 'v', 'with-context', 'contract',
+  'no-diff', 'quiet', 'read', 'rebuild', 'trust', 'check', 'audit', 'verify', 'version', 'v', 'with-context', 'contract', 'capsule',
   'explain', 'propose', 'strict', 'init',
 ]);
 
@@ -144,7 +145,8 @@ const SUBCOMMANDS_BY_COMMAND = {
   prefs: ['update'],
   'code-map': ['update'],
   codemap: ['update'],
-  graph: ['rebuild', 'verify', 'show', 'path', 'impact', 'timeline', 'diff', 'lint', 'stats', 'merkle'],
+  graph: ['rebuild', 'verify', 'show', 'path', 'impact', 'timeline', 'diff', 'lint', 'stats', 'merkle',
+    'deps-of', 'evidence-for', 'claims-by-file', 'tests-for-claim', 'active-at', 'conflicts', 'orphans'],
   intent: ['open', 'list', 'close'],
   contract: ['verify'],
 };
@@ -1223,6 +1225,12 @@ function cmdPack(options, positional) {
     return;
   }
 
+  // Capsule 模式：同样显式启用（--capsule），默认 pack 一字不变。
+  if (options.capsule) {
+    cmdPackCapsule(options, pocketDir, task);
+    return;
+  }
+
   let pack;
   try {
     const workingTree = options['no-diff']
@@ -1313,6 +1321,89 @@ function cmdPackContract(options, pocketDir, task) {
       contract.omittedConstraintIds.join(', '));
   }
   if (outPath) console.log(`Wrote ${outPath}`);
+  console.log('');
+}
+
+/**
+ * Capsule 模式的实现（pack --capsule）。
+ *
+ * 与 contract 模式的区别：Capsule 的预算按 `budget.bytes` / `budget.tokens` 双计，
+ * 所以这里把 `--max-chars` 显式映射成**字节**上限（pack 的 maxChars 是 Unicode
+ * code points）。UTF-8 下字节数恒 >= code points，映射只会更保守，不会放宽；
+ * pack 自己的 maxChars 语义一个字都没改。
+ *
+ * 只读：不刷新索引、不写图缓存。唯一的写入是用户显式给的 --out。
+ */
+function cmdPackCapsule(options, pocketDir, task) {
+  const fail = (message, code) => {
+    if (options.json) emitJson({ ok: false, action: 'capsule', code: code || 'CAPSULE_ERROR', error: message }, 1);
+    console.error(colorize('\n  ❌ Error:', 'red') + ' ' + message + '\n');
+    process.exit(1);
+  };
+
+  let capsule;
+  try {
+    capsule = buildCapsule(pocketDir, task, {
+      maxBytes: options['max-chars'],
+      maxTokens: options['max-tokens'],
+      limit: options.limit,
+      // shared 层不反向依赖 lib：背景证据由 CLI 注入。
+      backgroundProvider: (dir, query, opts) => buildContextPack(dir, query, opts),
+    });
+  } catch (e) {
+    fail(e.message, e.code);
+  }
+
+  let outPath = null;
+  if (options.out && options.out !== true) {
+    outPath = path.resolve(String(options.out));
+    try {
+      fs.writeFileSync(outPath, JSON.stringify(capsule, null, 2) + '\n', 'utf-8');
+    } catch (e) {
+      fail('cannot write ' + outPath + ': ' + e.message, 'E_WRITE');
+    }
+  }
+
+  if (options.json) {
+    emitJson(Object.assign({ ok: true, action: 'capsule' }, capsule, { out: outPath }));
+    return;
+  }
+
+  const blocks = ['hardConstraints', 'directEvidence', 'decisions', 'testsAndFiles', 'conflicts', 'gaps'];
+  let bytes = 0;
+  let tokens = 0;
+  for (const block of blocks) {
+    for (const item of capsule[block]) {
+      const cost = item.cost || { bytes: Buffer.byteLength(String(item.path || item.what || item.text || ''), 'utf8'), tokens: 0 };
+      bytes += cost.bytes;
+      tokens += cost.tokens;
+    }
+  }
+
+  console.log('');
+  console.log(colorize('  Capsule', 'bold') + ' · ' + capsule.query.text);
+  console.log(`  Snapshot: ${capsule.snapshot.sourceSnapshotHash}`);
+  console.log(`  Graph root: ${capsule.snapshot.graphRoot}`);
+  console.log(`  Budget: ${bytes}/${capsule.budget.bytes} bytes · ${tokens}/${capsule.budget.tokens} tokens (${capsule.budget.model})`);
+  console.log(`  Complete: ${capsule.complete ? 'yes' : 'no'}` +
+    ` · scanned ${capsule.planCounters.scanned} · visited ${capsule.planCounters.visited} · materialized ${capsule.planCounters.materialized}`);
+  console.log('');
+  const renderLine = (label, text, anchor) => {
+    const where = anchor ? ` (${anchor.file}${anchor.block ? '#' + anchor.block : ''})` : '';
+    console.log(`  [${label}] ${text}${where}`);
+  };
+  for (const item of capsule.hardConstraints) renderLine('hard', item.text, item.anchor);
+  for (const item of capsule.directEvidence) renderLine('evidence', item.text, item.anchor);
+  for (const item of capsule.decisions) renderLine('decision', item.text, item.anchor);
+  for (const item of capsule.testsAndFiles) console.log(`  [file] ${item.path} (${item.basis})`);
+  for (const item of capsule.conflicts) renderLine('conflict', item.text, item.anchor);
+  for (const item of capsule.gaps) renderLine('gap', item.what, item.anchor);
+  if (capsule.omissions.length > 0) {
+    console.log('');
+    console.log(`  ⚠ ${capsule.omissions.length} omission(s):`);
+    for (const item of capsule.omissions) console.log(`    - ${item.what} (${item.reason})`);
+  }
+  if (outPath) console.log(`\n  Wrote ${outPath}`);
   console.log('');
 }
 
@@ -1641,6 +1732,87 @@ function cmdGraph(options, sub, positional) {
     const result = graphQuery.lint(pocketDir, { graph });
     if (options.json) emitJson(result, result.counts.errors ? 1 : 0);
     console.log(JSON.stringify(result, null, 2));
+    return;
+  }
+
+  // ---- graph 七查询：Query IR 命名查询只读子动作（3.9 M2）----
+  // 与 MCP context_pocket_graph 的同名 action 共用 graphQuery.runNamedQuery，
+  // 结果恒为 full-scan-reference 真值；参数/预算沿用既有 --max-nodes/--limit 形状。
+  if (['deps-of', 'evidence-for', 'claims-by-file', 'tests-for-claim', 'active-at', 'conflicts', 'orphans'].includes(sub)) {
+    const failNamed = (message, code) => {
+      if (options.json) emitJson({ ok: false, action: sub, code: code || 'INVALID_QUERY', error: message }, 1);
+      console.error(colorize('\n  ❌ Error:', 'red') + ' ' + message + '\n');
+      process.exit(1);
+    };
+    const needArg = (value, usage) => {
+      if (value === undefined || value === null || value === '' || value === true) failNamed(usage);
+      return String(value);
+    };
+    let namedArgs = {};
+    if (sub === 'deps-of' || sub === 'evidence-for' || sub === 'tests-for-claim') {
+      namedArgs = { node: needArg(positional[0], sub + ' needs a node id') };
+    } else if (sub === 'claims-by-file') {
+      namedArgs = { path: needArg(positional[0], 'claims-by-file needs a file path') };
+    } else if (sub === 'active-at') {
+      const rawAsOf = needArg(positional[0] !== undefined && positional[0] !== null && positional[0] !== '' ? positional[0] : options['as-of'],
+        'active-at needs an epoch day number or a YYYY-MM-DD date (--as-of)');
+      // 数字直接用；日期串转 epoch-day（与 graph-primitives.toEpochDay 同口径）。
+      // 纯数字日期不要被 Date.parse 当年份猜——先判纯整数。
+      let asOf = null;
+      if (/^-?\d+$/.test(rawAsOf.trim())) {
+        asOf = Number(rawAsOf.trim());
+      } else {
+        try { asOf = require('../lib/graph-primitives').toEpochDay(rawAsOf); }
+        catch (e) { failNamed('active-at: invalid date "' + rawAsOf + '" (expected epoch day or YYYY-MM-DD)'); }
+      }
+      if (asOf === null || !Number.isFinite(asOf)) failNamed('active-at needs an epoch day number or a YYYY-MM-DD date');
+      namedArgs = { asOf };
+    }
+    const overrides = {};
+    const budget = {};
+    if (options['max-nodes'] !== undefined) budget.maxNodes = intOption(options['max-nodes'], 5000);
+    if (options['max-visited'] !== undefined) budget.maxEdges = intOption(options['max-visited'], 20000);
+    if (options.limit !== undefined) budget.limit = intOption(options.limit, 100);
+    if (Object.keys(budget).length) overrides.budget = budget;
+    let result;
+    try {
+      const bridge = require('../lib/graph-store-bridge');
+      const loaded = bridge.loadGraph(pocketDir);
+      const graph = loaded.graph;
+      // 快档(graph-retrieval/v1):绑定通过时先走定位+名单,业务载荷与真值逐字相同;
+      // 过期/损坏/缺失一律如实回退真值路径并在 plan.fallback 标注,不静默降级。
+      let retrieval = null;
+      try {
+        const read = bridge.readStore(pocketDir);
+        if (read.status === 'fresh' && read.manifest) {
+          retrieval = bridge.loadRetrieval(pocketDir, {
+            baseGraphRoot: read.manifest.graphRoot,
+            baseStoreManifestHash: bridge.storeManifestHashOf(read.manifest),
+            sourceSnapshotHash: require('../lib/memory-snapshot').snapshotIdentity(pocketDir).memoryDigest,
+            nodeCount: graph.nodes.length,
+            edgeCount: graph.edges.length,
+          });
+        }
+      } catch (retrievalError) {
+        retrieval = {
+          locator: null,
+          locatorBuffer: null,
+          filterOrdinals: null,
+          fallback: true,
+          fallbackReason: retrievalError.code || 'STALE_RETRIEVAL_INDEX',
+          fallbackMessage: retrievalError.message,
+        };
+      }
+      result = graphQuery.runNamedQuery(graph, sub, namedArgs, overrides, retrieval);
+    } catch (error) {
+      failNamed(error.message, error.code || 'INVALID_QUERY');
+    }
+    result.action = sub;
+    if (options.json) emitJson(result, 0);
+    console.log(JSON.stringify(result, null, 2));
+    if (result.truncated) {
+      console.log(colorize(`  ⚠ truncated (${result.reason || 'budget'}) — omissions: ${JSON.stringify(result.omissions)}`, 'yellow'));
+    }
     return;
   }
 

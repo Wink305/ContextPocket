@@ -1852,3 +1852,83 @@ test('cli: hub merge resolves a registered project by name', () => {
   assert.strictEqual(missing.code, 1);
   assert.strictEqual(parseJsonLine(missing).ok, false);
 });
+
+// ---- Query IR 命名查询 CLI 子动作差分（3.9 M2）：CLI --json 与纯逻辑执行器真值对齐 ----
+// 节点 id 从真图里挑真实存在的，不能假设成 T1 这样的口袋轮次号（图里是 event:/claim: 派生 id）。
+
+test('cli: graph named queries match the Query IR reference on the same graph', () => {
+  const { pocketDir } = makeLinkedPocket('cli-graph-named');
+  const bridge = require(path.join(ROOT, 'lib', 'graph-store-bridge'));
+  const graphQuery = require(path.join(ROOT, 'lib', 'graph-query'));
+  const graph = bridge.loadGraph(pocketDir).graph;
+  const fileNode = graph.nodes.find((n) => n.type === 'File');
+  const claimNode = graph.nodes.find((n) => n.type === 'Claim');
+  const eventNode = graph.nodes.find((n) => n.type === 'Event');
+  const activeClaim = graph.nodes.find((n) => n.type === 'Claim' && n.status === 'active');
+  assert.ok(fileNode && claimNode && eventNode && activeClaim, '夹具图结构前提不成立');
+
+  const ids = (res) => res.nodes.map((n) => n.id);
+  const edgeKeys = (res) => res.edges.map((e) => e.from + '->' + e.to + ':' + e.type);
+
+  // 节点型：deps-of / evidence-for / tests-for-claim（tests 在这份派生图上真值为空）
+  for (const [sub, nodeId] of [['deps-of', eventNode.id], ['evidence-for', claimNode.id], ['tests-for-claim', claimNode.id]]) {
+    const truth = graphQuery.runNamedQuery(graph, sub, { node: nodeId });
+    const r = runCli(['graph', sub, nodeId, '--json'], pocketDir);
+    assert.strictEqual(r.code, 0, sub + ' stderr: ' + r.stderr);
+    const data = parseJsonLine(r);
+    assert.strictEqual(data.action, sub);
+    assert.strictEqual(data.plan.mode, 'full-scan-reference');
+    assert.deepStrictEqual(ids(data), ids(truth), sub + ' 节点序列');
+    assert.deepStrictEqual(edgeKeys(data), edgeKeys(truth), sub + ' 边序列');
+    assert.strictEqual(data.complete, truth.complete);
+  }
+
+  // 文件型：claims-by-file（真值里 affects 只连到 Event，故 Claim 过滤后可能为空——照样逐字比）
+  {
+    const truth = graphQuery.runNamedQuery(graph, 'claims-by-file', { path: fileNode.id.slice('file:'.length) });
+    const r = runCli(['graph', 'claims-by-file', fileNode.id.slice('file:'.length), '--json'], pocketDir);
+    assert.strictEqual(r.code, 0, r.stderr);
+    const data = parseJsonLine(r);
+    assert.strictEqual(data.action, 'claims-by-file');
+    assert.deepStrictEqual(ids(data), ids(truth));
+    assert.deepStrictEqual(edgeKeys(data), edgeKeys(truth));
+  }
+
+  // 时间型：active-at（epoch-day 直用 + 日期串经 toEpochDay 转，同一口径）
+  {
+    const truth = graphQuery.runNamedQuery(graph, 'active-at', { asOf: 19000 });
+    const r = runCli(['graph', 'active-at', '19000', '--json'], pocketDir);
+    assert.strictEqual(r.code, 0, r.stderr);
+    const data = parseJsonLine(r);
+    assert.strictEqual(data.action, 'active-at');
+    assert.deepStrictEqual(ids(data), ids(truth));
+    assert.ok(ids(data).includes(activeClaim.id), 'active-at 19000 应含唯一 active claim：' + JSON.stringify(ids(data)));
+  }
+
+  // 全图型：conflicts / orphans（这份夹具上真值为空集，但计数口径要对得上）
+  for (const sub of ['conflicts', 'orphans']) {
+    const truth = graphQuery.runNamedQuery(graph, sub, {});
+    const r = runCli(['graph', sub, '--json'], pocketDir);
+    assert.strictEqual(r.code, 0, sub + ' stderr: ' + r.stderr);
+    const data = parseJsonLine(r);
+    assert.strictEqual(data.action, sub);
+    assert.strictEqual(data.plan.mode, 'full-scan-reference');
+    assert.deepStrictEqual(ids(data), ids(truth), sub + ' 节点序列');
+    assert.deepStrictEqual(edgeKeys(data), edgeKeys(truth), sub + ' 边序列');
+  }
+
+  // 错误分支：缺参 / 坏日期 / 不存在节点都是 JSON 错误 + exit 1 + code，不吐栈
+  const missingArg = runCli(['graph', 'deps-of', '--json'], pocketDir);
+  assert.strictEqual(missingArg.code, 1);
+  const missingData = parseJsonLine(missingArg);
+  assert.strictEqual(missingData.ok, false);
+  assert.strictEqual(missingData.code, 'INVALID_QUERY');
+
+  const badDate = runCli(['graph', 'active-at', 'garbage', '--json'], pocketDir);
+  assert.strictEqual(badDate.code, 1);
+  assert.strictEqual(parseJsonLine(badDate).code, 'INVALID_QUERY');
+
+  const noNode = runCli(['graph', 'deps-of', 'claim:no-such-node', '--json'], pocketDir);
+  assert.strictEqual(noNode.code, 1);
+  assert.strictEqual(parseJsonLine(noNode).code, 'MISSING_NODE');
+});

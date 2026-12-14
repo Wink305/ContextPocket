@@ -834,6 +834,7 @@ module.exports = {
   RECEIPT_SCHEMA,
   REASON,
   TAG_ALIASES,
+  collectFindings,
   compileContract,
   verifyCtxpack,
   parseCtxpack,

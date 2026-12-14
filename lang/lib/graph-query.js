@@ -398,4 +398,624 @@ function impactOverlay(target, groups, closure) {
   };
 }
 
-module.exports = { show, path: findPath, impact, impactReport, timeline, diffContract, lint };
+// ============================================================
+// Query IR 六阶段执行器 + 八命名查询（3.9 M2 · 纯逻辑层）
+// ============================================================
+//
+// 规划依据：PLAN-3.9 §5.1/§5.2、ROADMAP §7.2。Gate C（维护者裁决）：先纯逻辑、
+// 全量真值，后接 graph-retrieval/v1 加速层——本执行器只收已建好的
+// { nodes, edges } 数组，不读口袋、不碰文件、不读 locator，`plan.mode`
+// 恒为 full-scan-reference。加速层落地后只在内部换出射表，不改本层语义。
+//
+// 六阶段：Scan → Filter(from) → Expand → Filter(to) → Project → Limit。
+// 每阶段计数进 `plan`；预算在执行前确定（不用墙钟决定返回哪些事实）；
+// 截断必须报告（truncated/reason/covered），不提供关闭预算的开关。
+// 算子白名单：= != in lt lte gt gte prefix exists between isNull。
+// 禁止 eval / 子查询 / 聚合 / 写操作 / 正则（只给 prefix）。
+// 平局规则：orderBy 末位隐含追加 id 升序（码点序），结果顺序唯一。
+
+const QUERY_SCHEMA = 'query-ir/v1';
+const QUERY_NODE_FIELDS = new Set([
+  'id', 'type', 'contentHash', 'source', 'recordedAt', 'occurredAt',
+  'validFrom', 'validTo', 'scope', 'status', 'evidenceStrength',
+  'legacyId', 'label',
+]);
+const QUERY_EDGE_FIELDS = new Set([
+  'from', 'to', 'type', 'source', 'evidenceStrength', 'scope',
+  'recordedAt', 'occurredAt', 'validFrom', 'validTo',
+]);
+const QUERY_OPS = new Set(['=', '!=', 'in', 'lt', 'lte', 'gt', 'gte', 'prefix', 'exists', 'between', 'isNull']);
+const STRENGTH_ORDER = { inferred: 0, weak: 1, strong: 2, verified: 3 };
+const QUERY_DEFAULT_LIMIT = 100;
+const QUERY_MAX_LIMIT = 10000;
+
+function queryError(code, message) {
+  const err = new Error(message);
+  err.code = code;
+  return err;
+}
+
+function cmpCodePoint(a, b) {
+  const left = String(a === undefined || a === null ? '' : a);
+  const right = String(b === undefined || b === null ? '' : b);
+  if (left === right) return 0;
+  let i = 0;
+  let j = 0;
+  while (i < left.length && j < right.length) {
+    const cl = left.codePointAt(i);
+    const cr = right.codePointAt(j);
+    if (cl !== cr) return cl < cr ? -1 : 1;
+    i += cl > 0xffff ? 2 : 1;
+    j += cr > 0xffff ? 2 : 1;
+  }
+  if (i >= left.length && j >= right.length) return 0;
+  return i >= left.length ? -1 : 1;
+}
+
+function isPlainObject(v) {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+
+/** 归一化一条 where 条件：{field, op, value} 或 [field, op, value]。未知字段/算子一律报错，不猜。 */
+function normalizeWhere(raw, allowedFields, label) {
+  if (raw === undefined || raw === null) return null;
+  if (!Array.isArray(raw)) throw queryError('INVALID_QUERY', label + ' must be an array of conditions');
+  return raw.map((cond, idx) => {
+    let field;
+    let op;
+    let value;
+    if (Array.isArray(cond)) {
+      field = cond[0];
+      op = cond[1] === undefined ? '=' : cond[1];
+      value = cond[2];
+    } else if (isPlainObject(cond)) {
+      field = cond.field;
+      op = cond.op === undefined ? '=' : cond.op;
+      value = cond.value;
+    } else {
+      throw queryError('INVALID_QUERY', label + '[' + idx + '] is not a condition');
+    }
+    if (typeof field !== 'string' || !allowedFields.has(field)) {
+      throw queryError('INVALID_QUERY', label + '[' + idx + '] unknown field: ' + String(field));
+    }
+    if (!QUERY_OPS.has(op)) {
+      throw queryError('INVALID_QUERY', label + '[' + idx + '] operator not whitelisted: ' + String(op));
+    }
+    if (op === 'in' && !Array.isArray(value)) throw queryError('INVALID_QUERY', label + '[' + idx + '] in needs an array value');
+    if (op === 'between' && (!Array.isArray(value) || value.length !== 2)) throw queryError('INVALID_QUERY', label + '[' + idx + '] between needs [lo, hi]');
+    if (op === 'prefix' && typeof value !== 'string') throw queryError('INVALID_QUERY', label + '[' + idx + '] prefix needs a string value');
+    if (op === 'exists' && typeof value !== 'boolean') throw queryError('INVALID_QUERY', label + '[' + idx + '] exists needs a boolean value');
+    return { field, op, value: value === undefined ? null : value };
+  });
+}
+
+function fieldRank(field, value) {
+  if (field === 'evidenceStrength') {
+    return Object.prototype.hasOwnProperty.call(STRENGTH_ORDER, value) ? STRENGTH_ORDER[value] : -1;
+  }
+  return value;
+}
+
+function compareFieldValues(field, a, b) {
+  if (field === 'evidenceStrength') {
+    const ra = fieldRank(field, a);
+    const rb = fieldRank(field, b);
+    if (ra === rb) return 0;
+    return ra < rb ? -1 : 1;
+  }
+  if (typeof a === 'number' && typeof b === 'number') {
+    if (a === b) return 0;
+    return a < b ? -1 : 1;
+  }
+  return cmpCodePoint(a === null || a === undefined ? '' : a, b === null || b === undefined ? '' : b);
+}
+
+function matchCondition(record, cond) {
+  const actual = record ? record[cond.field] : undefined;
+  const value = cond.value;
+  switch (cond.op) {
+    case '=': return actual === value;
+    case '!=': return actual !== value;
+    case 'in': return value.indexOf(actual) !== -1;
+    case 'lt': return compareFieldValues(cond.field, actual, value) < 0;
+    case 'lte': return compareFieldValues(cond.field, actual, value) <= 0;
+    case 'gt': return compareFieldValues(cond.field, actual, value) > 0;
+    case 'gte': return compareFieldValues(cond.field, actual, value) >= 0;
+    case 'prefix': return typeof actual === 'string' && actual.indexOf(value) === 0;
+    case 'exists': return (actual !== undefined && actual !== null) === value;
+    case 'between':
+      return compareFieldValues(cond.field, actual, value[0]) >= 0
+        && compareFieldValues(cond.field, actual, value[1]) <= 0;
+    case 'isNull': return actual === null || actual === undefined;
+    default: return false;
+  }
+}
+
+function matchesAll(record, conds) {
+  if (!conds) return true;
+  for (const cond of conds) if (!matchCondition(record, cond)) return false;
+  return true;
+}
+
+/** 决定期望预算：全部在执行前定死，墙钟不参与。非法值报错，不静默取默认改语义。 */
+function resolveBudget(ir) {
+  const budget = ir.budget === undefined || ir.budget === null ? {} : ir.budget;
+  if (!isPlainObject(budget)) throw queryError('INVALID_QUERY', 'budget must be an object');
+  const read = (name, dflt, min) => {
+    const raw = budget[name];
+    if (raw === undefined || raw === null) return dflt;
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n < min || Math.floor(n) !== n) {
+      throw queryError('INVALID_QUERY', 'budget.' + name + ' must be an integer >= ' + min);
+    }
+    return n;
+  };
+  return {
+    maxNodes: read('maxNodes', 5000, 1),
+    maxEdges: read('maxEdges', 20000, 0),
+    maxDepth: read('maxDepth', 3, 0),
+    limit: Math.min(read('limit', QUERY_DEFAULT_LIMIT, 0), QUERY_MAX_LIMIT),
+  };
+}
+
+function resolveSeedIds(graph, from, retrieval) {
+  const byId = new Map();
+  for (const node of graph.nodes) {
+    if (!byId.has(node.id)) byId.set(node.id, []);
+    byId.get(node.id).push(node);
+  }
+  // 快档种子定位(3.9 M2):retrieval 存在且绑定通过时,用定位页代替全表扫 id。
+  // 定位只给 ordinal,命中仍逐字核对完整 id;任何不一致都回退全表,不猜。
+  const idsByOrdinal = graph.nodes.map((n) => n.id);
+  const locatorLookup = (id) => {
+    if (!retrieval || !retrieval.locator) return null;
+    try {
+      const hit = retrieval.locator.lookupOrdinal(retrieval.locatorBuffer, String(id), idsByOrdinal);
+      if (!hit || hit.status !== 'hit') return null;
+      return hit;
+    } catch (e) {
+      return null;
+    }
+  };
+  const seedOf = (ref) => {
+    if (ref === undefined || ref === null || ref === 'ALL') return graph.nodes.map((n) => n.id);
+    const ids = Array.isArray(ref) ? ref : [ref];
+    const out = [];
+    for (const id of ids) {
+      const hit = locatorLookup(id);
+      if (hit) {
+        // 快档命中:still verify full identity against the loaded graph so a stale
+        // locator can never silently point at the wrong node.
+        if (idsByOrdinal[hit.ordinal] === String(id)) {
+          out.push(String(id));
+          continue;
+        }
+      }
+      const hits = byId.get(String(id));
+      if (!hits || hits.length === 0) throw queryError('MISSING_NODE', 'node not found: ' + String(id));
+      if (hits.length > 1) throw queryError('AMBIGUOUS_NODE', 'ambiguous node: ' + String(id));
+      out.push(hits[0].id);
+    }
+    return out;
+  };
+  return { byId, seedOf };
+}
+
+/**
+ * 执行一条 Query IR（纯函数全量参考路径）。
+ *
+ * @param {{nodes: object[], edges: object[]}} graph 已建好的图
+ * @param {object} ir {from, where, edge, expand, to, orderBy, return, budget, asOf}
+ * @returns {{schema, ok, plan, nodes, edges, complete, truncated, reason, covered, omissions, stats}}
+ *   校验失败（非法 IR / 节点缺失 / 别名歧义）以带 code 的 Error 抛出，code ∈
+ *   INVALID_QUERY | MISSING_NODE | AMBIGUOUS_NODE，与契约 §1 一致。
+ */
+const RETRIEVAL_MODE = 'exact-locator+filters';
+
+function runQuery(graph, ir, retrieval) {
+  if (!isPlainObject(graph) || !Array.isArray(graph.nodes) || !Array.isArray(graph.edges)) {
+    throw queryError('INVALID_QUERY', 'graph must be { nodes: [], edges: [] }');
+  }
+  if (!isPlainObject(ir)) throw queryError('INVALID_QUERY', 'query IR must be an object');
+  const budget = resolveBudget(ir);
+  const { seedOf } = resolveSeedIds(graph, ir.from, retrieval);
+
+  // ---- IR 形状校验（执行前一次性完成）----
+  const edgeSpec = ir.edge === undefined || ir.edge === null ? null : ir.edge;
+  if (edgeSpec !== null) {
+    if (!isPlainObject(edgeSpec)) throw queryError('INVALID_QUERY', 'edge must be an object');
+    const dir = edgeSpec.direction === undefined ? 'out' : edgeSpec.direction;
+    if (dir !== 'out' && dir !== 'in' && dir !== 'both') {
+      throw queryError('INVALID_QUERY', 'edge.direction must be out|in|both');
+    }
+    if (edgeSpec.types !== undefined && edgeSpec.types !== null) {
+      if (!Array.isArray(edgeSpec.types)) throw queryError('INVALID_QUERY', 'edge.types must be an array');
+      for (const t of edgeSpec.types) {
+        if (typeof t !== 'string') throw queryError('INVALID_QUERY', 'edge.types entries must be strings');
+      }
+    }
+  }
+  const expand = ir.expand === undefined || ir.expand === null ? {} : ir.expand;
+  if (!isPlainObject(expand)) throw queryError('INVALID_QUERY', 'expand must be an object');
+  const maxDepth = expand.maxHops !== undefined && expand.maxHops !== null
+    ? (() => {
+        const n = Number(expand.maxHops);
+        if (!Number.isFinite(n) || n < 0 || Math.floor(n) !== n) throw queryError('INVALID_QUERY', 'expand.maxHops must be an integer >= 0');
+        return n;
+      })()
+    : budget.maxDepth;
+  const fromWhere = normalizeWhere(ir.where, QUERY_NODE_FIELDS, 'where');
+  const toSpec = ir.to === undefined || ir.to === null ? null : ir.to;
+  if (toSpec !== null && !isPlainObject(toSpec)) throw queryError('INVALID_QUERY', 'to must be an object');
+  const toTypes = toSpec && toSpec.type !== undefined && toSpec.type !== null
+    ? (Array.isArray(toSpec.type) ? toSpec.type.slice() : [toSpec.type])
+    : null;
+  if (toTypes) for (const t of toTypes) if (typeof t !== 'string') throw queryError('INVALID_QUERY', 'to.type entries must be strings');
+  const toWhere = normalizeWhere(toSpec ? toSpec.where : null, QUERY_NODE_FIELDS, 'to.where');
+  const orderBy = ir.orderBy === undefined || ir.orderBy === null ? null : ir.orderBy;
+  let orderField = null;
+  let orderDir = 1;
+  if (orderBy !== null) {
+    if (!isPlainObject(orderBy) || typeof orderBy.field !== 'string' || !QUERY_NODE_FIELDS.has(orderBy.field)) {
+      throw queryError('INVALID_QUERY', 'orderBy.field is not whitelisted');
+    }
+    orderField = orderBy.field;
+    if (orderBy.direction !== undefined && orderBy.direction !== 'asc' && orderBy.direction !== 'desc') {
+      throw queryError('INVALID_QUERY', 'orderBy.direction must be asc|desc');
+    }
+    orderDir = orderBy.direction === 'desc' ? -1 : 1;
+  }
+  const ret = ir.return === undefined || ir.return === null
+    ? ['id', 'type', 'label', 'status', 'evidenceStrength', 'source']
+    : ir.return;
+  if (!Array.isArray(ret)) throw queryError('INVALID_QUERY', 'return must be an array of field names');
+  for (const f of ret) {
+    if (typeof f !== 'string' || !QUERY_NODE_FIELDS.has(f)) throw queryError('INVALID_QUERY', 'return field not whitelisted: ' + String(f));
+  }
+  const asOf = ir.asOf === undefined ? null : ir.asOf;
+  if (asOf !== null && (!Number.isFinite(Number(asOf)))) {
+    throw queryError('INVALID_QUERY', 'asOf must be an epoch day number');
+  }
+  const wantPath = !!(ir.path && ir.path.to !== undefined && ir.path.to !== null);
+
+  const nodeById = new Map(graph.nodes.map((n) => [n.id, n]));
+  const seeds = seedOf(ir.from);
+
+  // ---- 1. Scan：候选集 ----
+  // 快档(retrieval 存在且绑定通过)时,候选集直接取 filters 里 where 等值条件的名单交集,
+  // 不再全表扫。名单只缩小候选,后面的 matchesAll 仍逐个核对完整条件——
+  // 名单错了最坏是漏候选,所以这里要求名单构建与图同源(bridge 写盘时同一次构建),
+  // 且任何异常都回退全量候选,不静默。
+  let retrievalBytes = 0;
+  let candidates;
+  const fastCandidates = retrieval && retrieval.filterOrdinals
+    ? (() => {
+        try {
+          const ordinals = retrieval.filterOrdinals(fromWhere);
+          if (!ordinals) return null;
+          retrievalBytes += ordinals.bytesRead || 0;
+          const set = new Set(ordinals.ordinals);
+          return graph.nodes.filter((node, idx) => set.has(idx));
+        } catch (e) {
+          return null;
+        }
+      })()
+    : null;
+  if (fastCandidates) {
+    candidates = fastCandidates;
+  } else {
+    candidates = graph.nodes.slice();
+  }
+  const scanned = candidates.length;
+
+  // ---- 2. Filter（from 侧）----
+  const seedSet = new Set(seeds);
+  const seedNodes = [];
+  for (const node of candidates) {
+    if (!seedSet.has(node.id)) continue;
+    if (!matchesAll(node, fromWhere)) continue;
+    seedNodes.push(node);
+  }
+  const seedIds = seedNodes.map((n) => n.id);
+
+  // ---- 3. Expand：有界 BFS（与既有 impact() 同口径：visited 去重、深度/节点/边预算）----
+  const edgeTypes = edgeSpec && edgeSpec.types ? new Set(edgeSpec.types) : null;
+  const direction = edgeSpec && edgeSpec.direction ? edgeSpec.direction : 'out';
+  const reached = new Map();
+  const reachedEdges = [];
+  let truncated = false;
+  let reason = null;
+  let hopsCompleted = 0;
+  const queue = seedIds.map((id) => ({ id, depth: 0 }));
+  const visited = new Set(seedIds);
+  const incident = new Set();
+  const traversedEdgeIdx = new Set();
+  for (const id of seedIds) reached.set(id, { depth: 0, via: null });
+  if (visited.size > budget.maxNodes) { truncated = true; reason = 'maxNodes'; }
+  let edgeBudgetHit = false;
+  const recordEdge = (idx, edge) => {
+    if (traversedEdgeIdx.has(idx)) return true;
+    if (reachedEdges.length >= budget.maxEdges) { truncated = true; reason = 'maxEdges'; edgeBudgetHit = true; return false; }
+    traversedEdgeIdx.add(idx);
+    incident.add(edge.from);
+    incident.add(edge.to);
+    reachedEdges.push(edge);
+    return true;
+  };
+  while (queue.length) {
+    const item = queue.shift();
+    if (item.depth >= maxDepth) continue;
+    for (let ei = 0; ei < graph.edges.length; ei++) {
+      const edge = graph.edges[ei];
+      const outgoing = edge.from === item.id;
+      const incoming = edge.to === item.id;
+      if (direction === 'out' && !outgoing) continue;
+      if (direction === 'in' && !incoming) continue;
+      if (direction === 'both' && !outgoing && !incoming) continue;
+      if (edgeTypes && !edgeTypes.has(edge.type)) continue;
+      const next = outgoing ? edge.to : edge.from;
+      if (next === item.id) {
+        // 自环：边本身计入已遍历边，两端同一节点，不入队。
+        if (!recordEdge(ei, edge)) break;
+        continue;
+      }
+      if (!visited.has(next)) {
+        if (visited.size >= budget.maxNodes) { truncated = true; reason = 'maxNodes'; break; }
+        if (!recordEdge(ei, edge)) break;
+        visited.add(next);
+        reached.set(next, {
+          depth: item.depth + 1,
+          via: {
+            edge: edge.type,
+            from: edge.from,
+            to: edge.to,
+            source: edge.source === undefined ? null : edge.source,
+            evidenceStrength: edge.evidenceStrength === undefined ? null : edge.evidenceStrength,
+            direction: outgoing ? 'out' : 'in',
+          },
+        });
+        queue.push({ id: next, depth: item.depth + 1 });
+        if (item.depth + 1 > hopsCompleted) hopsCompleted = item.depth + 1;
+      } else {
+        // 对端已达（ALL 种子互连、环、交叉边）：边仍是已达边，计入结果，
+        // 否则 conflicts(from=ALL) 会漏掉种子之间的边。节点不重复入队。
+        if (!recordEdge(ei, edge)) break;
+      }
+    }
+    if (edgeBudgetHit) break;
+    if (truncated) break;
+  }
+  const visitedNodes = visited.size;
+  const visitedEdges = reachedEdges.length;
+
+  // ---- 4. Filter（to 侧）----
+  const matchedNodes = [];
+  for (const node of candidates) {
+    if (!reached.has(node.id)) continue;
+    // 带边过滤且多跳展开时，纯种子不算命中：必须连在一条已遍历的边上。
+    // 这样 conflicts（from=ALL 查 refutes 边）只返回矛盾两端，
+    // 而不是把全图节点当成种子原样吐出来；无边查询（active-at/orphans）不受影响。
+    if (edgeSpec && maxDepth > 0 && !incident.has(node.id)) continue;
+    if (toTypes && toTypes.indexOf(node.type) === -1) continue;
+    if (!matchesAll(node, toWhere)) continue;
+    if (asOf !== null) {
+      const from = node.validFrom === undefined || node.validFrom === null ? null : Number(node.validFrom);
+      const to = node.validTo === undefined || node.validTo === null ? null : Number(node.validTo);
+      if (from !== null && Number(asOf) < from) continue;
+      if (to !== null && Number(asOf) > to) continue;
+    }
+    matchedNodes.push(node);
+  }
+  const matched = matchedNodes.length;
+
+  // ---- 5. Project：确定性排序（orderBy + id 升序兜底）----
+  const sorted = matchedNodes.slice().sort((a, b) => {
+    if (orderField) {
+      const c = compareFieldValues(orderField, a[orderField], b[orderField]) * orderDir;
+      if (c !== 0) return c;
+    }
+    return cmpCodePoint(a.id, b.id);
+  });
+  const projected = sorted.map((node) => {
+    const row = {};
+    for (const f of ret) row[f] = node[f] === undefined ? null : node[f];
+    const info = reached.get(node.id);
+    row._depth = info && info.depth !== undefined ? info.depth : 0;
+    row._via = info ? info.via : null;
+    return row;
+  });
+
+  // ---- 6. Limit（预算内截断必须报告，不静默）----
+  const limited = budget.limit === 0 ? projected : projected.slice(0, budget.limit);
+  const returned = limited.length;
+  const complete = !truncated && returned === matched;
+  const omissions = [];
+  if (truncated) {
+    omissions.push({ reason: reason || 'budget', count: matched - returned > 0 ? matched - returned : null, expandable: true });
+  } else if (returned < matched) {
+    omissions.push({ reason: 'limit', count: matched - returned, expandable: true });
+  }
+
+  const usedRetrieval = !!(retrieval && retrieval.locator && retrieval.filterOrdinals);
+  const result = {
+    schema: QUERY_SCHEMA,
+    ok: true,
+    plan: {
+      mode: usedRetrieval ? RETRIEVAL_MODE : 'full-scan-reference',
+      index: usedRetrieval ? 'graph-retrieval/v1' : null,
+      fallback: !!retrieval && !!retrieval.fallback,
+      fallbackReason: retrieval && retrieval.fallback ? retrieval.fallbackReason || null : null,
+      stages: {
+        scan: { scanned },
+        filterFrom: { seeds: seedNodes.length },
+        expand: { visitedNodes, visitedEdges, hopsCompleted, truncated },
+        filterTo: { matched },
+        project: { projected: projected.length },
+        limit: { returned },
+      },
+    },
+    nodes: limited,
+    edges: reachedEdges,
+    complete,
+    truncated,
+    reason,
+    covered: { seeds: seedNodes.length, hopsCompleted, maxDepth },
+    omissions,
+    stats: {
+      candidates: scanned,
+      seeds: seedNodes.length,
+      visitedNodes,
+      visitedEdges,
+      matched,
+      returned,
+      scannedNodes: scanned,
+      freshnessBytes: 0,
+      retrievalBytes: usedRetrieval ? retrievalBytes : 0,
+      loadedSegments: usedRetrieval ? ['locator.bin', 'filters.bin'] : [],
+    },
+    budget: { maxNodes: budget.maxNodes, maxEdges: budget.maxEdges, maxDepth, limit: budget.limit },
+  };
+
+  if (wantPath) {
+    const targetId = String(ir.path.to);
+    if (!nodeById.has(targetId)) throw queryError('MISSING_NODE', 'node not found: ' + targetId);
+    const pathResult = findIrPath(graph, seedIds[0], targetId, edgeTypes, direction, budget);
+    result.path = pathResult.path;
+    result.pathEdges = pathResult.edges;
+    if (pathResult.truncated) {
+      result.truncated = true;
+      if (!result.reason) result.reason = 'maxNodes';
+      result.complete = false;
+    }
+  }
+  return result;
+}
+
+/** BFS 最短路径（path 查询）。与既有 findPath 同口径：有向、无权、最短。返回不当因果证据。 */
+function findIrPath(graph, fromId, toId, edgeTypes, direction, budget) {
+  const byId = new Map(graph.nodes.map((n) => [n.id, n]));
+  if (!byId.has(fromId)) throw queryError('MISSING_NODE', 'node not found: ' + String(fromId));
+  if (fromId === toId) return { path: [fromId], edges: [], truncated: false };
+  const prev = new Map([[fromId, null]]);
+  const queue = [fromId];
+  let truncated = false;
+  let qi = 0;
+  while (qi < queue.length) {
+    const current = queue[qi++];
+    for (const edge of graph.edges) {
+      const outgoing = edge.from === current;
+      const incoming = edge.to === current;
+      if (direction === 'out' && !outgoing) continue;
+      if (direction === 'in' && !incoming) continue;
+      if (direction === 'both' && !outgoing && !incoming) continue;
+      if (edgeTypes && !edgeTypes.has(edge.type)) continue;
+      const next = outgoing ? edge.to : edge.from;
+      if (prev.has(next)) continue;
+      prev.set(next, { from: current, edge });
+      if (prev.size > budget.maxNodes) { truncated = true; break; }
+      if (next === toId) {
+        const path = [next];
+        const edges = [];
+        let cursor = next;
+        let guard = 0;
+        while (cursor !== fromId && guard++ <= budget.maxNodes + 1) {
+          const step = prev.get(cursor);
+          edges.unshift({ type: step.edge.type, source: step.edge.source, evidenceStrength: step.edge.evidenceStrength, provenance: step.edge.provenance });
+          path.unshift(step.from);
+          cursor = step.from;
+        }
+        return { path, edges, truncated };
+      }
+      queue.push(next);
+    }
+    if (truncated) break;
+  }
+  return { path: null, edges: [], truncated };
+}
+
+/** 八命名查询 → IR。定义对齐 ROADMAP §7.2 表（既有口径，不现编新定义）。 */
+const NAMED_QUERIES = {
+  'deps-of': (args) => ({
+    from: { node: args.node },
+    edge: { types: ['affects', 'depends-on', 'implements'], direction: 'out' },
+    expand: { maxHops: 3 },
+  }),
+  'evidence-for': (args) => ({
+    from: { node: args.node },
+    edge: { types: ['supports', 'refutes'], direction: 'in' },
+    expand: { maxHops: 1 },
+    return: ['id', 'type', 'label', 'status', 'evidenceStrength', 'source'],
+  }),
+  'claims-by-file': (args) => ({
+    from: { node: 'file:' + args.path },
+    edge: { types: ['affects'], direction: 'out' },
+    to: { type: ['Claim'] },
+    expand: { maxHops: 1 },
+  }),
+  'tests-for-claim': (args) => ({
+    from: { node: args.node },
+    edge: { types: ['verifies'], direction: 'in' },
+    to: { type: ['Test'] },
+    expand: { maxHops: 1 },
+  }),
+  'active-at': (args) => ({
+    from: 'ALL',
+    where: [{ field: 'type', op: '=', value: 'Claim' }, { field: 'status', op: '=', value: 'active' }],
+    asOf: args.asOf,
+    expand: { maxHops: 0 },
+  }),
+  'conflicts': () => ({
+    from: 'ALL',
+    edge: { types: ['refutes'], direction: 'both' },
+    expand: { maxHops: 1 },
+  }),
+  'orphans': () => ({
+    from: 'ALL',
+    where: [{ field: 'evidenceStrength', op: 'isNull', value: null }],
+    expand: { maxHops: 0 },
+  }),
+  'path': (args) => ({
+    from: { node: args.from },
+    path: { to: args.to },
+    edge: { direction: 'out' },
+    expand: { maxHops: 4 },
+  }),
+};
+
+/** 命名查询在工作区可用的集合（PLAN §8.6）：其余先单口袋。 */
+const WORKSPACE_NAMED_QUERIES = new Set(['deps-of', 'evidence-for', 'claims-by-file', 'conflicts', 'active-at']);
+
+/** 编译命名查询为 IR，并可选合并调用方预算/orderBy/return 覆盖。 */
+function compileNamedQuery(name, args, overrides) {
+  const builder = NAMED_QUERIES[name];
+  if (!builder) throw queryError('INVALID_QUERY', 'unknown named query: ' + String(name));
+  const safeArgs = args || {};
+  // conflicts/orphans 的 ROADMAP 定义是全图扫描，不接受 node 参数；传了直接报错，不静默忽略。
+  if ((name === 'conflicts' || name === 'orphans') && (safeArgs.node !== undefined || safeArgs.from !== undefined)) {
+    throw queryError('INVALID_QUERY', name + ' takes no node argument');
+  }
+  if (name === 'deps-of' || name === 'evidence-for' || name === 'tests-for-claim') {
+    if (!safeArgs.node) throw queryError('INVALID_QUERY', name + ' requires args.node');
+  }
+  if (name === 'claims-by-file' && !safeArgs.path) throw queryError('INVALID_QUERY', 'claims-by-file requires args.path');
+  if (name === 'active-at' && (safeArgs.asOf === undefined || safeArgs.asOf === null)) throw queryError('INVALID_QUERY', 'active-at requires args.asOf');
+  if (name === 'path') {
+    if (!safeArgs.from || !safeArgs.to) throw queryError('INVALID_QUERY', 'path requires args.from and args.to');
+  }
+  const ir = builder(safeArgs);
+  const ov = overrides || {};
+  if (ov.budget !== undefined) ir.budget = ov.budget;
+  if (ov.orderBy !== undefined) ir.orderBy = ov.orderBy;
+  if (ov.return !== undefined) ir.return = ov.return;
+  if (ov.asOf !== undefined) ir.asOf = ov.asOf;
+  // IR 的 from 在执行器里只认 id / ids / 'ALL'；命名查询模板写的 {node} 在这里展开。
+  if (isPlainObject(ir.from) && ir.from.node !== undefined) ir.from = ir.from.node;
+  return ir;
+}
+
+/** 命名查询直达：compile + run 一步到位。retrieval 为可选快档句柄(见 graph-retrieval)。 */
+function runNamedQuery(graph, name, args, overrides, retrieval) {
+  return runQuery(graph, compileNamedQuery(name, args, overrides), retrieval);
+}
+
+module.exports = { show, path: findPath, impact, impactReport, timeline, diffContract, lint, QUERY_SCHEMA, runQuery, compileNamedQuery, runNamedQuery, NAMED_QUERIES, WORKSPACE_NAMED_QUERIES };

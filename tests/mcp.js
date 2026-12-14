@@ -1440,7 +1440,8 @@ test('mcp: tools/list advertises context_pocket_graph with action/type/limit', a
 
   assert.ok(listed, 'tools/list 要有 context_pocket_graph');
   assert.deepStrictEqual(listed.inputSchema.properties.action.enum,
-    ['view', 'rebuild', 'verify', 'show', 'path', 'impact', 'timeline', 'diff', 'lint', 'stats', 'merkle']);
+    ['view', 'rebuild', 'verify', 'show', 'path', 'impact', 'timeline', 'diff', 'lint', 'stats', 'merkle',
+      'deps-of', 'evidence-for', 'claims-by-file', 'tests-for-claim', 'active-at', 'conflicts', 'orphans']);
   assert.strictEqual(listed.inputSchema.properties.limit.default, 100);
   assert.strictEqual(listed.description.length > 100, true, '描述要讲清缓存语义与三个 action');
 });
@@ -1567,4 +1568,82 @@ test('mcp: distill knowledge writes K and search/graph see it', () => {
     assert.match(texts.context_pocket_search, /并发刷新会误判重放/);
     assert.match(texts.context_pocket_graph, /k:K1/);
   });
+});
+
+// ---- Query IR 命名查询 MCP action 差分（3.9 M2）：与 CLI 同真值、plan.mode 恒为真值路径 ----
+
+test('mcp: graph named-query actions match the Query IR reference', async () => {
+  const { projectDir, pocketDir } = makeLinkedPocket('mcp-graph-named');
+  const bridge = require(path.join(ROOT, 'lib', 'graph-store-bridge'));
+  const graphQuery = require(path.join(ROOT, 'lib', 'graph-query'));
+  const graph = bridge.loadGraph(pocketDir).graph;
+  const fileNode = graph.nodes.find((n) => n.type === 'File');
+  const claimNode = graph.nodes.find((n) => n.type === 'Claim');
+  const eventNode = graph.nodes.find((n) => n.type === 'Event');
+  const activeClaim = graph.nodes.find((n) => n.type === 'Claim' && n.status === 'active');
+  assert.ok(fileNode && claimNode && eventNode && activeClaim, '夹具图结构前提不成立');
+
+  const ids = (res) => res.nodes.map((n) => n.id);
+  const edgeKeys = (res) => res.edges.map((e) => e.from + '->' + e.to + ':' + e.type);
+  const callGraph = async (args) => {
+    const raw = await mcpCallRaw(projectDir, 'context_pocket_graph', args);
+    assert.ok(!raw.isError, JSON.stringify(raw));
+    return JSON.parse(raw.content.map((c) => c.text).join('\n'));
+  };
+
+  // 节点型：deps-of / evidence-for / tests-for-claim（tests 真值为空也要逐字对齐）
+  for (const [action, nodeId] of [['deps-of', eventNode.id], ['evidence-for', claimNode.id], ['tests-for-claim', claimNode.id]]) {
+    const truth = graphQuery.runNamedQuery(graph, action, { node: nodeId });
+    const data = await callGraph({ action, nodeId });
+    assert.strictEqual(data.action, action);
+    assert.strictEqual(data.plan.mode, 'full-scan-reference');
+    assert.deepStrictEqual(ids(data), ids(truth), action + ' 节点序列');
+    assert.deepStrictEqual(edgeKeys(data), edgeKeys(truth), action + ' 边序列');
+    assert.strictEqual(data.complete, truth.complete);
+  }
+
+  // 文件型：claims-by-file 用 path 参数
+  {
+    const truth = graphQuery.runNamedQuery(graph, 'claims-by-file', { path: fileNode.id.slice('file:'.length) });
+    const data = await callGraph({ action: 'claims-by-file', path: fileNode.id.slice('file:'.length) });
+    assert.strictEqual(data.action, 'claims-by-file');
+    assert.deepStrictEqual(ids(data), ids(truth));
+    assert.deepStrictEqual(edgeKeys(data), edgeKeys(truth));
+  }
+
+  // 时间型：active-at 数字与日期串两种入参都要成立（日期串经 toEpochDay）
+  {
+    const truth = graphQuery.runNamedQuery(graph, 'active-at', { asOf: 19000 });
+    const byNumber = await callGraph({ action: 'active-at', asOf: 19000 });
+    assert.deepStrictEqual(ids(byNumber), ids(truth));
+    assert.ok(ids(byNumber).includes(activeClaim.id));
+
+    const { toEpochDay } = require(path.join(ROOT, 'lib', 'graph-primitives'));
+    const byDate = await callGraph({ action: 'active-at', asOf: '2026-12-13' });
+    const dateTruth = graphQuery.runNamedQuery(graph, 'active-at', { asOf: toEpochDay('2026-12-13') });
+    assert.deepStrictEqual(ids(byDate), ids(dateTruth));
+  }
+
+  // 全图型：conflicts / orphans
+  for (const action of ['conflicts', 'orphans']) {
+    const truth = graphQuery.runNamedQuery(graph, action, {});
+    const data = await callGraph({ action });
+    assert.strictEqual(data.action, action);
+    assert.strictEqual(data.plan.mode, 'full-scan-reference');
+    assert.deepStrictEqual(ids(data), ids(truth), action + ' 节点序列');
+    assert.deepStrictEqual(edgeKeys(data), edgeKeys(truth), action + ' 边序列');
+  }
+
+  // 错误分支：缺节点 / 坏时间 / 不存在节点都要 isError 且带 code
+  const missingArg = await mcpCallRaw(projectDir, 'context_pocket_graph', { action: 'deps-of' });
+  assert.strictEqual(missingArg.isError, true);
+  assert.match(JSON.parse(missingArg.content.map((c) => c.text).join('\n')).code, /INVALID_QUERY/);
+
+  const badAsOf = await mcpCallRaw(projectDir, 'context_pocket_graph', { action: 'active-at', asOf: 'garbage' });
+  assert.strictEqual(badAsOf.isError, true);
+  assert.strictEqual(JSON.parse(badAsOf.content.map((c) => c.text).join('\n')).code, 'INVALID_QUERY');
+
+  const noNode = await mcpCallRaw(projectDir, 'context_pocket_graph', { action: 'evidence-for', nodeId: 'claim:no-such-node' });
+  assert.strictEqual(noNode.isError, true);
+  assert.strictEqual(JSON.parse(noNode.content.map((c) => c.text).join('\n')).code, 'MISSING_NODE');
 });
