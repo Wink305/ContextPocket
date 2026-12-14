@@ -4,7 +4,7 @@
 
 [主产品说明](../README.zh-CN.md) · [Quan 更新日志](../CHANGELOG.md) · [Yuan 更新日志](CHANGELOG.md) · [Yuan Skill](SKILL.md)
 
-> Yuan 3.9 正在 `develop` 线开发（当前补丁版 3.9.2）；3.8 已随统一 Release `ContextPocket-3.8` 发布。项目不通过 npm 分发。请从[发布页](https://github.com/Wink305/ContextPocket/releases)下载归档，或在仓库 `lang/` 目录执行 `npm link`。
+> Yuan 3.9 正在 `develop` 线开发（当前补丁版 3.9.3）；3.8 已随统一 Release `ContextPocket-3.8` 发布。项目不通过 npm 分发。请从[发布页](https://github.com/Wink305/ContextPocket/releases)下载归档，或在仓库 `lang/` 目录执行 `npm link`。
 
 ## 适合什么工作
 

@@ -1,6 +1,44 @@
 # ContextPocket 3.9 — 更新日志
 
-本文件记录 Quan 用户可见变更。3.9 是「精准记忆供给与可信关联」系列，3.9.2 是 `develop` 上的补丁版；**3.8 已通过统一 Release `ContextPocket-3.8` 发布，仍是最近一个已发布版本**，xi / quan / yuan 三个版本同批发放。3.9 系列定版以 release 分支与 GitHub Release 归档为准。本项目不发布到 npm registry，安装与分发以 GitHub Release 归档或 clone 为准（见根目录 README）。
+本文件记录 Quan 用户可见变更。3.9 是「精准记忆供给与可信关联」系列，3.9.3 是 `develop` 上的补丁版；**3.8 已通过统一 Release `ContextPocket-3.8` 发布，仍是最近一个已发布版本**，xi / quan / yuan 三个版本同批发放。3.9 系列定版以 release 分支与 GitHub Release 归档为准。本项目不发布到 npm registry，安装与分发以 GitHub Release 归档或 clone 为准（见根目录 README）。
+
+## [3.9.3] - 2026-12-14
+
+M2（Quan 快速检索、查询底座与只读 Capsule）收口。Query IR 与八个命名查询有了可复用的执行器，`graph-retrieval/v1` 快档落地并接线，`context-capsule/v1` 作为**显式**新输出上线；默认 `pack` 一字未变，命令面仍是 11 / 11。
+
+### Query IR 与八命名查询（PLAN-3.9 §5.2 A）
+
+- **六阶段执行器**：`shared/graph-query.js` 的 `runQuery(graph, ir, retrieval?)` 按 Scan → Filter(from) → Expand → Filter(to) → Project → Limit 执行，只吃 `{nodes, edges}` 纯计算。算子白名单 `= != in lt lte gt gte prefix exists between isNull`，字段白名单，无 eval；预算默认 maxNodes 5000 / maxEdges 20000 / maxDepth 3 / limit 100，截断如实报 `truncated` / `reason` / `omissions` / `covered`。
+- **八个命名查询**：`deps-of` / `evidence-for` / `claims-by-file` / `tests-for-claim` / `active-at` / `conflicts` / `orphans` / `path`，定义对齐既有 ROADMAP 口径，不现编新语义。`conflicts` 只返回矛盾两端（带边过滤时纯种子不算命中），交叉边 / 自环 / 环边单独记账，环不漏边。
+- **接线不改命令面**：CLI 的 `graph` 七个子动作、MCP 的 `context_pocket_graph` 七个 action 共用同一个执行器；`path` 只走 IR，不新增工具名。
+- **错误带 code**：`INVALID_QUERY` / `MISSING_NODE` / `AMBIGUOUS_NODE`，CLI exit 1 带 code，MCP isError。
+
+### graph-retrieval/v1 快档（PLAN-3.9 §5.2 B–F）
+
+- **冻结方案 A 落地**：`locator.bin`（8 B 头 + 每页 24 B 记录 + 每页容量 64 × 12 B 条目，末页按满页预留）+ `filters.bin`（`type` / `status` / `evidenceStrength` / `source` 四键的确定性分组布局，组内 ordinal 升序）。**不新增 `source-map.bin`**。
+- **哈希只定位、命中必须逐字比对**：8 字节前缀相同的两条 id 靠完整 id 分辨；同一 id 出现两次报歧义，不猜第一个。
+- **绑定即新鲜度**：manifest 绑定 `baseGraphRoot` / `baseStoreManifestHash` / `sourceSnapshotHash`，任一不符报 `STALE_RETRIEVAL_INDEX`；段 CRC / 长度不符报 `RETRIEVAL_INDEX_CORRUPT` 并**指名到段**。两种情况都如实回退全量真值路径，并在 `plan.fallback` / `fallbackReason` 标注，不静默降级。
+- **业务载荷逐字相同**：七查询在快档与全量路径下的 `nodes` / `edges` / `complete` / `truncated` / `reason` / `covered` / `omissions` / `path` 完全一致，只有 `plan.mode`（`exact-locator+filters`）、`plan.index`、`stats.retrievalBytes`、`stats.loadedSegments` 这些审计字段不同。`active-at` 的等值条件走 filters 名单（实测 88 B），`conflicts` 没有 where 条件就老实走全量。
+- **邻接不新增段**：复用 `adjacency.bin` 的 CSR，读一个节点的边是 `8 + 8 × degree`，寻址公式里没有总规模。
+- **写盘顺序**：`writeStore` 落盘后同步建 `assets/graph/retrieval/`（段先写、manifest 后写）；删掉该目录即回退真值路径，store 的 `format` 与新鲜度判定不受影响。
+
+### Context Capsule（PLAN-3.9 §5.3–§5.8，`context-capsule/v1`）
+
+- **显式新模式**：只有 `pack --capsule`（CLI）或 `capsule:true`（MCP）才生成。默认 `pack` 的返回 schema、预算口径与人读输出一字不变。
+- **没有红线就拒绝**：硬约束取自 `collectFindings` 的**原始集**（不是契约模式按硬车道裁剪后的集合），空集直接 `MISSING_HARD_CONSTRAINT`（CLI exit 1 带 code，MCP isError），不给一份"没有约束的上下文"。
+- **每条内容都带来源**：顶层恰好 13 个字段、七个区块；`hardConstraints` / `directEvidence` / `decisions` / `gaps` / `conflicts` 的每一条都必须带 `source-anchor/v1` 锚点（`pocket` / `file` / `sourceHash` 必填，`block` 仅在形如 `T42` / `T42-fix` 时填，`eventId` 从解析结果反查且**只在同一文件内**认领，`span` / `excerptHash` 第一版不填）。锚不上的条目进 `omissions`，不编造哈希。
+- **双预算、硬约束不裁**：`budget:{model:'codepoint-v1', bytes, tokens}`，bytes 走 UTF-8 实际字节、tokens 走 CJK=1 / 其余 4 字符的估算。超预算时按「硬约束 > 直接证据与当前有效决策 > 冲突 > 测试与文件 > 缺口」裁剪，被裁的逐条写进 `omissions` 并带 `reason`（能定位的还带 `anchor`）。硬约束自己就超预算时照样全部保留，并记一条 `hard-constraint-over-budget`。
+- **`complete` 不撒谎**：只有 `omissions` 为空且没有缺口时才为 `true`；直接证据为空必须说明原因（`no-background-provider` / `no-evidence-matched`）。
+- **按需展开与失效**：`expandCapsule(capsule, {kind:'gap'|'omission', index} | nodeId)` 先比快照摘要、图根与每个锚点的源哈希，任一漂移抛 `STALE_CAPSULE` —— 派生数据失效后重建，不做增量修补；展开结果受同一双预算约束，放不下的进新 `omissions`。
+- **只读**：Capsule 不刷新索引、不写图缓存；唯一写入是显式 `--out`。
+
+### 测试与工程
+
+- 新增 `tests/query-ir.js`（6 条，与独立参考实现逐字对照、预算截断、非法输入带 code、环与自环不漏边）、`tests/graph-retrieval.js`（6 条，黄金向量 / 碰撞 / 歧义 / 斜率 / 过期与损坏 / 七查询全量差分）、`tests/context-capsule.js`（8 条，自校验与锚点齐全 / 无红线拒绝 / 硬约束不裁 / 无 provider 说明 / 展开预算与失效 / CLI 一行 JSON 与错误码 / 默认 pack 回归 / MCP 同口径）。
+- 既有基线不变：`cli` 77 条、`mcp` 48 条、Xi 9 套件 95 条；`lint` / `verify-format` / `verify-eol` 全绿；`sync-core` 52 files / 113 copies、`sync-yuan-quan` 25 files。
+- 主包体积按实测上调：113 → 115 个文件、629.8 → 649.2 kB（新增 `lib/graph-retrieval.js` 与 `lib/context-capsule.js` 两份，`lang/lib` 副本不进主包）；Xi 基线 164.7 kB 不动。
+- 版本线由 3.9.2 推进到 3.9.3；`hai` 仍是规划版本，本轮无变更。
+
 
 ## [3.9.2] - 2026-12-13
 

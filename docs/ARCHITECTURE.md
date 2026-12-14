@@ -85,7 +85,7 @@ flowchart TD
 > 注意区分两个 `assets/`：仓库根 `assets/` 是项目品牌资源；**运行时图缓存**在每个口袋的
 > `ContextPocket/assets/graph/`（见 §7）。
 
-关键模块体量（2026-12-10 实测行数，写「这张图有多大」时用真实数字）：
+关键模块体量（2026-12-14 实测行数，写「这张图有多大」时用真实数字）：
 
 ```text
 shared/graph-primitives.js   963 行   规范化 + 字段表 + Merkle + 有界 BFS
@@ -93,7 +93,10 @@ shared/node-graph.js         916 行   legacy 图 → node-graph/v4 投影
 shared/graph-store.js       1820 行   分段存储 / CAS / CRC / 增量 / 深校验
 shared/graph-receipt.js      355 行   回执 v2 升级与离线验证
 shared/memory-snapshot.js    275 行   快照：Git + 源哈希 + memoryDigest
-shared/context-contract.js   845 行   预算 / 硬约束 / GO-ASK-STOP
+shared/context-contract.js   846 行   预算 / 硬约束 / GO-ASK-STOP
+shared/graph-query.js       1021 行   Query IR 六阶段 + 八命名查询
+shared/graph-retrieval.js    452 行   locator / filters 快档（方案 A）
+shared/context-capsule.js    790 行   Capsule 生成 / 展开 / 双预算
 shared/links-core.js         707 行   legacy links 图（检索与回放）
 lang/lib/workspace-graph.js 1534 行   工作区图 v5（规范层 + 注记层）
 lang/lib/graph-query.js      401 行   show / path / impact / timeline / diff / lint
@@ -433,6 +436,25 @@ CRC 不符或解码越界（`E_CACHE_CORRUPT`）、计数不符、依赖表不�
 
 契约模式只读：不刷新索引、不写图缓存，唯一写入是显式 `--out`。
 
+### 9.1 Capsule：一次任务的有预算上下文（`context-capsule/v1`）
+
+规范件：`docs/contracts/context-capsule.v1.md` + `docs/contracts/source-anchor.v1.md`；实现：
+`shared/context-capsule.js`（790 行）。只有 `pack --capsule` / `capsule:true` 才走这条路，默认 `pack` 不变。
+
+1. **七个区块、13 个顶层字段**：`hardConstraints` / `directEvidence` / `decisions` / `testsAndFiles` /
+   `conflicts` / `gaps` / `omissions` + `schema` / `snapshot` / `query` / `budget` / `complete` / `planCounters`；
+   多一个字段就是 `UNKNOWN_BLOCK`。
+2. **锚点**：`source-anchor/v1` 的七个字段里 `pocket` / `file` / `sourceHash` 必填；`block` 只在形如
+   `T42` / `T42-fix` 时填（`R1` / `ADR-1` 这类显示坐标不进 `block`），`eventId` 从 `parseLogAll` 反查且
+   **只在同一文件内**认领（`absolute.md#T1` 不会贴 `log.md` 的 T1 身份）；`span` / `excerptHash` 要原始
+   字节偏移，与规范化哈希是两套口径，第一版不填。锚不上的条目进 `omissions`，不编造哈希。
+3. **双预算**：`budget:{model:'codepoint-v1', bytes, tokens}`，bytes 走 UTF-8 实际字节、tokens 走
+   CJK=1 / 其余 4 字符的估算。硬约束先占且**永不裁剪**；其余按「证据与有效决策 > 冲突 > 测试与文件 >
+   缺口」裁剪，被裁的逐条进 `omissions`（带 `reason`，可定位的还带 `anchor`）。
+4. **`complete`**：只有 `omissions` 为空且没有 `gaps` 时才为 `true`；直接证据为空必须写明原因。
+5. **失效与展开**：`expandCapsule` 先比 memory digest、`graphRoot` 与每个锚点的源哈希，任一不符抛
+   `STALE_CAPSULE`；展开结果受同一双预算约束。派生数据失效后重建，不做增量修补。
+
 ---
 
 ## 10. 三个版本怎么共用一套内核
@@ -502,7 +524,7 @@ CRC 不符或解码越界（`E_CACHE_CORRUPT`）、计数不符、依赖表不�
 - **未实现 / 候选（只能在「以后」里出现，不得写成现状）**：
   - `hai` 团队版：仅设计线，无命令与工具；
   - 二进制 CSR 存储默认路径：`docs/ROADMAP.md` §6.2 的 P2 候选，当前段存储是 `strings/nodes/edges/adjacency/leaves` 二进制 + JSON；
-  - JSON 查询语言：3.9 候选，当前查询面是固定动作 `show` / `path` / `impact` / `timeline` / `diff` / `lint`；
+  - 自由语法的查询语言：不做。3.9 只做 JSON IR 与八个命名查询（`deps-of` / `evidence-for` / `claims-by-file` / `tests-for-claim` / `active-at` / `conflicts` / `orphans` / `path`），与固定动作 `show` / `path` / `impact` / `timeline` / `diff` / `lint` 并存；
   - 跨工作区证明包：3.12 候选，未排期；
   - 回执链：`prevReceiptHash` 恒为 `null`，回执账本未建。
 

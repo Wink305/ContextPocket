@@ -6,7 +6,7 @@ description: >
   a sourced knowledge base (K notes), budgeted context assembly, audit / recap / decay /
   forget / consolidate, local PR/CI capture, and the full Quan command set scoped to a
   selected pocket, on top of the standard ContextPocket/ Markdown format.
-version: 3.9.2
+version: 3.9.3
 format: v1
 tags: [dev-tools, context, memory, workspace, repo-map, agent-handoff]
 ---
