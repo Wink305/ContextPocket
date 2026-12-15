@@ -1,6 +1,35 @@
 # ContextPocket 3.9 — 更新日志
 
-本文件记录 Quan 用户可见变更。3.9 是「精准记忆供给与可信关联」系列，3.9.3 是 `develop` 上的补丁版；**3.8 已通过统一 Release `ContextPocket-3.8` 发布，仍是最近一个已发布版本**，xi / quan / yuan 三个版本同批发放。3.9 系列定版以 release 分支与 GitHub Release 归档为准。本项目不发布到 npm registry，安装与分发以 GitHub Release 归档或 clone 为准（见根目录 README）。
+本文件记录 Quan 用户可见变更。3.9 是「精准记忆供给与可信关联」系列，3.9.4 是 `develop` 上的补丁版；**3.8 已通过统一 Release `ContextPocket-3.8` 发布，仍是最近一个已发布版本**，xi / quan / yuan 三个版本同批发放。3.9 系列定版以 release 分支与 GitHub Release 归档为准。本项目不发布到 npm registry，安装与分发以 GitHub Release 归档或 clone 为准（见根目录 README）。
+
+## [3.9.4] - 2026-12-15
+
+M3（沉淀候选与文件关系）收口。Distill Candidate 以只读预览加显式审批的 ChangeSet 上线，知识层默认不创建；文件关系以 `relation-source/v1` 分层 basis，弱证据永远只能 `proposed`。不新增命令名与 MCP 工具名，只扩展现有 `distill` / `graph` 的 flag 与 action。
+
+### 契约（PLAN-3.9 §6、§7）
+
+- **`distill-candidate/v1`**（`docs/contracts/distill-candidate.v1.md`）：13 字段封闭白名单；`kind ∈ decision/how-to/pitfall/reference/concept`，`proposedStatus ∈ draft/active`；无合法来源只能 `draft`（`ACTIVE_WITHOUT_SOURCE`），`validity` 只接受 `YYYY-MM-DD` / `null`，`baseMemoryDigest` 为 `sha256:<64 hex>`；黄金样本 `tests/fixtures/contracts/distill-candidate.samples.json` 由 `tests/contracts.js` 校验。
+- **`relation-source/v1` 最低依据**（`docs/contracts/relation.v1.md` §6）：10 字段白名单；7 类型 × 4 basis；只有 `explicit` / `structural` 能成为 `confirmed`，`lexical` / `semantic` 只能 `proposed`（`BASIS_TOO_WEAK`）；`owns` 只接受 `explicit`，其余最低 `structural`（`BASIS_BELOW_MINIMUM`）；`evidenceStrength` / `pinPolicy` / `confirmedBy` 属 M4 账本视图，不进源文档。
+
+### Distill Candidate（`shared/distill-candidate.js`）
+
+- **确定性候选**：同一决策 / 坑点在 ≥2 个独立事件重复确认、ADR `Supersedes` 谱系、ADR 与决定它的 T-block 来源链；无合法来源只能 `draft`，文本相似不单独触发晋升。
+- **只读预览**：`distill --candidates`（MCP `candidates:true`）不写任何文件；`--out <file>` 才落盘候选 JSON。
+- **审批复用 ChangeSet**：`distill --candidates --propose [--candidate <n>]` 生成只针对 `knowledge.md` 的 ChangeSet（`before` 为当前全文，`after` 追加 K 块并同步 `# Knowledge · K<n>` 头部），写回必须走 `review --changeset <file> --apply --approve <id>`；`knowledge.md` 不存在返回 `KNOWLEDGE_LAYER_MISSING`，**知识层绝不自动创建**。
+- **回滚**：`distill --rollback <changeset.json>` 生成反向 ChangeSet（已应用的 `after` 片段须在文件中恰好出现一次，否则 `ROLLBACK_BLOCKED`），同样走 `review --changeset` 的源哈希校验与哈希链账本。
+
+### 文件关系（`shared/file-relations.js`）
+
+- **单口袋确定性派生**：Action 文件 → `affects`（event → file，structural/confirmed）；`### Attachments` 的 `test:<path>` + 同轮 Action 文件 → `tests`（file → file，structural/confirmed，**声明不等于通过**）；已知源文件的相对 `require`/`import` → `depends-on`（structural/confirmed）；同名测试/实现 → `tests` 但只 `lexical/proposed`，已 confirmed 的同一对不再出候选。
+- **只读且字节稳定**：`graph relations`（MCP `context_pocket_graph action=relations`）不写文件、不碰缓存；支持 `--type/--status/--basis`（MCP `relationType/relationStatus/relationBasis`）过滤，非法值报 `INVALID_RELATION_FILTER`。
+- **M4 保留**：`documents` / `configures` / `generated-from` / `owns` 仅由契约校验接受，M4 接显式 Markdown 关系源。
+
+### 测试与工程
+
+- 新增 `tests/file-relations.js`（4 条：弱 basis 拒绝与 owns 最低依据、10 字段白名单与稳定端点、派生确定性与只读、CLI/MCP 同口径）与 `tests/distill-candidate.js`（6 条：候选确定性且无来源只能 draft、契约拒绝 active-without-source、缺知识层拒绝且不创建、审批写回与回滚、漂移拒绝回滚、CLI/MCP 同口径）。
+- `tests/mcp.js` 的 graph action enum 期望补 `relations`；`tests/contracts.js` 增 `distill-candidate` 黄金样本校验。
+- 主包体积按实测上调：115 → 117 个文件、649.2 → 671.3 kB（新增 `lib/file-relations.js` 与 `lib/distill-candidate.js` 两份）；Xi 基线 164.7 kB 不动。
+- `sync-core` 54 files / 117 copies、`sync-yuan-quan` 25 files；版本线由 3.9.3 推进到 3.9.4；`hai` 仍是规划版本，本轮无变更。
 
 ## [3.9.3] - 2026-12-14
 

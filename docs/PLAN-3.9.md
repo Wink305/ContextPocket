@@ -1,6 +1,7 @@
 # ContextPocket 3.9 施工规划：精准记忆供给与可信关联
 
-> 状态：施工中，2026-12-14 更新（初版 2026-12-11）。M0–M2 已收口（3.9.3，`develop`），M3–M5 仍是规划；
+> 状态：施工中，2026-12-15 更新（初版 2026-12-11）。M0–M3 已收口（3.9.4，`develop`）；
+> M4–M5 仍是规划；
 > 除已实现部分外，本文其余章节仍是计划，不表示功能已经实现。
 > 前置：3.8 完成提交、tag、GitHub Release 与远程 CI 闭环；3.9 功能不回塞到 3.8。
 > 上位约束：`docs/ROADMAP.md` §3 的 13 条不变量与 §16 停止条件继续有效。
@@ -726,6 +727,21 @@ proposed --confirm--> confirmed --endpoint/declaration change--> stale
 - Distill Candidate 预览 / 审批；
 - 文件关系类型、basis 与最低依据；
 - 知识层缺省不创建。
+
+已实现（3.9.4，2026-12-15）：
+
+- 契约 `docs/contracts/distill-candidate.v1.md`（13 字段封闭白名单、无来源只能 `draft`、审批走 ChangeSet、
+  `baseMemoryDigest` 漂移拒绝）与 `docs/contracts/relation.v1.md` §6（7 类型 × 4 basis、最低依据表、
+  单口袋派生口径），黄金样本进 `tests/fixtures/contracts/` 并由 `tests/contracts.js` 校验；
+- `shared/distill-candidate.js`：确定性候选（重复确认 / ADR `Supersedes` / ADR 来源链）、
+  `prepareCandidateChangeSet(s)`（只写 `knowledge.md`，缺层返回 `KNOWLEDGE_LAYER_MISSING` 且绝不创建）、
+  `buildRollbackChangeSet`（反向 ChangeSet，`after` 不唯一报 `ROLLBACK_BLOCKED`）；
+- `shared/file-relations.js`：`validateRelation` 与 `deriveFileRelations`（affects / tests / depends-on；
+  `lexical` / `semantic` 只能 `proposed`，`owns` 只接受 `explicit`；`tests` 声明不等于通过）；
+- 入口不新增工具名：CLI `distill --candidates/--propose/--candidate/--out/--rollback`、
+  `graph relations [--type/--status/--basis]`；MCP `context_pocket_distill`（candidates/propose/candidate/
+  out/rollback/limit）与 `context_pocket_graph`（`action=relations` + relationType/relationStatus/relationBasis）；
+- 测试：`tests/file-relations.js`、`tests/distill-candidate.js`（未批准不落盘、知识层不自动创建、审批与回滚）。
 
 ### M4：Yuan 全功能接入与 Relation Ledger
 
