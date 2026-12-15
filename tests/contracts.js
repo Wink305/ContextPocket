@@ -155,12 +155,84 @@ function validateRelation(doc) {
   return errors;
 }
 
+// ── distill-candidate/v1 ────────────────────────────────────────────────────
+
+const CANDIDATE_FIELDS = ['schema', 'kind', 'title', 'summary', 'sources', 'supports', 'refutes',
+  'files', 'validity', 'supersedes', 'conflicts', 'proposedStatus', 'baseMemoryDigest'];
+const CANDIDATE_KINDS = ['decision', 'how-to', 'pitfall', 'reference', 'concept'];
+const CANDIDATE_STATUSES = ['draft', 'active'];
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function validateDistillCandidate(doc) {
+  const errors = [];
+  const add = (code, message) => errors.push({ code, message });
+
+  if (!isPlainObject(doc)) {
+    add('NOT_OBJECT', 'candidate must be an object');
+    return errors;
+  }
+  for (const key of unknownFields(doc, CANDIDATE_FIELDS)) add('UNKNOWN_FIELD', 'unknown candidate field: ' + key);
+  if (doc.schema !== 'distill-candidate/v1') add('SCHEMA_MISMATCH', 'schema must be distill-candidate/v1');
+  if (CANDIDATE_KINDS.indexOf(doc.kind) === -1) add('UNKNOWN_KIND', 'unknown candidate kind: ' + doc.kind);
+  if (CANDIDATE_STATUSES.indexOf(doc.proposedStatus) === -1) {
+    add('UNKNOWN_STATUS', 'proposedStatus must be draft or active, got ' + doc.proposedStatus);
+  }
+  for (const field of ['title', 'summary']) {
+    if (typeof doc[field] !== 'string' || !doc[field].trim()) add('MISSING_FIELD', field + ' is required');
+  }
+  if (typeof doc.baseMemoryDigest !== 'string') add('MISSING_FIELD', 'baseMemoryDigest is required');
+  else if (!HASH.test(doc.baseMemoryDigest)) add('INVALID_DIGEST', 'baseMemoryDigest must be sha256:<64 hex>');
+
+  if (!Array.isArray(doc.sources)) {
+    add('FIELD_TYPE', 'sources must be an array');
+  } else {
+    doc.sources.forEach((anchor, index) => {
+      const anchorErrors = validateAnchor(anchor);
+      if (anchorErrors.length > 0) {
+        add('INVALID_SOURCE', 'sources[' + index + '] is not a valid source-anchor/v1: '
+          + anchorErrors.map((e) => e.code).join(', '));
+      }
+    });
+    if (doc.sources.length === 0 && doc.proposedStatus === 'active') {
+      add('ACTIVE_WITHOUT_SOURCE', 'a candidate without valid sources can only be draft');
+    }
+  }
+
+  for (const field of ['supports', 'refutes', 'files', 'supersedes', 'conflicts']) {
+    if (doc[field] === undefined) continue;
+    if (!Array.isArray(doc[field]) || doc[field].some((item) => typeof item !== 'string')) {
+      add('FIELD_TYPE', field + ' must be an array of strings');
+    }
+  }
+  if (Array.isArray(doc.files)) {
+    for (const file of doc.files) {
+      if (typeof file !== 'string' || file.indexOf('\\') !== -1 || file.startsWith('/') || file.split('/').indexOf('..') !== -1) {
+        add('INVALID_FILE_PATH', 'files must be repo-relative posix paths without "..": ' + file);
+      }
+    }
+  }
+  if (doc.validity !== undefined) {
+    if (!isPlainObject(doc.validity)) {
+      add('INVALID_VALIDITY', 'validity must be an object');
+    } else {
+      const { from, to } = doc.validity;
+      const okDate = (v) => v === null || v === undefined || DATE_RE.test(String(v));
+      if (!okDate(from) || !okDate(to)) add('INVALID_VALIDITY', 'validity dates must be YYYY-MM-DD or null');
+      else if (typeof from === 'string' && typeof to === 'string' && from > to) {
+        add('INVALID_VALIDITY', 'validity.from must not be later than validity.to');
+      }
+    }
+  }
+  return errors;
+}
+
 // ── 用例 ────────────────────────────────────────────────────────────────────
 
 const CONTRACTS = [
   { name: 'source-anchor', file: 'source-anchor.samples.json', validate: validateAnchor },
   { name: 'context-capsule', file: 'capsule.samples.json', validate: validateCapsule },
   { name: 'relation-source', file: 'relation.samples.json', validate: validateRelation },
+  { name: 'distill-candidate', file: 'distill-candidate.samples.json', validate: validateDistillCandidate },
 ];
 
 test('contracts: every valid golden sample passes its validator', () => {

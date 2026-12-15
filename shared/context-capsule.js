@@ -787,4 +787,5 @@ module.exports = {
   expandCapsule,
   validateCapsule,
   validateAnchor,
+  createAnchorFactory,
 };

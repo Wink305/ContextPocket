@@ -70,6 +70,8 @@ const { installPreCommitHook, uninstallPreCommitHook } = require('./lib/hooks');
 const { sync: syncPocket } = require('./lib/sync');
 const { buildIndex } = require('./lib/indexer');
 const { distill } = require('./lib/distill');
+const distillCandidates = require('./lib/distill-candidate');
+const { deriveFileRelations } = require('./lib/file-relations');
 const { importSession } = require('./lib/importer');
 const { sectionFields, turnFields, hasAnySection, textOption, toList, stateUpdateFields } = require('./lib/fields');
 const { afterWrite } = require('./lib/lifecycle');
@@ -555,9 +557,25 @@ const TOOLS = [
         action: {
           type: 'string',
           enum: ['view', 'rebuild', 'verify', 'show', 'path', 'impact', 'timeline', 'diff', 'lint', 'stats', 'merkle',
+            'relations',
             'deps-of', 'evidence-for', 'claims-by-file', 'tests-for-claim', 'active-at', 'conflicts', 'orphans'],
-          description: 'Legacy view/rebuild/verify and graph v2 show/path/impact/timeline/diff/lint queries; deps-of/evidence-for/claims-by-file/tests-for-claim/active-at/conflicts/orphans run the 3.9 Query IR named queries (full-scan-reference truth path); all query actions share the CLI layer.',
+          description: 'Legacy view/rebuild/verify and graph v2 show/path/impact/timeline/diff/lint queries; relations derives 3.9 relation-source/v1 file relations (affects/tests/depends-on, weak basis only proposed); deps-of/evidence-for/claims-by-file/tests-for-claim/active-at/conflicts/orphans run the 3.9 Query IR named queries (full-scan-reference truth path); all query actions share the CLI layer.',
           default: 'view',
+        },
+        relationType: {
+          type: 'string',
+          enum: ['documents', 'tests', 'configures', 'generated-from', 'depends-on', 'affects', 'owns'],
+          description: 'relations only — filter by relation type (CLI equivalent: --type)',
+        },
+        relationStatus: {
+          type: 'string',
+          enum: ['proposed', 'confirmed', 'stale', 'retracted'],
+          description: 'relations only — filter by lifecycle status (CLI equivalent: --status)',
+        },
+        relationBasis: {
+          type: 'string',
+          enum: ['explicit', 'structural', 'lexical', 'semantic'],
+          description: 'relations only — filter by basis (CLI equivalent: --basis)',
         },
         nodeId: { type: 'string' },
         from: { type: 'string' },
@@ -1175,6 +1193,32 @@ const TOOLS = [
           type: 'number',
           description: 'Only keep K candidates with at least this many sources (default 1)',
           default: 1,
+        },
+        candidates: {
+          type: 'boolean',
+          description: '3.9: emit sourced distill-candidate/v1 candidates (read-only; never writes knowledge.md and never creates the knowledge layer)',
+          default: false,
+        },
+        propose: {
+          type: 'boolean',
+          description: 'With candidates=true: prepare a memory-changeset for knowledge.md (one ChangeSet per candidate; requires the knowledge layer to already exist)',
+          default: false,
+        },
+        candidate: {
+          type: 'number',
+          description: 'With candidates=true and propose=true: 1-based candidate index to turn into a single ChangeSet',
+        },
+        out: {
+          type: 'string',
+          description: 'With candidates=true: write candidates JSON (preview) or the single candidate ChangeSet (propose + candidate) to this path',
+        },
+        rollback: {
+          type: 'string',
+          description: 'Path to an applied ChangeSet JSON; returns a reverse ChangeSet to restore knowledge.md through review --changeset (explicit approval required)',
+        },
+        limit: {
+          type: 'number',
+          description: 'With candidates=true: maximum candidates to return (default 20)',
         },
       },
     },
@@ -2444,6 +2488,19 @@ function toolGraph(args) {
     else query = graphQuery.lint(pocketDir, { graph });
     return { content: [{ type: 'text', text: JSON.stringify(query, null, 2) }], isError: query.ok === false };
   }
+  if (action === 'relations') {
+    const filters = {};
+    if (args.relationType !== undefined) filters.type = args.relationType;
+    if (args.relationStatus !== undefined) filters.status = args.relationStatus;
+    if (args.relationBasis !== undefined) filters.basis = args.relationBasis;
+    let payload;
+    try {
+      payload = Object.assign({ ok: true, action: 'relations' }, deriveFileRelations(pocketDir, filters));
+    } catch (error) {
+      payload = { ok: false, action: 'relations', code: error.code || 'INVALID_RELATION_FILTER', error: error.message };
+    }
+    return { content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }], isError: payload.ok === false };
+  }
   if (['deps-of', 'evidence-for', 'claims-by-file', 'tests-for-claim', 'active-at', 'conflicts', 'orphans'].includes(action)) {
     let payload;
     try {
@@ -3353,6 +3410,115 @@ function toolIndex(args) {
 
 function toolDistill(args) {
   const pocketDir = getPocketDir();
+
+  // ---- 3.9 M3：Distill Candidate 预览 / ChangeSet 提案 / 回滚（与 CLI 同口径）----
+  if (args.rollback !== undefined && args.rollback !== null && args.rollback !== '') {
+    let payload;
+    try {
+      const file = path.resolve(String(args.rollback));
+      const changeSet = JSON.parse(fs.readFileSync(file, 'utf8'));
+      payload = Object.assign({ ok: true }, distillCandidates.buildRollbackChangeSet(pocketDir, changeSet));
+    } catch (error) {
+      payload = { ok: false, action: 'distill-rollback', code: error.code || 'INVALID_CHANGESET', error: error.message };
+    }
+    if (payload.ok && args.out) {
+      const outPath = path.resolve(String(args.out));
+      fs.writeFileSync(outPath, JSON.stringify(payload.changeSet, null, 2) + '\n', 'utf8');
+      payload.out = outPath;
+    }
+    return { content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }], isError: payload.ok === false };
+  }
+
+  if (args.candidates || args.propose) {
+    const kinds = typeof args.kinds === 'string' && args.kinds
+      ? args.kinds.split(',').map((item) => item.trim()).filter(Boolean)
+      : [];
+    let payload;
+    try {
+      const built = distillCandidates.buildDistillCandidates(pocketDir, {
+        kinds,
+        limit: args.limit === undefined ? undefined : intOption(args.limit, 20),
+      });
+      if (args.propose) {
+        if (args.candidate !== undefined && args.candidate !== null) {
+          const index = intOption(args.candidate, 0);
+          const candidate = built.candidates[index - 1];
+          if (!candidate) {
+            payload = {
+              ok: false, action: 'distill-propose', code: 'CANDIDATE_NOT_FOUND',
+              error: 'candidate ' + index + ' not found (1..' + built.candidates.length + ')',
+            };
+          } else {
+            const prepared = distillCandidates.prepareCandidateChangeSet(pocketDir, candidate, { changeId: 'candidate-' + index });
+            if (!prepared.ok) {
+              payload = { ok: false, action: 'distill-propose', candidateIndex: index, code: prepared.code, error: prepared.message };
+            } else {
+              payload = {
+                ok: true, action: 'distill-propose', candidateIndex: index,
+                baseMemoryDigest: built.baseMemoryDigest,
+                knowledgeLayerPresent: built.knowledgeLayerPresent,
+                changeSet: prepared.changeSet,
+                preview: prepared.preview,
+              };
+              if (args.out) {
+                const outPath = path.resolve(String(args.out));
+                fs.writeFileSync(outPath, JSON.stringify(prepared.changeSet, null, 2) + '\n', 'utf8');
+                payload.out = outPath;
+              }
+            }
+          }
+        } else if (args.out) {
+          payload = {
+            ok: false, action: 'distill-propose', code: 'CANDIDATE_REQUIRED',
+            error: 'out with propose needs candidate (1-based index); each candidate has its own ChangeSet',
+          };
+        } else {
+          const preparedAll = distillCandidates.prepareCandidateChangeSets(pocketDir, built.candidates);
+          if (!preparedAll.ok && preparedAll.code) {
+            payload = {
+              ok: false, action: 'distill-propose', code: preparedAll.code, error: preparedAll.message,
+              baseMemoryDigest: built.baseMemoryDigest,
+              knowledgeLayerPresent: built.knowledgeLayerPresent,
+              candidates: built.candidates,
+              proposals: [],
+            };
+          } else {
+            payload = {
+              ok: true, action: 'distill-propose',
+              baseMemoryDigest: built.baseMemoryDigest,
+              knowledgeLayerPresent: built.knowledgeLayerPresent,
+              proposals: preparedAll.proposals,
+            };
+          }
+        }
+      } else {
+        payload = {
+          ok: true, action: 'distill-candidates',
+          baseMemoryDigest: built.baseMemoryDigest,
+          knowledgeLayerPresent: built.knowledgeLayerPresent,
+          candidates: built.candidates,
+        };
+        if (args.out) {
+          const outPath = path.resolve(String(args.out));
+          fs.writeFileSync(outPath, JSON.stringify({
+            schema: distillCandidates.CANDIDATE_SCHEMA,
+            baseMemoryDigest: built.baseMemoryDigest,
+            candidates: built.candidates,
+          }, null, 2) + '\n', 'utf8');
+          payload.out = outPath;
+        }
+      }
+    } catch (error) {
+      payload = {
+        ok: false,
+        action: args.propose ? 'distill-propose' : 'distill-candidates',
+        code: error.code || 'INVALID_CANDIDATE',
+        error: error.message,
+      };
+    }
+    return { content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }], isError: payload.ok === false };
+  }
+
   const dryRun = !!args.dryRun;
   const recentKeep = intOption(args.recentKeep, undefined);
   const knowledge = !!args.knowledge || !!args.apply;

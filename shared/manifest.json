@@ -35,6 +35,8 @@
     "graph-store-bridge.js",
     "graph-retrieval.js",
     "context-capsule.js",
+    "distill-candidate.js",
+    "file-relations.js",
     "graph-receipt.js",
     "derive-blocks.js",
     "projection-kernel.js",
@@ -178,6 +180,14 @@
       "lang/lib"
     ],
     "context-capsule.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "distill-candidate.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "file-relations.js": [
       "lib",
       "lang/lib"
     ],

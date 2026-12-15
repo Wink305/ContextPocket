@@ -76,3 +76,41 @@
 
 账本条目额外带 `ledgerVersion`、`sourceDigest`（它所投影的那份 Markdown 的哈希）
 与 `derivedAt`。三者任一变化，账本整体重建，不做局部修补。
+
+## 6. 最低依据（3.9 M3 口径）
+
+| 关系 | 含义 | 最低依据 |
+|---|---|---|
+| `documents` | 文档描述文件或模块 | 显式文档声明或明确路径绑定 |
+| `tests` | 测试针对实现或结论 | 显式 Attachment / 测试声明；**不等于通过** |
+| `configures` | 配置影响模块 | 显式声明或确定性配置引用 |
+| `generated-from` | 产物来自源文件 | 构建声明或显式映射 |
+| `depends-on` | 文件级依赖 | 可确定的静态引用或显式声明 |
+| `affects` | 事件 / 结论影响文件 | 沿用图内显式依据 |
+| `owns` | 模块负责某类规则或记忆 | 人工 / ADR 显式声明（只接受 `explicit`） |
+
+- 只有 `explicit` / `structural` 可以成为 `confirmed`；`lexical` / `semantic`
+  永远只能是 `proposed`（`BASIS_TOO_WEAK`）。
+- `owns` 的 `basis` 低于 `explicit` 时拒绝（`BASIS_BELOW_MINIMUM`）。
+- 路径共现、同名、同标签、BM25 或向量相似只能形成候选，不能直接成为上表的确认关系。
+- `tests` 关系不表示测试通过；`generated-from` 不表示产物当前最新；`depends-on`
+  不自动推出业务因果。
+- `evidenceStrength`、`pinPolicy`、`confirmedBy` 属于投影 / 账本视图（M4），
+  不写进 `relation-source/v1` 的 10 字段白名单；它们由关系类型与 `basis` 推导，
+  不由关系类型自动升级。
+
+### 6.1 Quan 单口袋派生（3.9 M3）
+
+实现：`shared/file-relations.js`（`validateRelation` / `deriveFileRelations`），
+CLI 与 MCP 共用同一份派生（`graph relations` / `context_pocket_graph` 的
+`action: "relations"`）。当前自动派生的关系：
+
+| 来源 | 关系 | basis | status |
+|---|---|---|---|
+| T-block Action 里列出的文件 | `affects`（event → file） | `structural` | `confirmed` |
+| T-block `### Attachments` 的 `test:<path>` 声明 + 同轮 Action 文件 | `tests`（file → file） | `structural` | `confirmed` |
+| 已知文件里的相对 `require` / `import` 静态引用 | `depends-on`（file → file） | `structural` | `confirmed` |
+| 测试文件与实现文件同名（路径形状） | `tests`（file → file） | `lexical` | `proposed` |
+
+`documents` / `configures` / `generated-from` / `owns` 先由契约校验接受；
+显式关系源与跨口袋账本在 M4 接入，不在 M3 伪造派生规则。

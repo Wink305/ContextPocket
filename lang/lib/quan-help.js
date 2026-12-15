@@ -44,7 +44,7 @@ const HELP_GROUPS = [
       ['preflight', 'Pre-work gate: working tree + memory quality + context contract from one snapshot (optional task argument)'],
       ['contract verify <file>', 'Verify the embedded receipt of a .ctxpack.md against the current snapshot'],
       ['why <file>', 'Reverse lookup; --expand follows related graph nodes'],
-      ['graph', 'Node Graph v3: show / path / impact analysis / timeline / diff / lint / stats / merkle; rebuild and verify cover both the legacy JSONL and the 3.8 store cache'],
+      ['graph', 'Node Graph v3: show / path / impact analysis / timeline / diff / lint / stats / merkle / relations; rebuild and verify cover both the legacy JSONL and the 3.8 store cache'],
       ['policy', 'Evaluate declarative project rules from policy.md (satisfied / violated / unknown); --init writes a starter file'],
       ['scenario', 'Compare work-contract results for isolated scenario branches; never writes memory or Git'],
       ['memory-diagnostics', 'Find stale sources, orphan references, duplicates and conflicts; --propose creates a reviewable ChangeSet'],
@@ -70,7 +70,7 @@ const HELP_GROUPS = [
     group: 'Long-term memory commands',
     commands: [
       ['index', 'Build/refresh the search index (--rebuild to force)'],
-      ['distill', 'Distill old turns into a digest report; --knowledge/--apply promotes K notes (--dry-run, --recent-keep)'],
+      ['distill', 'Distill old turns into a digest report; --knowledge/--apply promotes K notes; --candidates/--propose/--rollback review file relations (--dry-run, --recent-keep)'],
       ['import', 'Import past agent sessions as T-blocks (claude-code/codex)'],
       ['merge', 'Merge another pocket: turns + ADRs + requirements + red lines + prefs (--from)'],
       ['hub', 'Cross-project registry + read-only search + global prefs (~/.contextpocket)'],
@@ -441,6 +441,7 @@ const COMMAND_HELP = {
          context-pocket-quan graph active-at <epoch-day|YYYY-MM-DD> [--limit N]
          context-pocket-quan graph conflicts [--limit N]
          context-pocket-quan graph orphans [--limit N]
+         context-pocket-quan graph relations [--type <name>] [--status <state>] [--basis <name>]
 
   Show the link graph derived from log.md / log-archive.md /
   decisions.md / requirements.md / code-map.md: turns, files, ADRs,
@@ -485,10 +486,22 @@ const COMMAND_HELP = {
   compares the cache root with a fresh derivation (exit 1 on any
   inconsistency, including a segment and manifest edited together).
 
+  "graph relations" derives relation-source/v1 file relations from the
+  current pocket (read-only, never writes): affects (T-block Action file ->
+  event), tests (test:<path> attachments in the same turn, or same-name
+  test/impl pairs as lexical proposals), and depends-on (relative require/
+  import between known source files). Every relation carries a basis:
+  explicit / structural may be confirmed; lexical / semantic can only be
+  proposed. A declared tests relation does NOT mean the test passed.
+
   Options:
     --type <name>  Only edges of one type: modifies / mentions /
                    references / decided-in / supersedes / last-changed /
                    tagged / opened-in / completed-in / implements
+                   (with relations: documents / tests / configures /
+                   generated-from / depends-on / affects / owns)
+    --status <s>   With relations: proposed / confirmed / stale / retracted
+    --basis <b>    With relations: explicit / structural / lexical / semantic
     --explain      With impact: grouped, evidence-backed impact report
     --proof <id>   With merkle: inclusion proof for one node id
     --absent <id>  With merkle: exclusion proof for one node id
@@ -839,6 +852,9 @@ const COMMAND_HELP = {
   "distill": { argv: ["distill"], text: `
   Usage: context-pocket-quan distill [--dry-run] [--recent-keep <N>]
          context-pocket-quan distill --knowledge [--apply [--activate]]
+         context-pocket-quan distill --candidates [--kinds <list>] [--limit <N>] [--out <file>]
+         context-pocket-quan distill --candidates --propose [--candidate <n>] [--out <file>]
+         context-pocket-quan distill --rollback <changeset.json> [--out <file>]
 
   Scan log-archive.md (plus old turns in log.md) and extract content worth
   promoting back into the living docs: decisions, pitfalls, preferences and
@@ -852,6 +868,16 @@ const COMMAND_HELP = {
   explicitly promotes validated drafts to active. Without --apply, nothing
   is written to knowledge.md.
 
+  With --candidates, build distill-candidate/v1 previews (repeated decisions
+  or pitfalls across turns, ADR Supersedes lineage, ADR -> deciding turn).
+  This is read-only: nothing is written unless --out names a file, and a
+  candidate without sources can only be draft. --propose turns a candidate
+  (1-based --candidate <n>, or all when omitted) into a single ChangeSet on
+  knowledge.md; knowledge.md is NEVER created automatically — a missing
+  knowledge layer returns KNOWLEDGE_LAYER_MISSING. Approve the ChangeSet with
+  "review --changeset <file> --apply --approve <id>". --rollback builds the
+  reverse ChangeSet for an applied candidate ChangeSet; apply it the same way.
+
   Options:
     --dry-run         Report counts only, don't write digest or knowledge
     --recent-keep <N> Override how many recent T-blocks count as "new"
@@ -860,6 +886,12 @@ const COMMAND_HELP = {
     --activate        Promote validated drafts to active (requires --apply)
     --kinds <list>    Filter K kinds: concept, decision, how-to, pitfall, reference
     --min-sources <N> Only keep K candidates with at least N sources (default 1)
+    --candidates      Build distill-candidate/v1 previews (read-only)
+    --propose         With --candidates: prepare ChangeSet(s) on knowledge.md
+    --candidate <n>   1-based candidate index for --propose
+    --out <file>      Write candidates JSON or the proposed ChangeSet to a file
+    --rollback <file> Build the reverse ChangeSet for an applied ChangeSet
+    --limit <N>       Max candidates to return (default 20)
     --dir <path>      Project directory
 ` },
   "import": { argv: ["import"], text: `
@@ -1067,7 +1099,7 @@ const TOOL_DESCRIPTIONS = {
   context_pocket_contract_verify: `Verify that a .ctxpack.md still describes the current snapshot. Checks the embedded contextpocket-receipt/v1 block, bodySha256 against the Markdown body, the memory digest, Git HEAD, and the hash of every in-scope repo file. Scope is explicit rather than guessed: memory = every Markdown file in the pocket, files = repo files directly affected by the constraints in the receipt; working-tree changes outside that scope are reported but do not invalidate the receipt. Returns valid=false, verdict=STOP and reasonCodes INVALID_RECEIPT / STALE_SNAPSHOT / STALE_EVIDENCE when the receipt no longer holds. A receipt proves completeness and drift, not that the memory is objectively true; it is not a signature or identity system.`,
   context_pocket_why: `Reverse lookup: which T-blocks mentioned this file path? Inspired by ThoughtDAG why_file/why_check. Searches every section of every turn, archived turns included. Each hit carries evidence: "changed" when the path is in that turn's Action section, "mentioned" when it only appears elsewhere (Uncertain / Attachments / Conflicts / Pitfalls) — which is NOT a record of changing the file. "changed" hits come first, then "mentioned", newest first inside each group. Set expand=1..3 to append related graph nodes; asOf filters those graph facts to the requested T-id and requires expand.`,
   context_pocket_check_conflicts: `Scan for conflicts across 6 dimensions: tech stack, requirements, ADRs, style, deployment, and 🔒 absolute. Three severity levels: critical / warning / info.`,
-  context_pocket_graph: `Inspect the derived graph or run Node Graph v3 queries with action=show/path/impact/timeline/diff/lint. Query actions are read-only; impact traversal is bounded and reports truncation. Set explain=true with impact to return an evidence-linked impact analysis: affected claims, decisions to re-review, test evidence at risk, and evidence gaps. Actions deps-of/evidence-for/claims-by-file/tests-for-claim/active-at/conflicts/orphans run the 3.9 Query IR named queries over the full-scan-reference path (nodeId/target for the node, path/target for a file, asOf epoch-day or YYYY-MM-DD for active-at; maxNodes/maxVisited/limit bound the run and truncation is reported). Hypothesis and Impact nodes appear only in scenario-analysis overlays, never in the real graph. The graph is derived from Markdown and can be rebuilt. Two caches coexist during 3.8: legacy assets/graph.jsonl backs action=view and search expansion; the 3.8 store assets/graph/ backs action=show/path/impact/lint (fresh read, stale heal, missing derive without writing). action=rebuild writes both. action=verify checks both caches; with deep=true it also recomputes leaves and compares the cache root with a fresh derivation. action=stats and action=merkle derive from Markdown and write nothing; merkle accepts proof or absent for one nodeId.`,
+  context_pocket_graph: `Inspect the derived graph or run Node Graph v3 queries with action=show/path/impact/timeline/diff/lint. Query actions are read-only; impact traversal is bounded and reports truncation. Set explain=true with impact to return an evidence-linked impact analysis: affected claims, decisions to re-review, test evidence at risk, and evidence gaps. Actions deps-of/evidence-for/claims-by-file/tests-for-claim/active-at/conflicts/orphans run the 3.9 Query IR named queries over the full-scan-reference path (nodeId/target for the node, path/target for a file, asOf epoch-day or YYYY-MM-DD for active-at; maxNodes/maxVisited/limit bound the run and truncation is reported). action=relations derives relation-source/v1 file relations (affects / tests / depends-on; relationType/relationStatus/relationBasis filter) — read-only, never writes; weak lexical/semantic basis can only be proposed, and a declared tests relation does not mean the test passed. Hypothesis and Impact nodes appear only in scenario-analysis overlays, never in the real graph. The graph is derived from Markdown and can be rebuilt. Two caches coexist during 3.8: legacy assets/graph.jsonl backs action=view and search expansion; the 3.8 store assets/graph/ backs action=show/path/impact/lint (fresh read, stale heal, missing derive without writing). action=rebuild writes both. action=verify checks both caches; with deep=true it also recomputes leaves and compares the cache root with a fresh derivation. action=stats and action=merkle derive from Markdown and write nothing; merkle accepts proof or absent for one nodeId.`,
   context_pocket_policy: `Evaluate declarative project rules in ContextPocket/policy.md. Rules are data, not executable code. Each rule returns satisfied, violated or unknown; insufficient evidence is reported as unknown. Read-only unless init=true, which creates policy.md only when absent. Returns isError=true when a blocking rule is violated; strict=true also fails on warning-level violations.`,
   context_pocket_scenario: `Compare work-contract results for alternative memory scenarios. Pass a scenario object or scenarioPath to a JSON file. Each branch runs against a temporary copy of the pocket; it cannot modify the real pocket or Git history. Mutations are data-only text edits to root Markdown files; no scripts are executed. The report includes verdict changes, reason codes and linked impact analysis. Hypothetical graph nodes are kept out of the real graph.`,
   context_pocket_memory_diagnostics: `Find stale sources, orphan references, duplicate notes and conflicting conclusions. The scan is read-only. Set propose=true to create a reviewable ChangeSet for safe textual corrections; out=<path> writes the proposal JSON. Applying it requires explicit approvedIds, rechecks base hashes, verifies the pocket, and rolls back if new errors appear. Findings without a safe correction are returned for manual review.`,
@@ -1088,7 +1120,7 @@ const TOOL_DESCRIPTIONS = {
   context_pocket_install_hook: `Install a git pre-commit hook (v3: three-step). Step 0 skips the checks when the repo has no ContextPocket/ directory, so installing the hook before bootstrap never blocks every commit. Step 1 runs context-pocket-quan sync --auto to auto-fill missed T-blocks from staged changes. Step 2 runs context-pocket-quan verify --quiet; blocks commit only if verify finds errors (warnings allow). Upgrades an older hook automatically.`,
   context_pocket_uninstall_hook: `Uninstall the ContextPocket pre-commit hook. If other hook content exists, only removes the ContextPocket section.`,
   context_pocket_index: `Build or refresh the derived search index (T-blocks + ADRs + requirements + preferences) at ContextPocket/assets/search-index.json. Markdown files remain the source of truth; the index is a cache that auto-refreshes on search, so this tool is mostly for forcing a rebuild after bulk edits or imports.`,
-  context_pocket_distill: `Distill old content: scan log-archive.md plus old turns in log.md and extract candidate decisions / pitfalls / preferences / open ❓ items worth promoting back into the living docs (decisions.md / state.md / preferences.md). Writes a digest report ContextPocket/digest-<date>.md. With knowledge=true it also builds K candidates; apply=true writes them to ContextPocket/knowledge.md as draft, and activate=true explicitly promotes validated drafts to active (never automatic). Without apply nothing is written to knowledge.md.`,
+  context_pocket_distill: `Distill old content: scan log-archive.md plus old turns in log.md and extract candidate decisions / pitfalls / preferences / open ❓ items worth promoting back into the living docs (decisions.md / state.md / preferences.md). Writes a digest report ContextPocket/digest-<date>.md. With knowledge=true it also builds K candidates; apply=true writes them to ContextPocket/knowledge.md as draft, and activate=true explicitly promotes validated drafts to active (never automatic). Without apply nothing is written to knowledge.md. With candidates=true it builds distill-candidate/v1 previews (read-only; out=<path> writes the JSON, sources-less candidates are draft-only); propose=true prepares single ChangeSet(s) on knowledge.md for review --changeset --apply --approve, and returns KNOWLEDGE_LAYER_MISSING when knowledge.md does not exist (never auto-created). candidate=<n> selects one 1-based candidate for propose; rollback=<path> builds the reverse ChangeSet for an applied ChangeSet.`,
   context_pocket_import: `Import past agent conversation sessions (claude-code / codex JSONL, auto-detected) as [imported] T-blocks. T numbers continue from the current latest. Useful when enabling ContextPocket on a project that already has agent history.`,
   context_pocket_merge: `Merge another pocket (another machine / clone / agent) into this one. The source is read-only. Merges log.md turns (renumbered), ADRs, requirements, absolute 🔒 red lines, and non-conflicting preferences; state.md / code-map.md / conflicts go to ContextPocket/merge-<date>.md for review. Content fingerprints ignore T/ADR/R numbers, so re-running the same source only adds what is new. log-archive.md is skipped unless includeArchive=true. Rolls back if verify gets worse.`,
   context_pocket_hub: `User-level memory hub at ~/.contextpocket/hub.json (redirect the folder with the CONTEXTPOCKET_HOME env var to share it across machines). Actions: list registered projects (default), search <keyword> (read-only, grouped by project; never writes indexes or hub.json), set/get global preferences, merge a registered project into the current one by name (project + optional dryRun/includeArchive; same semantics as context_pocket_merge), or unregister a project. The hub is a registry plus a read-only cross-project search entry — project data never leaves its own ContextPocket/ unless merge is explicitly invoked.`,

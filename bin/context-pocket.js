@@ -85,6 +85,8 @@ const { installPreCommitHook, uninstallPreCommitHook } = require('../lib/hooks')
 const { sync: syncPocket } = require('../lib/sync');
 const { buildIndex } = require('../lib/indexer');
 const { distill } = require('../lib/distill');
+const distillCandidates = require('../lib/distill-candidate');
+const { deriveFileRelations } = require('../lib/file-relations');
 const { importSession } = require('../lib/importer');
 const { toList, textOption, sectionFields, turnFields, hasAnySection, stateUpdateFields } = require('../lib/fields');
 const { describeWhen, describeWhenLine } = require('../lib/when');
@@ -116,10 +118,10 @@ const {
 //   --gist -weird        → gist 的值是 "-weird"（旧实现把它当新 flag，值丢失）
 //   --key --value        → key 是布尔 true，不会被误喂下一个 flag
 const VALUE_OPTIONS = new Set([
-  'action', 'append-summary', 'approve', 'attachments', 'author', 'changeset', 'commits', 'conflicts', 'consequences',
+  'action', 'append-summary', 'approve', 'attachments', 'author', 'basis', 'candidate', 'changeset', 'commits', 'conflicts', 'consequences',
   'context', 'decision', 'decisions', 'dir', 'drift-last-n', 'f', 'file', 'file-path',
   'expand',   'from', 'gist', 'id', 'impl', 'key', 'keyword', 'keep-last', 'language', 'last-n', 'limit', 'max-chars', 'max-tokens', 'diff-base', 'edition-mode',
-  'mode', 'next-step', 'offset', 'options', 'pitfall', 'pitfalls', 'preferences', 'project-type', 'rank', 'recent-keep', 'source', 'claim', 'ttl', 'depth', 'max-nodes', 'max-visited', 'as-of', 'scope', 'contract-a', 'contract-b',
+  'mode', 'next-step', 'offset', 'options', 'pitfall', 'pitfalls', 'preferences', 'project-type', 'rank', 'recent-keep', 'rollback', 'source', 'claim', 'ttl', 'depth', 'max-nodes', 'max-visited', 'as-of', 'scope', 'contract-a', 'contract-b',
   'base-snapshot', 'author', 'plan-id', 'base-snapshot-hash', 'scenario', 'now',
   'since', 'status', 'summary', 'supersedes', 't', 't-a', 't-b', 't-id', 'tags', 'task', 'text', 'title', 'to', 'truncate', 'type', 'uncertain',
   'until', 'user', 'value', 'when', 'gitignore', 'out', 'hard-budget-ratio',
@@ -128,7 +130,7 @@ const VALUE_OPTIONS = new Set([
 // 纯开关型选项：绝不吞掉后面的裸词（旧实现会把 `--quiet rebuild` 里的
 // "rebuild" 当成 quiet 的值，导致开关失效）
 const BOOL_OPTIONS = new Set([
-  'apply-refs', 'apply', 'auto', 'auto-suggest', 'diff', 'drift', 'dry-run', 'force', 'full', 'help', 'h', 'include-archive', 'interactive', 'json', 'list', 'list-only', 'no-conflict-check', 'no-hub', 'no-index', 'semantic',
+  'apply-refs', 'apply', 'auto', 'auto-suggest', 'candidates', 'diff', 'drift', 'dry-run', 'force', 'full', 'help', 'h', 'include-archive', 'interactive', 'json', 'list', 'list-only', 'no-conflict-check', 'no-hub', 'no-index', 'semantic',
   'no-diff', 'quiet', 'read', 'rebuild', 'trust', 'check', 'audit', 'verify', 'version', 'v', 'with-context', 'contract', 'capsule',
   'explain', 'propose', 'strict', 'init',
 ]);
@@ -146,7 +148,7 @@ const SUBCOMMANDS_BY_COMMAND = {
   'code-map': ['update'],
   codemap: ['update'],
   graph: ['rebuild', 'verify', 'show', 'path', 'impact', 'timeline', 'diff', 'lint', 'stats', 'merkle',
-    'deps-of', 'evidence-for', 'claims-by-file', 'tests-for-claim', 'active-at', 'conflicts', 'orphans'],
+    'deps-of', 'evidence-for', 'claims-by-file', 'tests-for-claim', 'active-at', 'conflicts', 'orphans', 'relations'],
   intent: ['open', 'list', 'close'],
   contract: ['verify'],
 };
@@ -1735,6 +1737,27 @@ function cmdGraph(options, sub, positional) {
     return;
   }
 
+  // ---- graph relations：3.9 M3 文件关系（relation-source/v1，只读派生）----
+  if (sub === 'relations') {
+    const filters = {};
+    if (options.type !== undefined) filters.type = String(options.type);
+    if (options.status !== undefined) filters.status = String(options.status);
+    if (options.basis !== undefined) filters.basis = String(options.basis);
+    let result;
+    try {
+      result = deriveFileRelations(pocketDir, filters);
+    } catch (error) {
+      const code = error.code || 'INVALID_RELATION_FILTER';
+      if (options.json) emitJson({ ok: false, action: 'relations', code, error: error.message }, 1);
+      console.error(colorize('\n  ❌ Error:', 'red') + ' ' + error.message + '\n');
+      process.exit(1);
+    }
+    result = Object.assign({ ok: true, action: 'relations' }, result);
+    if (options.json) emitJson(result, 0);
+    console.log(JSON.stringify(result, null, 2));
+    return;
+  }
+
   // ---- graph 七查询：Query IR 命名查询只读子动作（3.9 M2）----
   // 与 MCP context_pocket_graph 的同名 action 共用 graphQuery.runNamedQuery，
   // 结果恒为 full-scan-reference 真值；参数/预算沿用既有 --max-nodes/--limit 形状。
@@ -3291,6 +3314,186 @@ function cmdIndex(options) {
 function cmdDistill(options) {
   const pocketDir = ensurePocket(options);
   const dryRun = !!options['dry-run'];
+
+  const distillFail = (action, code, message) => {
+    if (options.json) emitJson({ ok: false, action, code, error: message }, 1);
+    console.error(colorize('\n  ❌ Error:', 'red') + ' ' + message + '\n');
+    process.exit(1);
+  };
+
+  // ---- 3.9 M3：Distill Candidate 预览 / ChangeSet 提案 / 回滚 ----
+  // 只读：未批准不落盘；knowledge.md 不存在时不创建知识层；写回走 ChangeSet。
+  if (options.rollback !== undefined) {
+    const rollbackFile = options.rollback === true ? '' : String(options.rollback);
+    if (!rollbackFile) distillFail('distill-rollback', 'INVALID_OPTION', 'distill: --rollback needs a ChangeSet JSON path');
+    let result;
+    try {
+      const changeSet = JSON.parse(fs.readFileSync(path.resolve(rollbackFile), 'utf8'));
+      result = distillCandidates.buildRollbackChangeSet(pocketDir, changeSet);
+    } catch (error) {
+      distillFail('distill-rollback', error.code || 'INVALID_CHANGESET', error.message);
+    }
+    let outPath = null;
+    if (options.out) {
+      outPath = path.resolve(String(options.out));
+      fs.writeFileSync(outPath, JSON.stringify(result.changeSet, null, 2) + '\n', 'utf8');
+    }
+    const payload = Object.assign({ ok: true }, result);
+    if (outPath) payload.out = outPath;
+    if (options.json) {
+      emitJson(payload, 0);
+      return;
+    }
+    console.log('');
+    console.log(colorize('  ContextPocket · Distill rollback', 'bold'));
+    console.log(`  Reverse ChangeSet ${result.changeSet.id} · ${result.changeSet.changes.length} change(s) · ready: ${result.preview.ready}`);
+    for (const status of result.preview.statuses) {
+      console.log(`    - ${status.id} · ${status.file} · ${status.status}${status.reason ? ' (' + status.reason + ')' : ''}`);
+    }
+    console.log('');
+    console.log(colorize('  Nothing has been written. Apply with:', 'dim'));
+    console.log('    context-pocket-quan review --changeset ' + (outPath || '<file>') +
+      ' --apply --approve ' + result.changeSet.changes.map((change) => change.id).join(','));
+    console.log('');
+    return;
+  }
+
+  if (options.candidates) {
+    const kindsRaw = textOption(options, 'kinds');
+    const kinds = kindsRaw ? kindsRaw.split(',').map((item) => item.trim()).filter(Boolean) : [];
+    const limit = options.limit === undefined ? undefined : intOption(options.limit, 20);
+    let built;
+    try {
+      built = distillCandidates.buildDistillCandidates(pocketDir, { kinds, limit });
+    } catch (error) {
+      distillFail('distill-candidates', error.code || 'INVALID_CANDIDATE', error.message);
+    }
+
+    if (options.propose) {
+      const hasIndex = options.candidate !== undefined && options.candidate !== true;
+      if (hasIndex) {
+        const index = intOption(options.candidate, 0);
+        const candidate = built.candidates[index - 1];
+        if (!candidate) {
+          distillFail('distill-propose', 'CANDIDATE_NOT_FOUND',
+            'distill: candidate ' + index + ' not found (1..' + built.candidates.length + ')');
+        }
+        const prepared = distillCandidates.prepareCandidateChangeSet(pocketDir, candidate, { changeId: 'candidate-' + index });
+        if (!prepared.ok) distillFail('distill-propose', prepared.code, prepared.message);
+        let outPath = null;
+        if (options.out) {
+          outPath = path.resolve(String(options.out));
+          fs.writeFileSync(outPath, JSON.stringify(prepared.changeSet, null, 2) + '\n', 'utf8');
+        }
+        const payload = {
+          ok: true,
+          action: 'distill-propose',
+          candidateIndex: index,
+          baseMemoryDigest: built.baseMemoryDigest,
+          knowledgeLayerPresent: built.knowledgeLayerPresent,
+          changeSet: prepared.changeSet,
+          preview: prepared.preview,
+        };
+        if (outPath) payload.out = outPath;
+        if (options.json) {
+          emitJson(payload, 0);
+          return;
+        }
+        console.log('');
+        console.log(colorize('  ContextPocket · Distill Candidate ChangeSet', 'bold'));
+        console.log(`  ChangeSet ${prepared.changeSet.id} · ${prepared.changeSet.changes.length} change(s) · ready: ${prepared.preview.ready}`);
+        for (const status of prepared.preview.statuses) {
+          console.log(`    - ${status.id} · ${status.file} · ${status.status}${status.reason ? ' (' + status.reason + ')' : ''}`);
+        }
+        console.log('');
+        console.log(colorize('  Nothing has been written. Apply with:', 'dim'));
+        console.log('    context-pocket-quan review --changeset ' + (outPath || '<file>') +
+          ' --apply --approve ' + prepared.changeSet.changes.map((change) => change.id).join(','));
+        console.log('');
+        return;
+      }
+      if (options.out) {
+        distillFail('distill-propose', 'CANDIDATE_REQUIRED',
+          'distill: --out with --propose needs --candidate <n> (each candidate has its own ChangeSet)');
+      }
+      const preparedAll = distillCandidates.prepareCandidateChangeSets(pocketDir, built.candidates);
+      if (!preparedAll.ok && preparedAll.code) {
+        if (options.json) {
+          emitJson({
+            ok: false,
+            action: 'distill-propose',
+            code: preparedAll.code,
+            error: preparedAll.message,
+            baseMemoryDigest: built.baseMemoryDigest,
+            knowledgeLayerPresent: built.knowledgeLayerPresent,
+            candidates: built.candidates,
+            proposals: [],
+          }, 1);
+          return;
+        }
+        console.error(colorize('\n  ❌ Error:', 'red') + ' ' + preparedAll.message + '\n');
+        process.exit(1);
+      }
+      const payload = {
+        ok: true,
+        action: 'distill-propose',
+        baseMemoryDigest: built.baseMemoryDigest,
+        knowledgeLayerPresent: built.knowledgeLayerPresent,
+        proposals: preparedAll.proposals,
+      };
+      if (options.json) {
+        emitJson(payload, 0);
+        return;
+      }
+      console.log('');
+      console.log(colorize('  ContextPocket · Distill Candidate proposals', 'bold'));
+      console.log(`  ${preparedAll.proposals.length} candidate(s) · nothing has been written`);
+      for (const proposal of preparedAll.proposals) {
+        const ready = proposal.ok ? 'ready: ' + proposal.preview.ready : proposal.code;
+        console.log(`    ${proposal.index}. [${proposal.kind} · ${proposal.proposedStatus}] ${proposal.title}`);
+        console.log(`       ChangeSet ${proposal.changeSet ? proposal.changeSet.id : '-'} · ${ready}`);
+      }
+      console.log('');
+      console.log(colorize('  Pick one and save its ChangeSet with --candidate <n> --out <file>, then apply via review --changeset.', 'dim'));
+      console.log('');
+      return;
+    }
+
+    let outPath = null;
+    if (options.out) {
+      outPath = path.resolve(String(options.out));
+      fs.writeFileSync(outPath, JSON.stringify({
+        schema: distillCandidates.CANDIDATE_SCHEMA,
+        baseMemoryDigest: built.baseMemoryDigest,
+        candidates: built.candidates,
+      }, null, 2) + '\n', 'utf8');
+    }
+    const payload = {
+      ok: true,
+      action: 'distill-candidates',
+      baseMemoryDigest: built.baseMemoryDigest,
+      knowledgeLayerPresent: built.knowledgeLayerPresent,
+      candidates: built.candidates,
+    };
+    if (outPath) payload.out = outPath;
+    if (options.json) {
+      emitJson(payload, 0);
+      return;
+    }
+    console.log('');
+    console.log(colorize('  ContextPocket · Distill Candidates (distill-candidate/v1)', 'bold'));
+    console.log(`  ${built.candidates.length} candidate(s) · knowledge layer: ${built.knowledgeLayerPresent ? 'present' : 'absent (never created automatically)'}`);
+    for (let index = 0; index < built.candidates.length; index++) {
+      const candidate = built.candidates[index];
+      console.log(`    ${index + 1}. [${candidate.kind} · ${candidate.proposedStatus}] ${candidate.title}`);
+      console.log(`       supports: ${candidate.supports.join(', ') || '-'} · sources: ${candidate.sources.length} anchor(s)`);
+    }
+    console.log('');
+    console.log(colorize('  Preview a ChangeSet with: distill --candidates --propose --candidate <n> [--out <file>]', 'dim'));
+    console.log('');
+    return;
+  }
+
   // --recent-keep 曾被 --help 承诺但从未传给 distill()，所以永远只用 config.recent_keep
   const recentKeep = options['recent-keep'] === undefined
     ? undefined

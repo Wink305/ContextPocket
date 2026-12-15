@@ -153,7 +153,10 @@ test('Lite metrics stay below the full package and exact T-id search skips unrel
     // 114 → 115：3.9 M2 Capsule lib/context-capsule.js 进包（生成 / 展开 / 校验）。
     // 两者都只多 lib/ 这一份：lang/lib 是 Yuan 的独立发行物，不在主包白名单里；
     // Xi 侧没有这两个模块，所以 Lite 文件数不动。
-    ['package files', litePack.files, mainPack.files, 35, 115],
+    // 115 → 117：3.9 M3 的 lib/file-relations.js（relation-source/v1 派生）与
+    // lib/distill-candidate.js（distill-candidate/v1 候选与 ChangeSet 提案）进包；
+    // 同样只多 lib/ 两份，Xi 与 Lite 不动。
+    ['package files', litePack.files, mainPack.files, 35, 117],
     ['cold-start module count', liteModules, mainModules, 20, null],
     // 475.4 / 82：README 收缩后是 453.9 / 77；新增 scripts/release.js（发版自动化）、
     // 3.0 转正文档、benchmark 脚本、shared/rank.js、shared/mcp-runtime.js、
@@ -223,7 +226,10 @@ test('Lite metrics stay below the full package and exact T-id search skips unrel
     // bin/context-pocket.js 的 --capsule 分支、mcp-server.js 的 capsule 动作、
     // lib/help.js 的用法与工具描述同步变长。文件数 113 → 115（只多 lib/ 两份），
     // Yuan 副本与 Xi 不进主包，Lite 侧基线不动。涨的是功能代码与注释，上调基线、不动容差。
-    ['package size kB', litePack.sizeKb, mainPack.sizeKb, 164.7, 649.2],
+    // 649.2 → 671.3：3.9 M3 —— lib/file-relations.js 与 lib/distill-candidate.js 进包，
+    // bin/context-pocket.js（distill 候选 / 回滚、graph relations）、mcp-server.js 与
+    // lib/help.js 同步变长；文件数 115 → 117，只多 lib/ 两份，Lite 侧基线不动。
+    ['package size kB', litePack.sizeKb, mainPack.sizeKb, 164.7, 671.3],
   ];
   for (const [label, liteValue, mainValue, expectedLite, expectedMain] of measured) {
     assert.ok(liteValue < mainValue, `${label}: Lite ${liteValue} must be below full ${mainValue}`);

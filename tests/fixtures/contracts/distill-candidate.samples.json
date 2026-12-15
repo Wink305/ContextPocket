@@ -1,0 +1,251 @@
+{
+  "schema": "distill-candidate/v1",
+  "note": "黄金样本：valid 零错误；invalid 必须命中声明错误码。重点是无来源只能 draft，以及 13 字段封闭白名单。",
+  "valid": [
+    {
+      "name": "active-with-two-sources",
+      "why": "同一决策在两条独立事件里重复确认，带锚点与快照摘要，可建议 active",
+      "doc": {
+        "schema": "distill-candidate/v1",
+        "kind": "decision",
+        "title": "倒排索引保留零依赖",
+        "summary": "检索层只用 Node 内置模块实现倒排索引，不引入第三方依赖。",
+        "sources": [
+          {
+            "pocket": "api",
+            "file": "log.md",
+            "block": "T1",
+            "eventId": "evt_0123456789abcdef0123456789abcdef",
+            "sourceHash": "sha256:6f1c2b0d1e5a4c3b2a1908f7e6d5c4b3a2918f7e6d5c4b3a2918f7e6d5c4b3a2"
+          },
+          {
+            "pocket": "api",
+            "file": "log.md",
+            "block": "T3",
+            "eventId": "evt_fedcba9876543210fedcba9876543210",
+            "sourceHash": "sha256:6f1c2b0d1e5a4c3b2a1908f7e6d5c4b3a2918f7e6d5c4b3a2918f7e6d5c4b3a2"
+          }
+        ],
+        "supports": ["T1", "T3"],
+        "refutes": [],
+        "files": ["src/index.js"],
+        "validity": { "from": "2026-11-03", "to": null },
+        "supersedes": [],
+        "conflicts": [],
+        "proposedStatus": "active",
+        "baseMemoryDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "name": "draft-without-sources",
+      "why": "没有合法来源的候选允许存在，但只能建议 draft",
+      "doc": {
+        "schema": "distill-candidate/v1",
+        "kind": "concept",
+        "title": "待确认的检索思路",
+        "summary": "还没有事件或文件能证明这条思路被真正采用。",
+        "sources": [],
+        "supports": [],
+        "refutes": [],
+        "files": [],
+        "validity": { "from": null, "to": null },
+        "supersedes": [],
+        "conflicts": [],
+        "proposedStatus": "draft",
+        "baseMemoryDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+    },
+    {
+      "name": "draft-with-one-source",
+      "why": "只有一个来源的坑点保持 draft，等审批后再决定是否晋升",
+      "doc": {
+        "schema": "distill-candidate/v1",
+        "kind": "pitfall",
+        "title": "窗口边界必须闭区间",
+        "summary": "recall 的 --since/--until 按闭区间处理，漏掉边界会少一轮。",
+        "sources": [
+          {
+            "pocket": "api",
+            "file": "log-archive.md",
+            "block": "T2",
+            "eventId": "evt_11111111111111111111111111111111",
+            "sourceHash": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          }
+        ],
+        "supports": ["T2"],
+        "refutes": [],
+        "files": ["src/window.js"],
+        "validity": { "from": "2026-11-02", "to": null },
+        "supersedes": [],
+        "conflicts": [],
+        "proposedStatus": "draft",
+        "baseMemoryDigest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "active-without-source",
+      "expect": "ACTIVE_WITHOUT_SOURCE",
+      "why": "无合法来源的文本读起来再通顺也只能是草稿",
+      "doc": {
+        "schema": "distill-candidate/v1",
+        "kind": "decision",
+        "title": "无来源决策",
+        "summary": "没有来源却想直接 active。",
+        "sources": [],
+        "supports": [],
+        "refutes": [],
+        "files": [],
+        "validity": { "from": null, "to": null },
+        "supersedes": [],
+        "conflicts": [],
+        "proposedStatus": "active",
+        "baseMemoryDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      }
+    },
+    {
+      "name": "unknown-kind",
+      "expect": "UNKNOWN_KIND",
+      "why": "kind 是封闭集合，不能自造 note",
+      "doc": {
+        "schema": "distill-candidate/v1",
+        "kind": "note",
+        "title": "自造类型",
+        "summary": "kind 不在五类里。",
+        "sources": [],
+        "supports": [],
+        "refutes": [],
+        "files": [],
+        "validity": { "from": null, "to": null },
+        "supersedes": [],
+        "conflicts": [],
+        "proposedStatus": "draft",
+        "baseMemoryDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      }
+    },
+    {
+      "name": "unknown-field",
+      "expect": "UNKNOWN_FIELD",
+      "why": "13 字段白名单之外多一个字段也不行",
+      "doc": {
+        "schema": "distill-candidate/v1",
+        "kind": "decision",
+        "title": "多字段",
+        "summary": "偷偷塞一个 confidence。",
+        "sources": [],
+        "supports": [],
+        "refutes": [],
+        "files": [],
+        "validity": { "from": null, "to": null },
+        "supersedes": [],
+        "conflicts": [],
+        "proposedStatus": "draft",
+        "baseMemoryDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "confidence": "confirmed"
+      }
+    },
+    {
+      "name": "bad-digest",
+      "expect": "INVALID_DIGEST",
+      "why": "baseMemoryDigest 必须是 sha256:<64 hex>",
+      "doc": {
+        "schema": "distill-candidate/v1",
+        "kind": "decision",
+        "title": "坏摘要",
+        "summary": "摘要格式不对。",
+        "sources": [],
+        "supports": [],
+        "refutes": [],
+        "files": [],
+        "validity": { "from": null, "to": null },
+        "supersedes": [],
+        "conflicts": [],
+        "proposedStatus": "draft",
+        "baseMemoryDigest": "sha256:xyz"
+      }
+    },
+    {
+      "name": "bad-source",
+      "expect": "INVALID_SOURCE",
+      "why": "sources 每条都必须满足 source-anchor/v1",
+      "doc": {
+        "schema": "distill-candidate/v1",
+        "kind": "decision",
+        "title": "坏锚点",
+        "summary": "锚点缺 sourceHash。",
+        "sources": [
+          { "pocket": "api", "file": "log.md", "block": "T1" }
+        ],
+        "supports": [],
+        "refutes": [],
+        "files": [],
+        "validity": { "from": null, "to": null },
+        "supersedes": [],
+        "conflicts": [],
+        "proposedStatus": "draft",
+        "baseMemoryDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      }
+    },
+    {
+      "name": "bad-validity",
+      "expect": "INVALID_VALIDITY",
+      "why": "日期只用 YYYY-MM-DD 或 null，不猜格式",
+      "doc": {
+        "schema": "distill-candidate/v1",
+        "kind": "decision",
+        "title": "坏日期",
+        "summary": "validity.from 不是 ISO 日期。",
+        "sources": [],
+        "supports": [],
+        "refutes": [],
+        "files": [],
+        "validity": { "from": "12/11/2026", "to": null },
+        "supersedes": [],
+        "conflicts": [],
+        "proposedStatus": "draft",
+        "baseMemoryDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      }
+    },
+    {
+      "name": "bad-status",
+      "expect": "UNKNOWN_STATUS",
+      "why": "proposedStatus 只能是 draft 或 active",
+      "doc": {
+        "schema": "distill-candidate/v1",
+        "kind": "decision",
+        "title": "坏状态",
+        "summary": "proposedStatus 写成了 confirmed。",
+        "sources": [],
+        "supports": [],
+        "refutes": [],
+        "files": [],
+        "validity": { "from": null, "to": null },
+        "supersedes": [],
+        "conflicts": [],
+        "proposedStatus": "confirmed",
+        "baseMemoryDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      }
+    },
+    {
+      "name": "bad-file-path",
+      "expect": "INVALID_FILE_PATH",
+      "why": "files 只收仓库相对 posix 路径",
+      "doc": {
+        "schema": "distill-candidate/v1",
+        "kind": "decision",
+        "title": "坏路径",
+        "summary": "files 里出现反斜杠与 ..。",
+        "sources": [],
+        "supports": [],
+        "refutes": [],
+        "files": ["..\\secret.js"],
+        "validity": { "from": null, "to": null },
+        "supersedes": [],
+        "conflicts": [],
+        "proposedStatus": "draft",
+        "baseMemoryDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      }
+    }
+  ]
+}

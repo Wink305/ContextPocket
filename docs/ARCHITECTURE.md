@@ -85,7 +85,7 @@ flowchart TD
 > 注意区分两个 `assets/`：仓库根 `assets/` 是项目品牌资源；**运行时图缓存**在每个口袋的
 > `ContextPocket/assets/graph/`（见 §7）。
 
-关键模块体量（2026-12-14 实测行数，写「这张图有多大」时用真实数字）：
+关键模块体量（2026-12-15 实测行数，写「这张图有多大」时用真实数字）：
 
 ```text
 shared/graph-primitives.js   963 行   规范化 + 字段表 + Merkle + 有界 BFS
@@ -96,7 +96,9 @@ shared/memory-snapshot.js    275 行   快照：Git + 源哈希 + memoryDigest
 shared/context-contract.js   846 行   预算 / 硬约束 / GO-ASK-STOP
 shared/graph-query.js       1021 行   Query IR 六阶段 + 八命名查询
 shared/graph-retrieval.js    452 行   locator / filters 快档（方案 A）
-shared/context-capsule.js    790 行   Capsule 生成 / 展开 / 双预算
+shared/context-capsule.js    791 行   Capsule 生成 / 展开 / 双预算
+shared/file-relations.js     452 行   relation-source/v1 校验与确定性派生
+shared/distill-candidate.js  604 行   distill-candidate/v1 候选 / ChangeSet 提案 / 回滚
 shared/links-core.js         707 行   legacy links 图（检索与回放）
 lang/lib/workspace-graph.js 1534 行   工作区图 v5（规范层 + 注记层）
 lang/lib/graph-query.js      401 行   show / path / impact / timeline / diff / lint
@@ -439,7 +441,7 @@ CRC 不符或解码越界（`E_CACHE_CORRUPT`）、计数不符、依赖表不�
 ### 9.1 Capsule：一次任务的有预算上下文（`context-capsule/v1`）
 
 规范件：`docs/contracts/context-capsule.v1.md` + `docs/contracts/source-anchor.v1.md`；实现：
-`shared/context-capsule.js`（790 行）。只有 `pack --capsule` / `capsule:true` 才走这条路，默认 `pack` 不变。
+`shared/context-capsule.js`（791 行）。只有 `pack --capsule` / `capsule:true` 才走这条路，默认 `pack` 不变。
 
 1. **七个区块、13 个顶层字段**：`hardConstraints` / `directEvidence` / `decisions` / `testsAndFiles` /
    `conflicts` / `gaps` / `omissions` + `schema` / `snapshot` / `query` / `budget` / `complete` / `planCounters`；
@@ -455,6 +457,28 @@ CRC 不符或解码越界（`E_CACHE_CORRUPT`）、计数不符、依赖表不�
 5. **失效与展开**：`expandCapsule` 先比 memory digest、`graphRoot` 与每个锚点的源哈希，任一不符抛
    `STALE_CAPSULE`；展开结果受同一双预算约束。派生数据失效后重建，不做增量修补。
 
+### 9.2 沉淀候选与文件关系（3.9 M3）
+
+规范件：`docs/contracts/distill-candidate.v1.md`、`docs/contracts/relation.v1.md` §6；实现：
+`shared/distill-candidate.js`（604 行）与 `shared/file-relations.js`（452 行）。
+
+1. **`distill-candidate/v1`**：13 字段封闭白名单；无合法来源只能 `draft`（`ACTIVE_WITHOUT_SOURCE`）。
+   确定性触发信号：同一决策 / 坑点在 ≥2 个独立事件重复确认、ADR `Supersedes` 谱系、ADR 与决定它的
+   T-block 来源链。候选只读，`--candidates` 不写任何文件。
+2. **审批复用 ChangeSet**：`distill --candidates --propose [--candidate <n>]` 生成只针对
+   `knowledge.md` 的 ChangeSet（`before` 为当前全文，`after` 追加 K 块并同步头部 `# Knowledge · K<n>`），
+   写回必须走 `review --changeset <file> --apply --approve <id>`；回滚由 `distill --rollback` 生成
+   反向 ChangeSet，同样走审批与哈希链账本。`knowledge.md` 不存在返回 `KNOWLEDGE_LAYER_MISSING`，
+   **知识层默认不创建**。
+3. **`relation-source/v1`**：10 字段白名单；7 类型（`documents/tests/configures/generated-from/
+   depends-on/affects/owns`）× 4 basis（`explicit/structural/lexical/semantic`）。`lexical` / `semantic`
+   永远只能 `proposed`（`BASIS_TOO_WEAK`）；`owns` 只接受 `explicit`，其余最低 `structural`
+   （`BASIS_BELOW_MINIMUM`）。
+4. **单口袋确定性派生**（`graph relations` / MCP `action=relations`）：Action 文件 → `affects`；
+   `### Attachments` 的 `test:<path>` + 同轮 Action 文件 → `tests`（声明≠通过）；已知源文件的相对
+   `require`/`import` → `depends-on`；同名测试/实现 → `tests` 但只 `lexical/proposed`。纯只读、
+   同快照字节稳定；`documents/configures/generated-from/owns` 留待 M4 显式源。
+
 ---
 
 ## 10. 三个版本怎么共用一套内核
@@ -466,7 +490,7 @@ CRC 不符或解码越界（`E_CACHE_CORRUPT`）、计数不符、依赖表不�
 | **xi 溪** | `lite/bin/context-pocket-lite.js` | 5 个核心 Markdown 文件；11 命令 / 11 工具；零磁盘缓存 | 独立精简实现，不参与主体同步 |
 | **hai 海** | 无 | 设计线，未实现 | `hai/` 仅 edition 与 README |
 
-- **shared 同步**：`scripts/sync-core.js` 按 `shared/manifest.json`（50 个文件）把共享内核同步到 `lib/` 与
+- **shared 同步**：`scripts/sync-core.js` 按 `shared/manifest.json`（54 个文件）把共享内核同步到 `lib/` 与
   `lang/lib/`；`event-id.js`、`files.js` 额外同步进 `lite/lib/`。`scripts/sync-yuan-quan.js` 锁 Quan 运行时
   模块、`help.js` / `modes.js`、入口与模板到 yuan。**不要手改 `lib/` 或 `lang/lib/` 里被同步的文件**；
   改了 `shared/` 要跑两个同步脚本。
