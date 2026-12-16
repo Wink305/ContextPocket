@@ -1,7 +1,7 @@
 {
   "edition": "quan",
   "package": "context-pocket-quan",
-  "family": "3.9.4",
+  "family": "3.9.5",
   "status": "stable",
   "dataFormat": "v2",
   "coreFiles": 10,

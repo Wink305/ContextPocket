@@ -1,6 +1,6 @@
 # ContextPocket 3.9 施工规划：精准记忆供给与可信关联
 
-> 状态：施工中，2026-12-16 更新（初版 2026-12-11）。M0–M4 已实现（M0–M3 收口于 3.9.4；M4 在 `develop`，待版本同步）；
+> 状态：施工中，2026-12-16 更新（初版 2026-12-11）。M0–M4 已收口（3.9.5，`develop`）；
 > M5 仍是规划；
 > 除已实现部分外，本文其余章节仍是计划，不表示功能已经实现。
 > 前置：3.8 完成提交、tag、GitHub Release 与远程 CI 闭环；3.9 功能不回塞到 3.8。
@@ -751,7 +751,7 @@ proposed --confirm--> confirmed --endpoint/declaration change--> stale
 - 稳定端点、Pin Policy、生命周期与派生账本；
 - 跨口袋查询、分口袋预算与映射测试。
 
-已实现（`develop`，2026-12-16）：
+已实现（3.9.5，2026-12-16）：
 
 - 契约 `docs/contracts/relation.v1.md` §7–§8（`knowledge/relations.md` 固定块、`relation-ledger/v1`、
   稳定端点、Pin Policy 映射、生命周期与写入审批）与 `docs/contracts/workspace-retrieval.v1.md`，

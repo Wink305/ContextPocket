@@ -4,7 +4,7 @@
 
 [主产品说明](../README.zh-CN.md) · [Quan 更新日志](../CHANGELOG.md) · [Yuan 更新日志](CHANGELOG.md) · [Yuan Skill](SKILL.md)
 
-> Yuan 3.9 正在 `develop` 线开发（当前补丁版 3.9.4）；3.8 已随统一 Release `ContextPocket-3.8` 发布。项目不通过 npm 分发。请从[发布页](https://github.com/Wink305/ContextPocket/releases)下载归档，或在仓库 `lang/` 目录执行 `npm link`。
+> Yuan 3.9 正在 `develop` 线开发（当前补丁版 3.9.5）；3.8 已随统一 Release `ContextPocket-3.8` 发布。项目不通过 npm 分发。请从[发布页](https://github.com/Wink305/ContextPocket/releases)下载归档，或在仓库 `lang/` 目录执行 `npm link`。
 
 ## 适合什么工作
 
@@ -36,7 +36,7 @@ Yuan 有 12 个顶层命令组：11 个工作区命令组，加上 `pocket` 命�
 
 | 命令组 | 子命令 | 用途 |
 |---|---|---|
-| `workspace` | `init` / `add` / `remove` / `list` / `status` / `recall` / `knowledge` | 注册、检查、检索多个口袋；跨口袋 ID 必须限定 |
+| `workspace` | `init` / `add` / `remove` / `list` / `status` / `recall` / `knowledge` / `relations` / `query` | 注册、检查、检索多个口袋；跨口袋 ID 必须限定；显式关系与工作区检索 |
 | `map` | `update` / `view` / `verify` | 扫描 JS/TS/Python 文件与顶层符号，复用未变文件的地图结果 |
 | `context` | `build` / `explain` | 按预算汇总红线、事实、检索结果、repo map 与图邻居 |
 | `review` | — | 复核来源、主张谱系和变更集；`--check` 可作为质量门禁 |
@@ -61,6 +61,7 @@ Yuan 面向多个项目口袋和长期工作，提供：
 - **工作区回顾**：按时间范围汇总项目进展。
 - **PR / CI 摘取**：通过本机 GitHub CLI 将 PR 与 CI 摘要记录为有来源的项目事件。
 - **预算化上下文**：按优先级组合项目规则、事实和相关材料。
+- **显式关系与工作区检索**：`workspace relations` 管理 `knowledge/relations.md` 里的显式关系与可重建账本（写入默认预览，`--apply --approve` 才落盘，`stale` 只能显式 `rebind`）；`workspace query` 在各口袋复用 Quan 同名查询，只沿已确认的显式关系跨口袋扇出。
 
 Yuan 将 Quan 的单口袋功能与多口袋工作区能力组合在一起；Quan 仍适合单项目使用，Xi 则继续提供轻量只读接口。
 

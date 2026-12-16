@@ -1,6 +1,36 @@
 # ContextPocket 3.9 — 更新日志
 
-本文件记录 Quan 用户可见变更。3.9 是「精准记忆供给与可信关联」系列，3.9.4 是 `develop` 上的补丁版；**3.8 已通过统一 Release `ContextPocket-3.8` 发布，仍是最近一个已发布版本**，xi / quan / yuan 三个版本同批发放。3.9 系列定版以 release 分支与 GitHub Release 归档为准。本项目不发布到 npm registry，安装与分发以 GitHub Release 归档或 clone 为准（见根目录 README）。
+本文件记录 Quan 用户可见变更。3.9 是「精准记忆供给与可信关联」系列，3.9.5 是 `develop` 上的补丁版；**3.8 已通过统一 Release `ContextPocket-3.8` 发布，仍是最近一个已发布版本**，xi / quan / yuan 三个版本同批发放。3.9 系列定版以 release 分支与 GitHub Release 归档为准。本项目不发布到 npm registry，安装与分发以 GitHub Release 归档或 clone 为准（见根目录 README）。
+
+## [3.9.5] - 2026-12-16
+
+M4（Yuan 全功能接入与 Relation Ledger）收口。Yuan 先继承 Quan 全量能力与单口袋载荷，再增加工作区路由、显式关系源、稳定端点、Pin Policy 与派生账本。不新增命令名与 MCP 工具名，只扩展 `workspace` 的 `relations` / `query` action。
+
+### 契约（PLAN-3.9 §8）
+
+- **`relation-source/v1` 显式关系源**（`docs/contracts/relation.v1.md` §7）：`knowledge/relations.md` 固定 `## REL-<n>` 块 + 唯一 json 围栏，10 字段封闭白名单；按 REL 编号数值升序、确定性渲染；`supersedes` 指向旧块并把旧块置 `retracted`（历史保留）；只有显式批准写入才创建 `knowledge/`，只读命令不创建。
+- **`relation-ledger/v1` 派生账本**（`relation.v1.md` §8）：`.contextpocket/relation-ledger.json` 可删可重建；`ledgerVersion = sha256(规范 JSON(entries))`，`sourceDigest` 为关系源字节哈希（缺失为 `missing`）；删关系源时告警 `RELATION_SOURCE_MISSING`。
+- **`workspace-retrieval/v1`**（`docs/contracts/workspace-retrieval.v1.md`）：身份绑定各口袋 `graphRoot + sourceSnapshotHash + graph-retrieval/v1`、`annotationDigest` 与 `ledgerVersion`，`id = sha256(规范 JSON)`；黄金样本 `tests/fixtures/contracts/workspace-retrieval.samples.json` 由 `tests/contracts.js` 校验。
+
+### 关系源、稳定端点与生命周期（`lang/lib/relation-source.js`、`relation-ledger.js`、`workspace-relations.js`）
+
+- **稳定端点**：`workspace init` / `add` 分配 `ws_<16hex>` / `pkt_<16hex>` 并固化到清单；旧清单缺 ID 时按名称确定性派生；账本 `stableEndpoints` 用 `{workspace, pocket, nodeId, legacyId, contentHash, trustDomain}` 表达；`verify --deep` 报告重复 name / path / id。
+- **Pin Policy 由类型推导**：`existence`（documents / depends-on / owns）、`declaration`（tests / configures / generated-from）、`snapshot`（affects）；`content` 留待 3.10；显式传入冲突值报 `PIN_POLICY_FIXED`。`evidenceStrength`：`explicit` / `structural` 强，`lexical` / `semantic` 弱且只能 `proposed`。
+- **生命周期**：端点缺失 → `stale(ENDPOINT_MISSING)`；`snapshot` 内容漂移 → `SNAPSHOT_CHANGED`；`declaration` 证据锚点哈希漂移 → `DECLARATION_CHANGED`；**禁止 `stale → confirmed` 自动转换**，`confirm` 报 `STALE_REQUIRES_REBIND`，只能显式 `rebind` 生成 `supersedes` 新块并置旧块 `retracted`；`retracted` 为终态。
+- **写入闸门**：`add / confirm / retract / rebind` 默认只返回预览（含 `beforeDigest / afterDigest / markdown / willCreate`）；`--apply` 缺 `--approve` 报 `APPROVAL_REQUIRED`；`ledger --apply` 只刷新派生缓存。
+
+### 工作区检索（`lang/lib/workspace-retrieval.js`）
+
+- **单口袋载荷一致**：每个命中口袋直接调用 Quan `runNamedQuery`（含 `graph-retrieval/v1` 快档与 `plan.fallback` 回退），`perPocket` 业务载荷与 Quan 同名查询逐字一致，顶层只增加 `pocket / trustDomain / workspaceNodeKey / perPocket / crossPocket`。
+- **路由与歧义**：节点参数支持 `pocket:event:T1` / `pocket:T1` / `pocket:file:...`；未限定别名在多口袋命中报 `AMBIGUOUS_NODE` 并附候选，不自动选择；找不到报 `MISSING_NODE`。跨口袋可用 `deps-of` / `evidence-for` / `claims-by-file` / `conflicts` / `active-at`；`tests-for-claim` / `orphans` / `path` 保持单口袋（`UNSUPPORTED_QUERY`）。
+- **显式扇出**：只沿 `confirmed + explicit` 的跨口袋关系扩展；弱依据 / `proposed` 进 `crossPocket.skippedWeak`，`stale` / `retracted` 进 `skippedInactive`，`structural` 不扇出；扩展目标缺失进 `gaps`（`relation-endpoint-missing`）。
+- **分口袋预算**：`maxNodes / maxEdges / maxDepth / limit` 逐口袋传给 Quan；每口袋 `omissions` 带 `pocket` 汇总到总 `omissions`，工作区级合并 `limit` 截断标 `scope: "workspace"`；存在 `gaps` 或截断时 `complete` 为 `false`；合并按码点序，同快照字节稳定。
+
+### 入口、测试与工程
+
+- **入口不新增命令名 / 工具名**：CLI `workspace relations list|ledger|verify|add|confirm|retract|rebind` 与 `workspace query <named-query>`；MCP `context_pocket_workspace` 增 `action: "relations" | "query"` 及 `relationsAction / from / to / relationType / relationBasis / relationStatus / evidence / supersedes / approvedBy / validFrom / pinPolicy / approve / query / node / path / asOf / maxNodes / maxEdges / maxDepth`。Yuan 命令面仍 12 命令 / 48 工具。
+- 新增 `tests/workspace-relations.js`（8 条）与 `tests/workspace-retrieval.js`（6 条）；`tests/contracts.js` 增 `workspace-retrieval` 黄金样本校验。
+- 主包 117 文件 / 676.9 kB（较 3.9.4 基线 671.3 kB 多出的约 5.6 kB 来自本段 CHANGELOG；代码面只改 `lang/`）；`sync-core` 54 files / 117 copies、`sync-yuan-quan` 25 files；版本线由 3.9.4 推进到 3.9.5；`hai` 仍是规划版本，本轮无变更。
 
 ## [3.9.4] - 2026-12-15
 

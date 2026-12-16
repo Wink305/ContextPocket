@@ -70,11 +70,11 @@ test('Yuan Quan runtime mirror is checked by its deterministic sync script', () 
   assert.match(result, /sync-yuan-quan: ok/);
 });
 
-test('3.9.4 family: package names, version lines and installability are declared', () => {
+test('3.9.5 family: package names, version lines and installability are declared', () => {
   const editions = [
-    ['package.json', 'context-pocket-quan', 'stable', '3.9.4'],
-    ['lite/package.json', 'context-pocket-xi', 'stable', '3.9.4'],
-    ['lang/package.json', 'context-pocket-yuan', 'stable', '3.9.4'],
+    ['package.json', 'context-pocket-quan', 'stable', '3.9.5'],
+    ['lite/package.json', 'context-pocket-xi', 'stable', '3.9.5'],
+    ['lang/package.json', 'context-pocket-yuan', 'stable', '3.9.5'],
     ['hai/package.json', 'context-pocket-hai', 'planned', '3.8'],
   ];
 
@@ -110,7 +110,7 @@ test('3.9.4 family: package names, version lines and installability are declared
   }
 });
 
-test('3.9.4 family: install docs match the shipped bins and unpublished registry status', () => {
+test('3.9.5 family: install docs match the shipped bins and unpublished registry status', () => {
   const editions = [
     {
       pkg: 'package.json',

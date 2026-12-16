@@ -5,10 +5,10 @@
 [English](README.md) · [文档](docs/) · [更新日志](CHANGELOG.md) · [安全政策](SECURITY.md)
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](LICENSE)
-[![Version: 3.9.4](https://img.shields.io/badge/version-3.9.4-blueviolet.svg)](CHANGELOG.md)
+[![Version: 3.9.5](https://img.shields.io/badge/version-3.9.5-blueviolet.svg)](CHANGELOG.md)
 [![Pocket format: v2](https://img.shields.io/badge/pocket-v2-blue.svg)](docs/format-spec.md)
 
-> **3.9 是「精准记忆供给」系列（当前补丁版 3.9.4），在 `develop` 线开发；3.8 是最近一个已发布 tag（`ContextPocket-3.8`），xi / quan / yuan 三个版本同批发放。** 项目不通过 npm 分发，请从[发布页](https://github.com/Wink305/ContextPocket/releases)下载归档，或在本 checkout 执行 `npm link`。
+> **3.9 是「精准记忆供给」系列（当前补丁版 3.9.5），在 `develop` 线开发；3.8 是最近一个已发布 tag（`ContextPocket-3.8`），xi / quan / yuan 三个版本同批发放。** 项目不通过 npm 分发，请从[发布页](https://github.com/Wink305/ContextPocket/releases)下载归档，或在本 checkout 执行 `npm link`。
 
 ## 为什么需要 ContextPocket
 
@@ -23,6 +23,7 @@ AI 会话会遗忘，项目记忆不该属于某个聊天供应商、账号或�
 - **3.9 线（进行中）把 Xi 的读写路径做便宜、也做诚实。** `log append` 先做有界尾部检查再追加，不再重读整份日志；`recall` 只解析它要的那一块；全局读（`search` / `why` / 全量 `graph`）单遍流式扫过日志，不再整份摊开。每次扫描都会说明「扫完了没有」以及「哪段字节没扫」——「凑够结果」和「扫完所有候选」是两件事，而按全局分数排序就必须扫完全部候选。`graph --from <node>` 回答单个节点的一跳邻接，这是结构查询而不是相关性遍历：出入边都算，弱证据边照列并标记。MCP 进程内按口袋复用一份解析结果，键是内容哈希与解析器版本，不是 mtime。Xi 的命令面仍是 11 / 11，5 个核心文件，零派生缓存。
 - **Quan 侧同一轮补上查询底座与有界上下文。** JSON 查询 IR 按六阶段执行、算子与字段都有白名单，任何截断都如实上报；八个命名查询（`deps-of` / `evidence-for` / `claims-by-file` / `tests-for-claim` / `active-at` / `conflicts` / `orphans` / `path`）共用一个执行器。`graph-retrieval/v1` 用分页定位表加确定性过滤分组回答精确查找与候选名单，不再全图扫描，业务载荷与全量扫描逐字相同，索引过期或损坏时带明确标记回退。`pack --capsule`（显式启用）输出 `context-capsule/v1`：七个带来源的区块、每条可引用内容都带 `source-anchor/v1` 锚点、单一成本模型下的字节与 token 双预算、遗漏逐条列出、硬约束永不裁剪——没有红线的口袋会被拒绝，而不是给一份没有约束的上下文。
 - **Quan 侧的沉淀候选与文件关系补齐了 3.9 的后半段。** `distill --candidates` 以只读方式预览 `distill-candidate/v1` 候选（无合法来源只能 draft），`--propose` 生成只针对 `knowledge.md` 的 ChangeSet，必须经 `review --changeset --apply --approve` 显式审批才写回——知识层默认不创建；`--rollback` 生成反向 ChangeSet。`graph relations` 派生 `relation-source/v1` 文件关系（`affects` / `tests` / `depends-on`）并标明依据等级：`lexical` / `semantic` 只能 `proposed`，声明的测试不等于通过，`documents` / `configures` / `generated-from` / `owns` 留待显式来源。
+- **Yuan 侧同一轮补上工作区检索与显式关系。** Yuan 继承 Quan 全部能力，并在 `workspace-retrieval/v1` 下跨口袋运行同一套命名查询：每个口袋保留与 Quan 逐字一致的业务载荷和自己的预算，未限定口袋且命中多个口袋的节点会被拒绝并附候选，只有已确认的显式关系才跨口袋扇出（弱依据或失效关系只列出、不扩展）。显式关系存放在 `knowledge/relations.md`（`relation-source/v1` 固定块），派生账本可删可重建，端点用稳定 ID（`ws_` / `pkt_` 加信任域）表达，Pin Policy 由关系类型推导；写入默认只预览，必须 `--apply --approve` 才落盘，`stale` 关系绝不自动重绑或自动回确认，只能显式 `rebind` 生成取代块。`tests-for-claim` / `orphans` / `path` 保持单口袋。
 
 **Markdown 是唯一真相源。** 搜索索引、关系图等都是派生缓存。运行时零依赖；默认不调用模型，也不会上传项目记忆。
 
