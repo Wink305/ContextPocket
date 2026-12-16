@@ -46,6 +46,7 @@ function verifyWorkspace(root, options = {}) {
     manifest: true,
     duplicateNames: [],
     duplicatePaths: [],
+    duplicateIds: [],
     missingPockets: [],
     parseErrors: [],
     repoMap: null,
@@ -57,14 +58,20 @@ function verifyWorkspace(root, options = {}) {
 
   const seenNames = new Set();
   const seenPaths = new Set();
+  const seenIds = new Set();
   for (const entry of manifest.pockets) {
     if (seenNames.has(entry.name)) checks.duplicateNames.push(entry.name);
     if (seenPaths.has(entry.path)) checks.duplicatePaths.push(entry.path);
+    if (entry.id) {
+      if (seenIds.has(entry.id)) checks.duplicateIds.push(entry.id);
+      seenIds.add(entry.id);
+    }
     seenNames.add(entry.name);
     seenPaths.add(entry.path);
   }
   if (checks.duplicateNames.length > 0) errors.push('duplicate pocket names: ' + checks.duplicateNames.join(', '));
   if (checks.duplicatePaths.length > 0) errors.push('duplicate pocket paths: ' + checks.duplicatePaths.join(', '));
+  if (checks.duplicateIds.length > 0) errors.push('duplicate pocket ids: ' + checks.duplicateIds.join(', '));
 
   const parsed = new Map();
   for (const entry of manifest.pockets) {

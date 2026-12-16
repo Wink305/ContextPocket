@@ -50,6 +50,16 @@ const { decayWorkspace } = require('../lib/decay');
 const { captureWorkspace } = require('../lib/capture');
 const { resolveMode } = require('../lib/modes');
 const { verifyWorkspace, repairWorkspace } = require('../lib/diagnostics');
+const {
+  listRelations,
+  ledgerRelations,
+  verifyRelations,
+  addRelation,
+  confirmRelation,
+  retractRelation,
+  rebindRelation,
+} = require('../lib/workspace-relations');
+const { workspaceQuery } = require('../lib/workspace-retrieval');
 const { pkgVersion } = require('../lib/version');
 
 const VERSION = pkgVersion();
@@ -263,6 +273,192 @@ function handleWorkspaceKnowledge(root, options) {
   }
 
   throw new Error('unknown workspace knowledge action: ' + sub);
+}
+
+function handleWorkspaceRelations(root, options) {
+  const positional = options.positional || [];
+  const sub = positional[0] || 'list';
+  const rest = positional.slice(1);
+  const failRelation = (error) => {
+    const payload = {
+      ok: false,
+      action: 'relations',
+      sub,
+      code: (error && error.code) || 'RELATIONS_ERROR',
+      error: error && error.message ? error.message : String(error),
+    };
+    if (error && error.candidates) payload.candidates = error.candidates;
+    if (options.json) emitJson(payload, 1);
+    else {
+      process.stderr.write('Error: ' + payload.error + '\n');
+      process.exitCode = 1;
+    }
+  };
+  const emit = (payload, code) => {
+    if (options.json) { emitJson(payload, code === undefined ? 0 : code); return; }
+    if (sub === 'list') {
+      process.stdout.write('\n  Relations · ' + payload.counts.total + ' total · source '
+        + (payload.sourcePresent ? 'present' : 'missing (never created automatically)') + '\n');
+      for (const entry of payload.entries) {
+        process.stdout.write('    ' + entry.id + '  ' + entry.status.padEnd(10) + entry.relation.type.padEnd(14)
+          + entry.relation.basis.padEnd(10) + (entry.pinPolicy || '-').padEnd(12)
+          + entry.relation.from.pocket + ':' + entry.relation.from.id + ' → '
+          + entry.relation.to.pocket + ':' + entry.relation.to.id + '\n');
+      }
+      for (const warning of payload.warnings || []) {
+        process.stdout.write('    ⚠️  ' + warning.code + ': ' + warning.message + '\n');
+      }
+      process.stdout.write('\n');
+      return;
+    }
+    if (sub === 'ledger') {
+      process.stdout.write('\n  Relation ledger · ' + payload.ledger.ledgerVersion
+        + ' · source ' + payload.ledger.sourceDigest + ' · ' + payload.ledger.entries.length + ' entries'
+        + (payload.written ? ' · written ' + payload.file : ' · preview only (add --apply to write the cache)') + '\n');
+      for (const warning of payload.ledger.warnings || []) {
+        process.stdout.write('    ⚠️  ' + warning.code + ': ' + warning.message + '\n');
+      }
+      process.stdout.write('\n');
+      return;
+    }
+    if (sub === 'verify') {
+      process.stdout.write('\n  Relations verify: ' + (payload.ok ? 'ok' : 'failed') + ' · '
+        + payload.entries + ' entr(ies)\n');
+      for (const issue of payload.issues || []) process.stdout.write('    ❌ ' + issue.code + ': ' + issue.message + '\n');
+      for (const warning of payload.warnings || []) process.stdout.write('    ⚠️  ' + warning.code + ': ' + warning.message + '\n');
+      process.stdout.write('\n');
+      return;
+    }
+    if (payload.applied) {
+      process.stdout.write('\n  ✅ ' + payload.sub + ' ' + payload.relation.id + ' · ' + payload.relation.doc.status
+        + ' · written ' + payload.file + '\n\n');
+    } else {
+      process.stdout.write('\n  Preview ' + payload.sub + ' ' + payload.preview.relation.id + ' · '
+        + payload.preview.relation.doc.status + ' · ' + (payload.preview.willCreate ? 'will create ' : 'updates ')
+        + payload.preview.file + '\n');
+      process.stdout.write('    ' + payload.preview.relation.doc.from.pocket + ':' + payload.preview.relation.doc.from.id
+        + ' → ' + payload.preview.relation.doc.to.pocket + ':' + payload.preview.relation.doc.to.id
+        + ' · ' + payload.preview.relation.doc.type + ' · ' + payload.preview.relation.doc.basis + '\n');
+      process.stdout.write('    (preview only — re-run with --apply --approve to write)\n\n');
+    }
+  };
+
+  try {
+    if (sub === 'list') { emit(listRelations(root)); return; }
+    if (sub === 'ledger') { emit(ledgerRelations(root, { apply: !!options.apply })); return; }
+    if (sub === 'verify') {
+      const result = verifyRelations(root);
+      emit(result, result.ok ? 0 : 1);
+      return;
+    }
+    if (sub === 'add') {
+      const result = addRelation(root, {
+        from: options.from !== undefined ? options.from : rest[0],
+        to: options.to !== undefined ? options.to : rest[1],
+        type: options.type,
+        basis: options.basis,
+        status: options.status,
+        evidence: options.evidence,
+        approvedBy: options['approved-by'],
+        validFrom: options['valid-from'],
+        supersedes: options.supersedes,
+        pinPolicy: options['pin-policy'],
+      }, { apply: !!options.apply, approve: !!options.approve });
+      emit(result);
+      return;
+    }
+    if (sub === 'confirm' || sub === 'retract' || sub === 'rebind') {
+      const id = options.id !== undefined ? options.id : rest[0];
+      if (!id) throw new Error('relation id is required: workspace relations ' + sub + ' <REL-id>');
+      const gate = { apply: !!options.apply, approve: !!options.approve };
+      if (sub === 'confirm') {
+        emit(confirmRelation(root, id, {
+          approvedBy: options['approved-by'],
+          validFrom: options['valid-from'],
+        }, gate));
+      } else if (sub === 'retract') {
+        emit(retractRelation(root, id, {}, gate));
+      } else {
+        emit(rebindRelation(root, id, {
+          from: options.from !== undefined ? options.from : rest[1],
+          to: options.to !== undefined ? options.to : rest[2],
+          type: options.type,
+          basis: options.basis,
+          evidence: options.evidence,
+          approvedBy: options['approved-by'],
+          validFrom: options['valid-from'],
+        }, gate));
+      }
+      return;
+    }
+    throw new Error('unknown relations action: ' + sub);
+  } catch (error) {
+    failRelation(error);
+  }
+}
+
+function handleWorkspaceQuery(root, options) {
+  const positional = options.positional || [];
+  const name = positional[0];
+  const arg = positional[1];
+  const failQuery = (error) => {
+    const payload = {
+      ok: false,
+      action: 'query',
+      query: name || null,
+      code: (error && error.code) || 'INVALID_QUERY',
+      error: error && error.message ? error.message : String(error),
+    };
+    if (error && error.candidates) payload.candidates = error.candidates;
+    if (options.json) emitJson(payload, 1);
+    else {
+      process.stderr.write('Error: ' + payload.error + '\n');
+      if (payload.candidates) {
+        for (const candidate of payload.candidates) {
+          process.stderr.write('    candidate pocket: ' + candidate.pocket + '\n');
+        }
+      }
+      process.exitCode = 1;
+    }
+  };
+  if (!name) { failQuery(new Error('usage: workspace query <named-query> [arg]')); return; }
+  const args = {};
+  if (name === 'deps-of' || name === 'evidence-for') {
+    args.node = arg !== undefined ? arg : options.node;
+  } else if (name === 'claims-by-file') {
+    args.path = arg !== undefined ? arg : options.path;
+  } else if (name === 'active-at') {
+    args.asOf = arg !== undefined ? arg : options['as-of'];
+  }
+  try {
+    const result = workspaceQuery(root, name, args, {
+      pockets: options.pockets || options.pocket,
+      maxNodes: options['max-nodes'],
+      maxEdges: options['max-edges'] !== undefined ? options['max-edges'] : options['max-visited'],
+      maxDepth: options['max-depth'],
+      limit: options.limit,
+      asOf: options['as-of'],
+    });
+    if (options.json) { emitJson(result, 0); return; }
+    process.stdout.write('\n  Workspace query ' + name + ' · ' + result.pockets.length + ' pocket(s) · '
+      + result.nodes.length + ' node(s) · ' + result.edges.length + ' edge(s)'
+      + (result.truncated ? ' · truncated' : '') + '\n');
+    process.stdout.write('    retrieval ' + result.retrieval.id.slice(0, 23) + '… · ledger '
+      + String(result.retrieval.ledgerVersion).slice(0, 23) + '…\n');
+    for (const node of result.nodes) {
+      process.stdout.write('    ' + node.workspaceNodeKey + '  [' + node.type + '] ' + (node.label || '') + '\n');
+    }
+    for (const item of result.crossPocket.expanded) {
+      process.stdout.write('    ↳ explicit ' + item.relationId + ' ' + item.type + ': ' + item.from + ' → ' + item.to + '\n');
+    }
+    for (const item of result.omissions) {
+      process.stdout.write('    … omitted (' + (item.pocket || 'workspace') + '): ' + item.reason
+        + (item.count !== null && item.count !== undefined ? ' x' + item.count : '') + '\n');
+    }
+    process.stdout.write('\n');
+  } catch (error) {
+    failQuery(error);
+  }
 }
 
 function cmdWorkspace(options) {
@@ -511,6 +707,16 @@ function cmdWorkspace(options) {
 
   if (action === 'knowledge') {
     handleWorkspaceKnowledge(root, options);
+    return;
+  }
+
+  if (action === 'relations') {
+    handleWorkspaceRelations(root, options);
+    return;
+  }
+
+  if (action === 'query') {
+    handleWorkspaceQuery(root, options);
     return;
   }
 

@@ -1,7 +1,8 @@
 # Relation Source / Ledger v1（`relation-source/v1` · `relation-ledger/v1`）
 
-> 状态：3.9 M0 草案。规划依据 `docs/PLAN-3.9.md` §7、§8.2–§8.5。
-> 黄金样本：`tests/fixtures/contracts/relation.samples.json`。**本文不含实现。**
+> 状态：3.9 M4（M0 草案 → M3 最低依据 → M4 关系源 / 账本 / Pin Policy）。
+> 规划依据 `docs/PLAN-3.9.md` §7、§8.2–§8.5。
+> 黄金样本：`tests/fixtures/contracts/relation.samples.json`。
 
 ## 1. 真相源与派生账本必须分开
 
@@ -114,3 +115,115 @@ CLI 与 MCP 共用同一份派生（`graph relations` / `context_pocket_graph` �
 
 `documents` / `configures` / `generated-from` / `owns` 先由契约校验接受；
 显式关系源与跨口袋账本在 M4 接入，不在 M3 伪造派生规则。
+
+## 7. Workspace 显式关系源（`knowledge/relations.md`，3.9 M4）
+
+真相源是工作区根下可选的 `knowledge/relations.md`。**只有用户显式建立第一条关系时才创建**；
+文件不存在时旧行为完全不变，读取方不得顺手创建。
+
+固定块结构（每块一条 `relation-source/v1` 文档，块标题是关系 ID）：
+
+````markdown
+# Relations · relation-source/v1
+
+## REL-1
+```json
+{
+  "schema": "relation-source/v1",
+  "from": { "pocket": "api", "kind": "event", "id": "event:T1" },
+  "to": { "pocket": "web", "kind": "file", "id": "file:src/a.js" },
+  "type": "depends-on",
+  "basis": "explicit",
+  "status": "confirmed",
+  "evidence": [],
+  "approvedBy": "user:cli",
+  "validFrom": "2026-12-16",
+  "supersedes": null
+}
+```
+````
+
+- 块标题只接受 `## REL-<n>`；块体必须是唯一一个 `json` 代码围栏，内容是单条
+  `relation-source/v1` 对象（10 字段白名单，见 §5）。
+- 解析结果按 `<n>` 数值升序，同一份源文件必须渲染出同一字节（2 空格缩进、LF、末尾换行）。
+- `supersedes` 指向被取代的块 ID（`REL-<n>`）。被取代的旧块不删除，`status` 改为
+  `retracted`，历史永久保留。
+- 源文件里的 `status` 是**人工审批状态**；端点漂移由账本派生为 `stale`，不自动回写源文件。
+- 删除关系源等于删除全部显式关系事实：如果 `.contextpocket/relation-ledger.json` 还在，
+  读取时必须给出 `RELATION_SOURCE_MISSING` 警告，不得拿旧账本冒充当前关系。
+- 修改一条已存在关系的 `type` / `pinPolicy` 解释，必须新增块并用 `supersedes` 取代旧块，
+  禁止原地改解释。
+
+## 8. 稳定端点与派生账本（`relation-ledger/v1`，3.9 M4）
+
+`.contextpocket/relation-ledger.json` 是可删除、可重建的查询投影；删除它不删除任何关系。
+账本顶层：
+
+```json
+{
+  "schema": "relation-ledger/v1",
+  "workspace": "ws_<16hex>",
+  "ledgerVersion": "sha256:<64hex>",
+  "sourceDigest": "sha256:<64hex> | missing",
+  "derivedAt": "2026-12-16T00:00:00.000Z",
+  "annotationDigest": "sha256:<64hex>",
+  "entries": [],
+  "warnings": []
+}
+```
+
+- `ledgerVersion` = 对 `entries`（去掉 `derivedAt`）做规范 JSON 的 sha256；任一关系或状态变化都变。
+- `sourceDigest` = `knowledge/relations.md` 的字节 sha256；文件不存在为 `missing`。
+- 每条 `entry`：`id`、`relation`（10 字段原文）、`stableEndpoints`、`pinPolicy`、`evidenceStrength`、
+  `confirmedBy`、`status`、`sourceStatus`、`staleReason`、`relationDigest`、`baseline`、`current`。
+- 稳定端点（关系两端在账本里的视图，不是源文档字段）：
+
+```json
+{
+  "workspace": "ws_<16hex>",
+  "pocket": "pkt_<16hex>",
+  "nodeId": "event:T1",
+  "legacyId": "T1",
+  "contentHash": "sha256:<64hex> | null",
+  "trustDomain": "td:<pocket-id>"
+}
+```
+
+- `workspace` / `pocket` 稳定 ID 在 `workspace init` / `workspace add` 时分配并写入清单；
+  路径只是可修改属性，移动目录不改 ID。旧清单缺 ID 时按清单名与口袋名确定性派生并在下一次写清单时固化。
+- 同一目录被注册成两个身份（重复 path / 重复 ID）必须报告冲突，不静默合并。
+- `legacyId` 只用于展示，不作为跨口袋身份。
+
+### 8.1 Pin Policy 映射（关系定义的一部分）
+
+| Pin Policy | 适用类型 | 端点变化后的行为 |
+|---|---|---|
+| `content` | `same-claim`、`supersedes-across`、`refutes-across`（跨口袋断言类型，留待 3.10；7 类型中未启用） | 内容哈希变化即 `stale` |
+| `existence` | `documents`、`depends-on`、`owns` | 端点删除或身份消失才 `stale`；普通内容编辑不失效 |
+| `declaration` | `tests`、`configures`、`generated-from` | 声明 / 绑定证据变化才 `stale`（校验 `evidence` 锚点哈希） |
+| `snapshot` | `affects` | 快照变化后 `stale`，保留历史，不冒充当前关系 |
+
+- `pinPolicy` 由关系类型推导，不写进 10 字段源文档；要改解释必须 `supersedes` 新版本。
+- `evidenceStrength`：`explicit` / `structural` → `strong`，`lexical` / `semantic` → `weak`，不随类型自动升级。
+- `confirmedBy`：`approvedBy` 非空取 `approvedBy`；`structural` 取 `system:structural`；弱依据为 `null`。
+
+### 8.2 生命周期判定
+
+```text
+source status proposed  → ledger proposed（弱依据永远停在 proposed）
+source status retracted → ledger retracted（终态，永久保留）
+source status stale     → ledger stale（必须显式 rebind 产生新确认记录）
+source status confirmed → 校验端点与 Pin Policy：
+    端点缺失 → stale（ENDPOINT_MISSING）
+    账本已有 stale 记录且 relationDigest 未变 → 保持 stale（禁止自动回 confirmed）
+    content / snapshot → 与账本 baseline 端点哈希比较，变化即 stale（CONTENT_CHANGED / SNAPSHOT_CHANGED）
+    declaration → evidence 锚点 sourceHash 与当前源哈希不符 → stale（DECLARATION_CHANGED）
+    否则 confirmed
+```
+
+- 账本删除重建时，`confirmed` 关系以当前端点哈希建立新 baseline；持久化的失效判定仍以源文件
+  `status: "stale"` 或显式 `rebind` 为准。
+- 禁止 `stale → confirmed` 的无证据自动转换：重新确认必须基于当前端点产生新的关系块
+  （`supersedes` 指向旧块，旧块转 `retracted`）。
+- 写入（`add` / `confirm` / `retract` / `rebind`）默认只出预览，必须同时给出 `--apply` 与
+  `--approve` 才落盘；`ledger --apply` 只写派生缓存，不改关系源。

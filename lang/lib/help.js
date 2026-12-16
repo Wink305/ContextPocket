@@ -87,6 +87,49 @@ const COMMAND_HELP = {
     knowledge apply [--yes]         Write knowledge/index.md + K-*.md (draft by default)
                                     add --activate to promote validated drafts
     knowledge list|view|verify      Inspect / read / validate the knowledge base
+    relations list|ledger|verify    Explicit relation source (knowledge/relations.md) and
+                                    derived ledger (.contextpocket/relation-ledger.json).
+                                    ledger --apply only refreshes the derived cache.
+    relations add --from <ep> --to <ep> --type <type>
+              [--basis <b>] [--status <s>] [--evidence <refs>] [--approved-by <who>]
+              [--valid-from <date>] [--supersedes <REL-id>] [--pin-policy <p>]
+                                    Preview a new relation block by default; add
+                                    --apply --approve to write the source file.
+    relations confirm <REL-id>      Preview moving a proposed block to confirmed
+    relations retract <REL-id>      Preview retiring a block (terminal state)
+    relations rebind <REL-id> --from <ep> --to <ep>
+                                    Replace a stale relation: writes a new block that
+                                    supersedes the old one (old block becomes retracted).
+                                    Only relations the ledger marks stale can be rebound.
+    query <named-query> [arg]       Workspace retrieval over pockets (workspace-retrieval/v1):
+                                    deps-of <node>, evidence-for <node>,
+                                    claims-by-file <path>, conflicts, active-at <as-of>.
+                                    Runs the same named query inside each pocket, then
+                                    fans out only confirmed explicit relations.
+                                    tests-for-claim / orphans / path stay single-pocket:
+                                    use "pocket <name> graph <query>".
+    query options:
+      --pockets <a,b>               Only these pockets
+      --max-nodes <n>               Per-pocket node budget (default 5000)
+      --max-edges <n>               Per-pocket edge budget (default 20000)
+      --max-depth <n>               Per-pocket traversal depth (default 3)
+      --limit <n>                   Per-pocket result limit (default 100)
+      --as-of <date|epoch>          active-at point in time
+
+  Relation options:
+    --from <pocket:kind:id>   Endpoint, e.g. api:event:T1 or api:file:src/a.js
+    --to <pocket:kind:id>     Endpoint (same forms)
+    --type <type>             documents / tests / configures / generated-from /
+                              depends-on / affects / owns
+    --basis <b>               explicit (default) / structural / lexical / semantic
+    --status <s>              proposed / confirmed / stale / retracted
+    --evidence <refs>         Comma-separated pocket:file#block anchors
+    --approved-by <who>       Approver recorded on the block
+    --valid-from <date>       Validity start (YYYY-MM-DD)
+    --supersedes <REL-id>     Retire an existing block in the same write
+    --pin-policy <p>          Optional check: existence / declaration / snapshot / content
+                              (derived from --type; a conflicting value is rejected)
+    --apply --approve         Both are required to write knowledge/relations.md
 
   Search options:
     --pocket <a,b>   Only these pocket names
@@ -324,7 +367,7 @@ function commandHelp(key) {
 }
 
 const TOOL_DESCRIPTIONS = {
-  context_pocket_workspace: 'Manage a ContextPocket workspace of multiple pockets: init/add/remove/list/status/graph/overlap/search/recall/index/verify/repair/knowledge. For action=add, bootstrap=true initializes a new pocket first; projectType, mode, language and gitignore pass bootstrap options. status includes cache health (index present/fresh, repo map files/symbols, workspace graph nodes/cross-pocket edges, knowledge notes) without running verify first. action=graph reports the 3.8 store status per pocket (missing/fresh/stale/corrupt) read-only; deep=true also recomputes leaves and compares each cache root with a fresh derivation, and never rebuilds. action=overlap reports cross-pocket assertion overlap (Claims + ADR Events) read-only: MinHash 3-grams propose candidates, exact Jaccard rechecks them; minSimilarity (default 0.85) and limit (default 20) tune it. It is a retrieval aid, never evidence and never part of context expansions; no edges or caches are written. search uses a local BM25 index across pockets (set noIndex=true to force a live scan) and can filter by pockets/types (including K); action=index builds or rebuilds .contextpocket/search-index.json. verify --deep checks cross-pocket refs, repo map drift and pending merge reviews; repair only applies safe fixes. knowledgeAction=build proposes K notes from cross-pocket evidence without writing; apply with apply=true writes knowledge/index.md + K-*.md (draft by default, activate=true promotes validated drafts); list/view/verify inspect the base. Cross-pocket references use qualified ids like api:T12.',
+  context_pocket_workspace: 'Manage a ContextPocket workspace of multiple pockets: init/add/remove/list/status/graph/overlap/search/recall/index/verify/repair/knowledge/relations/query. For action=add, bootstrap=true initializes a new pocket first; projectType, mode, language and gitignore pass bootstrap options. status includes cache health (index present/fresh, repo map files/symbols, workspace graph nodes/cross-pocket edges, knowledge notes) without running verify first. action=graph reports the 3.8 store status per pocket (missing/fresh/stale/corrupt) read-only; deep=true also recomputes leaves and compares each cache root with a fresh derivation, and never rebuilds. action=overlap reports cross-pocket assertion overlap (Claims + ADR Events) read-only: MinHash 3-grams propose candidates, exact Jaccard rechecks them; minSimilarity (default 0.85) and limit (default 20) tune it. It is a retrieval aid, never evidence and never part of context expansions; no edges or caches are written. search uses a local BM25 index across pockets (set noIndex=true to force a live scan) and can filter by pockets/types (including K); action=index builds or rebuilds .contextpocket/search-index.json. verify --deep checks cross-pocket refs, repo map drift and pending merge reviews; repair only applies safe fixes. knowledgeAction=build proposes K notes from cross-pocket evidence without writing; apply with apply=true writes knowledge/index.md + K-*.md (draft by default, activate=true promotes validated drafts); list/view/verify inspect the base. Cross-pocket references use qualified ids like api:T12. action=relations manages the explicit relation source knowledge/relations.md (relation-source/v1 fixed blocks) and the derived ledger .contextpocket/relation-ledger.json: relationsAction=list/ledger/verify inspect it; add/confirm/retract/rebind only preview unless apply=true and approve=true are both passed (apply without approve is rejected). Endpoints are pocket:kind:id (event:T1, event:adr:ADR-1, file:src/a.js, or claim/evidence ids); evidence anchors are pocket:file#block; pinPolicy is derived from relationType and a conflicting value is rejected; weak bases (lexical/semantic) cannot be confirmed; stale relations are never auto-rebound or auto-confirmed (rebind writes a superseding block and retracts the old one). action=query runs workspace-retrieval/v1 named queries (query=deps-of/evidence-for/claims-by-file/conflicts/active-at) with node/path/asOf arguments: each pocket runs the same Quan named query with per-pocket budgets (maxNodes/maxEdges/maxDepth/limit) and results keep the Quan payload plus pocket/trustDomain/workspaceNodeKey; only confirmed explicit relations fan out across pockets, weak or inactive ones are only listed; ambiguous unqualified nodes fail with candidates. tests-for-claim, orphans and path remain single-pocket Quan queries.',
   context_pocket_map: 'Scan JS/JSX/TS/TSX/Python for files and top-level symbols; cache at .contextpocket/repo-map.json. update reuses symbols for files whose size + mtime are unchanged, view prints, verify compares metadata only (size + mtime) and reports drift.',
   context_pocket_context: 'Assemble or explain a token-budgeted context view from the workspace: red lines and must-confirm first, then facts, then search/repo-map related material. Every fact and related item names its pocket (pocket:Tn / [pocket]) so the source is traceable. expand=1|2 adds cross-pocket graph neighbors from explicit pocket:Tn references (builds/refreshes .contextpocket/workspace-graph.json incrementally); asOf (YYYY-MM-DD or pocket:Tn) filters nodes to those known at that date and requires expand. graphEdges opts into derived cross-pocket edges (duplicate, shared-file, tag, near, or all; requires expand); graphNearDays sets the temporal-near window (default 7). action=explain returns per-section token estimates and budget trims without the full context. action=schema prints the workspace graph schema and vocabulary without building or writing the cache; it reports collected=false while the node-graph/v4 collection stays off. Trimmed sections are always reported.',
   context_pocket_recap: 'Read-only recap across pockets for a T range or date window. Current state, open requirements and ADRs stay; turns are filtered and the oldest are dropped first when the budget is tight.',
@@ -337,7 +380,7 @@ const TOOL_DESCRIPTIONS = {
   context_pocket_capture: 'Capture a PR / CI summary as a standard T-block in one workspace pocket. Sources: a local summary file, a GitHub PR via local gh pr view (pr), or a GitHub Actions run via gh run view plus failed logs (run). Only the title, up to 5 bullets and the first link are captured; credentials in the captured text refuse the write. dry-run by default; apply=true writes.',
 };
 
-const SERVER_INSTRUCTIONS = 'ContextPocket Yuan workspace memory. Use context_pocket_workspace with action=status to inspect registered pockets; action=add with bootstrap=true can initialize and register a new pocket. For any Quan operation on one pocket, call the matching context_pocket_pocket_* tool and provide its pocket name; this includes recording, search, pack/preflight, graph analysis, project rules, scenario analysis, memory diagnostics, migration, import, hooks and the other Quan commands. Do not use a workspace-wide tool when the operation should target only one pocket. Use context_pocket_context to assemble cross-pocket context, context_pocket_recap for a read-only period summary, context_pocket_audit for workspace health/activity/open items, context_pocket_review for cross-pocket review and approved ChangeSets, context_pocket_capture for PR / CI summaries, context_pocket_forget or context_pocket_decay for retention, context_pocket_consolidate for duplicates, and context_pocket_merge to merge pockets. Cross-pocket ids are pocket:Tn.';
+const SERVER_INSTRUCTIONS = 'ContextPocket Yuan workspace memory. Use context_pocket_workspace with action=status to inspect registered pockets; action=add with bootstrap=true can initialize and register a new pocket. For any Quan operation on one pocket, call the matching context_pocket_pocket_* tool and provide its pocket name; this includes recording, search, pack/preflight, graph analysis, project rules, scenario analysis, memory diagnostics, migration, import, hooks and the other Quan commands. Do not use a workspace-wide tool when the operation should target only one pocket. Use context_pocket_context to assemble cross-pocket context, context_pocket_recap for a read-only period summary, context_pocket_audit for workspace health/activity/open items, context_pocket_review for cross-pocket review and approved ChangeSets, context_pocket_capture for PR / CI summaries, context_pocket_forget or context_pocket_decay for retention, context_pocket_consolidate for duplicates, and context_pocket_merge to merge pockets. Cross-pocket ids are pocket:Tn. Use context_pocket_workspace action=relations (preview first; write only with apply=true and approve=true) for explicit relations and action=query for workspace retrieval with explicit fan-out.';
 
 module.exports = {
   HELP_GROUPS,

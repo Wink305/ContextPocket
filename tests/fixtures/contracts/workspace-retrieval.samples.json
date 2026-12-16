@@ -1,0 +1,322 @@
+{
+  "schema": "workspace-retrieval/v1",
+  "note": "黄金样本：valid 通过；invalid 必须被拒。重点：身份绑定齐全、节点带口袋/信任域、显式关系扇出不得含弱依据、截断必须有遗漏记录。",
+  "valid": [
+    {
+      "name": "single-pocket-deps-of",
+      "why": "单口袋结果与 Quan 同查询一致，只增加 workspace / pocket / trustDomain / perPocket / crossPocket",
+      "doc": {
+        "schema": "workspace-retrieval/v1",
+        "ok": true,
+        "action": "deps-of",
+        "query": "deps-of",
+        "workspace": "ws_0123456789abcdef",
+        "retrieval": {
+          "schema": "workspace-retrieval/v1",
+          "id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "pockets": [
+            {
+              "name": "api",
+              "id": "pkt_0123456789abcdef",
+              "graphRoot": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "sourceSnapshotHash": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "retrieval": "graph-retrieval/v1"
+            }
+          ],
+          "annotationDigest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "ledgerVersion": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        },
+        "pockets": ["api"],
+        "nodes": [
+          {
+            "id": "event:T1",
+            "type": "Event",
+            "label": "T1",
+            "pocket": "api",
+            "trustDomain": "td:pkt_0123456789abcdef",
+            "workspaceNodeKey": "api:event:T1"
+          }
+        ],
+        "edges": [],
+        "perPocket": [
+          {
+            "pocket": "api",
+            "trustDomain": "td:pkt_0123456789abcdef",
+            "ok": true,
+            "nodes": [{ "id": "event:T1", "type": "Event", "label": "T1" }],
+            "edges": [],
+            "plan": { "mode": "full-scan-reference" },
+            "stats": { "candidates": 1, "seeds": 1, "returned": 1 },
+            "omissions": [],
+            "complete": true,
+            "truncated": false,
+            "reason": null
+          }
+        ],
+        "crossPocket": { "expanded": [], "skippedWeak": [], "skippedInactive": [] },
+        "complete": true,
+        "truncated": false,
+        "reason": null,
+        "omissions": [],
+        "gaps": [],
+        "budget": { "maxNodes": 5000, "maxEdges": 20000, "maxDepth": 3, "limit": 100 }
+      }
+    },
+    {
+      "name": "cross-pocket-explicit-fanout",
+      "why": "显式 confirmed 关系可扇出；弱候选只进 skippedWeak",
+      "doc": {
+        "schema": "workspace-retrieval/v1",
+        "ok": true,
+        "action": "deps-of",
+        "query": "deps-of",
+        "workspace": "ws_0123456789abcdef",
+        "retrieval": {
+          "schema": "workspace-retrieval/v1",
+          "id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "pockets": [
+            {
+              "name": "api",
+              "id": "pkt_0123456789abcdef",
+              "graphRoot": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "sourceSnapshotHash": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "retrieval": "graph-retrieval/v1"
+            },
+            {
+              "name": "web",
+              "id": "pkt_fedcba9876543210",
+              "graphRoot": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+              "sourceSnapshotHash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+              "retrieval": "graph-retrieval/v1"
+            }
+          ],
+          "annotationDigest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "ledgerVersion": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        },
+        "pockets": ["api", "web"],
+        "nodes": [
+          {
+            "id": "event:T1",
+            "type": "Event",
+            "label": "T1",
+            "pocket": "api",
+            "trustDomain": "td:pkt_0123456789abcdef",
+            "workspaceNodeKey": "api:event:T1"
+          },
+          {
+            "id": "file:src/a.js",
+            "type": "File",
+            "label": "src/a.js",
+            "pocket": "web",
+            "trustDomain": "td:pkt_fedcba9876543210",
+            "workspaceNodeKey": "web:file:src/a.js"
+          }
+        ],
+        "edges": [],
+        "perPocket": [
+          {
+            "pocket": "api",
+            "trustDomain": "td:pkt_0123456789abcdef",
+            "ok": true,
+            "nodes": [{ "id": "event:T1", "type": "Event", "label": "T1" }],
+            "edges": [],
+            "plan": {},
+            "stats": {},
+            "omissions": [],
+            "complete": true,
+            "truncated": false,
+            "reason": null
+          }
+        ],
+        "crossPocket": {
+          "expanded": [
+            {
+              "relationId": "REL-1",
+              "type": "affects",
+              "basis": "explicit",
+              "pinPolicy": "snapshot",
+              "from": "api:event:T1",
+              "to": "web:file:src/a.js"
+            }
+          ],
+          "skippedWeak": [
+            { "relationId": "REL-2", "reason": "weak-basis" }
+          ],
+          "skippedInactive": []
+        },
+        "complete": true,
+        "truncated": false,
+        "reason": null,
+        "omissions": [],
+        "gaps": [],
+        "budget": { "maxNodes": 5000, "maxEdges": 20000, "maxDepth": 3, "limit": 100 }
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "bad-schema",
+      "expect": "SCHEMA_MISMATCH",
+      "why": "schema 必须是 workspace-retrieval/v1",
+      "doc": { "schema": "workspace-retrieval/v2" }
+    },
+    {
+      "name": "missing-retrieval",
+      "expect": "MISSING_FIELD",
+      "why": "没有身份绑定的结果不是 workspace-retrieval/v1",
+      "doc": { "schema": "workspace-retrieval/v1", "ok": true, "action": "conflicts" }
+    },
+    {
+      "name": "bad-retrieval-id",
+      "expect": "INVALID_DIGEST",
+      "why": "身份 id 必须是 sha256:<64 hex>",
+      "doc": {
+        "schema": "workspace-retrieval/v1",
+        "ok": true,
+        "action": "conflicts",
+        "workspace": "ws_0123456789abcdef",
+        "retrieval": {
+          "schema": "workspace-retrieval/v1",
+          "id": "not-a-hash",
+          "pockets": [],
+          "annotationDigest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "ledgerVersion": "missing"
+        },
+        "nodes": [],
+        "edges": [],
+        "perPocket": [],
+        "crossPocket": { "expanded": [], "skippedWeak": [], "skippedInactive": [] },
+        "omissions": [],
+        "gaps": []
+      }
+    },
+    {
+      "name": "weak-expansion",
+      "expect": "WEAK_EXPANSION",
+      "why": "弱依据关系不得进入显式关系扇出",
+      "doc": {
+        "schema": "workspace-retrieval/v1",
+        "ok": true,
+        "action": "deps-of",
+        "workspace": "ws_0123456789abcdef",
+        "retrieval": {
+          "schema": "workspace-retrieval/v1",
+          "id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "pockets": [],
+          "annotationDigest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "ledgerVersion": "missing"
+        },
+        "nodes": [],
+        "edges": [],
+        "perPocket": [],
+        "crossPocket": {
+          "expanded": [
+            { "relationId": "REL-9", "type": "affects", "basis": "lexical", "pinPolicy": "existence", "from": "api:event:T1", "to": "web:file:src/a.js" }
+          ],
+          "skippedWeak": [],
+          "skippedInactive": []
+        },
+        "omissions": [],
+        "gaps": []
+      }
+    },
+    {
+      "name": "node-missing-pocket",
+      "expect": "MISSING_FIELD",
+      "why": "每条结果必须带来源口袋与信任域",
+      "doc": {
+        "schema": "workspace-retrieval/v1",
+        "ok": true,
+        "action": "deps-of",
+        "workspace": "ws_0123456789abcdef",
+        "retrieval": {
+          "schema": "workspace-retrieval/v1",
+          "id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "pockets": [],
+          "annotationDigest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "ledgerVersion": "missing"
+        },
+        "nodes": [{ "id": "event:T1", "type": "Event", "workspaceNodeKey": "api:event:T1" }],
+        "edges": [],
+        "perPocket": [],
+        "crossPocket": { "expanded": [], "skippedWeak": [], "skippedInactive": [] },
+        "omissions": [],
+        "gaps": []
+      }
+    },
+    {
+      "name": "node-key-mismatch",
+      "expect": "NODE_KEY_MISMATCH",
+      "why": "稳定工作区节点键必须是 pocket:id",
+      "doc": {
+        "schema": "workspace-retrieval/v1",
+        "ok": true,
+        "action": "deps-of",
+        "workspace": "ws_0123456789abcdef",
+        "retrieval": {
+          "schema": "workspace-retrieval/v1",
+          "id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "pockets": [],
+          "annotationDigest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "ledgerVersion": "missing"
+        },
+        "nodes": [{ "id": "event:T1", "type": "Event", "pocket": "api", "trustDomain": "td:pkt_0123456789abcdef", "workspaceNodeKey": "web:event:T1" }],
+        "edges": [],
+        "perPocket": [],
+        "crossPocket": { "expanded": [], "skippedWeak": [], "skippedInactive": [] },
+        "omissions": [],
+        "gaps": []
+      }
+    },
+    {
+      "name": "truncation-without-omission",
+      "expect": "TRUNCATION_WITHOUT_OMISSION",
+      "why": "截断必须如实报告 omissions",
+      "doc": {
+        "schema": "workspace-retrieval/v1",
+        "ok": true,
+        "action": "conflicts",
+        "workspace": "ws_0123456789abcdef",
+        "retrieval": {
+          "schema": "workspace-retrieval/v1",
+          "id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "pockets": [],
+          "annotationDigest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "ledgerVersion": "missing"
+        },
+        "nodes": [],
+        "edges": [],
+        "perPocket": [],
+        "crossPocket": { "expanded": [], "skippedWeak": [], "skippedInactive": [] },
+        "truncated": true,
+        "omissions": [],
+        "gaps": []
+      }
+    },
+    {
+      "name": "unknown-field",
+      "expect": "UNKNOWN_FIELD",
+      "why": "顶层字段封闭，防止自由文本混入",
+      "doc": {
+        "schema": "workspace-retrieval/v1",
+        "ok": true,
+        "action": "conflicts",
+        "workspace": "ws_0123456789abcdef",
+        "retrieval": {
+          "schema": "workspace-retrieval/v1",
+          "id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "pockets": [],
+          "annotationDigest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "ledgerVersion": "missing"
+        },
+        "nodes": [],
+        "edges": [],
+        "perPocket": [],
+        "crossPocket": { "expanded": [], "skippedWeak": [], "skippedInactive": [] },
+        "omissions": [],
+        "gaps": [],
+        "narrative": "free text"
+      }
+    }
+  ]
+}

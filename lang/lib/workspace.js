@@ -9,6 +9,7 @@
  * 跨口袋引用必须限定口袋名：`api:T12`。裸 T 号只在单口袋命令里有效。
  */
 
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
@@ -76,6 +77,51 @@ function writeManifest(root, data) {
   return file;
 }
 
+// ── 稳定身份（3.9 M4）───────────────────────────────────────────────────────
+// 口袋稳定 ID 在注册时分配，路径只是可修改属性；旧清单没有 ID 时按名称确定性
+// 派生（下一次写清单时固化），因此同一份旧清单在任何机器上得到同一个 ID。
+
+function newStableId(prefix) {
+  return prefix + crypto.randomBytes(8).toString('hex');
+}
+
+function derivedStableId(prefix, seed) {
+  return prefix + crypto.createHash('sha256').update(seed, 'utf-8').digest('hex').slice(0, 16);
+}
+
+function stableWorkspaceId(manifest) {
+  return manifest.workspaceId || derivedStableId('ws_', 'workspace:' + manifest.name);
+}
+
+function stablePocketId(manifest, entry) {
+  return entry.id || derivedStableId('pkt_', 'pocket:' + stableWorkspaceId(manifest) + ':' + entry.name);
+}
+
+function trustDomainOf(pocketId) {
+  return 'td:' + pocketId;
+}
+
+/** 写清单前固化缺失的稳定 ID（只影响旧清单；已有 ID 永不改变）。 */
+function ensureManifestIdentity(manifest) {
+  if (!manifest.workspaceId) manifest.workspaceId = derivedStableId('ws_', 'workspace:' + manifest.name);
+  for (const entry of manifest.pockets) {
+    if (!entry.id) entry.id = derivedStableId('pkt_', 'pocket:' + manifest.workspaceId + ':' + entry.name);
+  }
+  return manifest;
+}
+
+function workspaceIdentity(root) {
+  const manifest = readManifest(root);
+  return {
+    workspaceId: stableWorkspaceId(manifest),
+    name: manifest.name,
+    pockets: manifest.pockets.map((entry) => {
+      const id = stablePocketId(manifest, entry);
+      return { name: entry.name, id, path: entry.path, trustDomain: trustDomainOf(id) };
+    }),
+  };
+}
+
 function initWorkspace(root, options = {}) {
   const dir = path.resolve(root);
   if (fs.existsSync(manifestPath(dir))) {
@@ -85,6 +131,7 @@ function initWorkspace(root, options = {}) {
   const data = {
     version: MANIFEST_VERSION,
     name: options.name || path.basename(dir),
+    workspaceId: newStableId('ws_'),
     pockets: [],
     context: { defaultMaxTokens: 6000, includeRepoMap: true },
     repoMap: { languages: ['js', 'jsx', 'ts', 'tsx', 'py'], maxFiles: 500 },
@@ -125,6 +172,7 @@ function normalizePocket(root, input) {
 
 function addPocket(root, name, input) {
   const manifest = readManifest(root);
+  ensureManifestIdentity(manifest);
   const normalized = normalizePocket(root, input);
   const pocketName = String(name || normalized.name).trim();
   if (!pocketName) throw new Error('Pocket name is required');
@@ -134,7 +182,7 @@ function addPocket(root, name, input) {
   if (manifest.pockets.some((p) => p.path === normalized.relative)) {
     throw new Error('Pocket already registered: ' + normalized.relative);
   }
-  manifest.pockets.push({ name: pocketName, path: normalized.relative });
+  manifest.pockets.push({ name: pocketName, path: normalized.relative, id: newStableId('pkt_') });
   manifest.pockets.sort((a, b) => a.name.localeCompare(b.name));
   writeManifest(root, manifest);
   return { root, name: pocketName, path: normalized.relative, pocketDir: normalized.pocketDir, manifest };
@@ -142,6 +190,7 @@ function addPocket(root, name, input) {
 
 function removePocket(root, name) {
   const manifest = readManifest(root);
+  ensureManifestIdentity(manifest);
   const before = manifest.pockets.length;
   manifest.pockets = manifest.pockets.filter((p) => p.name !== name);
   if (manifest.pockets.length === before) {
@@ -396,6 +445,11 @@ module.exports = {
   findWorkspaceRoot,
   readManifest,
   writeManifest,
+  stableWorkspaceId,
+  stablePocketId,
+  trustDomainOf,
+  ensureManifestIdentity,
+  workspaceIdentity,
   initWorkspace,
   normalizePocket,
   addPocket,

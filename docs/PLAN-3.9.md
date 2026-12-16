@@ -1,7 +1,7 @@
 # ContextPocket 3.9 施工规划：精准记忆供给与可信关联
 
-> 状态：施工中，2026-12-15 更新（初版 2026-12-11）。M0–M3 已收口（3.9.4，`develop`）；
-> M4–M5 仍是规划；
+> 状态：施工中，2026-12-16 更新（初版 2026-12-11）。M0–M4 已实现（M0–M3 收口于 3.9.4；M4 在 `develop`，待版本同步）；
+> M5 仍是规划；
 > 除已实现部分外，本文其余章节仍是计划，不表示功能已经实现。
 > 前置：3.8 完成提交、tag、GitHub Release 与远程 CI 闭环；3.9 功能不回塞到 3.8。
 > 上位约束：`docs/ROADMAP.md` §3 的 13 条不变量与 §16 停止条件继续有效。
@@ -750,6 +750,30 @@ proposed --confirm--> confirmed --endpoint/declaration change--> stale
 - Markdown 显式关系源；
 - 稳定端点、Pin Policy、生命周期与派生账本；
 - 跨口袋查询、分口袋预算与映射测试。
+
+已实现（`develop`，2026-12-16）：
+
+- 契约 `docs/contracts/relation.v1.md` §7–§8（`knowledge/relations.md` 固定块、`relation-ledger/v1`、
+  稳定端点、Pin Policy 映射、生命周期与写入审批）与 `docs/contracts/workspace-retrieval.v1.md`，
+  黄金样本 `tests/fixtures/contracts/workspace-retrieval.samples.json` 由 `tests/contracts.js` 校验；
+- `lang/lib/relation-source.js`：`relation-source/v1` 固定块解析 / 确定性渲染 / 原子写；只读命令绝不创建
+  `knowledge/`，只有显式批准写入才创建；`supersedes` 保留旧块并置 `retracted`；
+- `lang/lib/relation-ledger.js`：`relation-ledger/v1` 派生账本（可删重建）；稳定端点用 `ws_`/`pkt_` 稳定 ID
+  与 `trustDomain`；Pin Policy 由类型推导（`existence` / `declaration` / `snapshot`）；端点缺失、快照漂移、
+  声明锚点漂移只报 `stale`，禁止 `stale → confirmed` 自动转换；删关系源时告警 `RELATION_SOURCE_MISSING`；
+- `lang/lib/workspace-relations.js`：`list / ledger / verify / add / confirm / retract / rebind` 共用服务；
+  `add / confirm / retract / rebind` 默认预览，`--apply` 缺 `--approve` 报 `APPROVAL_REQUIRED`；`rebind`
+  只对 `stale` 生效并生成 `supersedes` 新块；
+- `lang/lib/workspace.js` / `diagnostics.js`：`workspace init` / `add` 分配并固化 `workspaceId` / `pockets[].id`，
+  旧清单确定性派生；`verify --deep` 报告重复 name / path / id；
+- `lang/lib/workspace-retrieval.js`：`workspace-retrieval/v1` 身份绑定（各口袋 `graphRoot + sourceSnapshotHash +
+  graph-retrieval/v1`、`annotationDigest`、`ledgerVersion`）；逐口袋直接调用 Quan `runNamedQuery`（含快档与
+  fallback），`perPocket` 载荷与 Quan 逐字一致；路由歧义报 `AMBIGUOUS_NODE` 并带候选；仅沿 `confirmed +
+  explicit` 关系扇出，弱 / 失效关系只标注；分口袋预算、总 `omissions`（含 `scope:'workspace'`）与 `gaps`；
+- 入口不新增命令名 / 工具名：CLI `workspace relations ...`、`workspace query <named-query>`；MCP
+  `context_pocket_workspace` 的 `action: "relations"` / `"query"`；Yuan 命令面仍 12 命令 / 48 工具；
+- 测试：`tests/workspace-relations.js`（8 例）与 `tests/workspace-retrieval.js`（6 例），含单口袋载荷与
+  Quan 同名查询逐字差分、MCP 同口径与错误结构、稳定 ID 迁移、Pin Policy 漂移与禁止自动重绑。
 
 ### M5：真实验证与收口
 

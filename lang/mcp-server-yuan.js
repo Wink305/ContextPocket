@@ -37,6 +37,16 @@ const { consolidateWorkspace } = require('./lib/consolidate');
 const { mergeWorkspace } = require('./lib/merge-workspace');
 const { verifyWorkspace, repairWorkspace } = require('./lib/diagnostics');
 const {
+  listRelations,
+  ledgerRelations,
+  verifyRelations,
+  addRelation,
+  confirmRelation,
+  retractRelation,
+  rebindRelation,
+} = require('./lib/workspace-relations');
+const { workspaceQuery } = require('./lib/workspace-retrieval');
+const {
   buildKnowledge,
   applyKnowledge,
   listKnowledge,
@@ -60,8 +70,8 @@ const TOOLS = [
       properties: {
         action: {
           type: 'string',
-          enum: ['init', 'add', 'remove', 'list', 'status', 'graph', 'overlap', 'search', 'recall', 'index', 'verify', 'repair', 'knowledge'],
-          description: 'list = registered pockets (default); init/add/remove manage the manifest; graph = read-only 3.8 store status per pocket (deep=true also recomputes leaves and compares roots); overlap = read-only cross-pocket assertion overlap report (retrieval aid, never evidence); search/recall read across pockets; index builds the local BM25 cache; verify/repair check and safely fix the workspace',
+          enum: ['init', 'add', 'remove', 'list', 'status', 'graph', 'overlap', 'search', 'recall', 'index', 'verify', 'repair', 'knowledge', 'relations', 'query'],
+          description: 'list = registered pockets (default); init/add/remove manage the manifest; graph = read-only 3.8 store status per pocket (deep=true also recomputes leaves and compares roots); overlap = read-only cross-pocket assertion overlap report (retrieval aid, never evidence); search/recall read across pockets; index builds the local BM25 cache; verify/repair check and safely fix the workspace; relations = explicit workspace relation source + derived ledger (relationsAction=list/ledger/verify/add/confirm/retract/rebind); query = workspace-retrieval/v1 named query (deps-of/evidence-for/claims-by-file/conflicts/active-at) with explicit-relation fan-out and per-pocket budgets',
           default: 'list',
         },
         name: { type: 'string', description: 'Pocket name (action=add/remove)' },
@@ -88,6 +98,26 @@ const TOOLS = [
         kind: { type: 'string', description: 'Filter by K kind (knowledgeAction=list)' },
         topic: { type: 'string', description: 'Filter by K topic (knowledgeAction=list)' },
         activate: { type: 'boolean', description: 'Promote validated drafts to active when applying knowledge', default: false },
+        relationsAction: { type: 'string', enum: ['list', 'ledger', 'verify', 'add', 'confirm', 'retract', 'rebind'], description: 'Action for action=relations (default list)' },
+        relationId: { type: 'string', description: 'Relation block id like REL-1 (relationsAction=confirm/retract/rebind)' },
+        from: { type: 'string', description: 'From endpoint pocket:kind:id (relationsAction=add/rebind), e.g. api:event:T1 or api:file:src/a.js' },
+        to: { type: 'string', description: 'To endpoint pocket:kind:id (relationsAction=add/rebind)' },
+        relationType: { type: 'string', enum: ['documents', 'tests', 'configures', 'generated-from', 'depends-on', 'affects', 'owns'], description: 'Relation type (relationsAction=add/rebind)' },
+        relationBasis: { type: 'string', enum: ['explicit', 'structural', 'lexical', 'semantic'], description: 'Relation basis (default explicit); lexical/semantic can only be proposed' },
+        relationStatus: { type: 'string', enum: ['proposed', 'confirmed', 'stale', 'retracted'], description: 'Initial relation status (default confirmed for explicit/structural)' },
+        evidence: { type: 'string', description: 'Comma-separated evidence refs pocket:file#block for relationsAction=add/rebind' },
+        supersedes: { type: 'string', description: 'Relation id to supersede (relationsAction=add)' },
+        approvedBy: { type: 'string', description: 'Approval record written to approvedBy (default user:cli for explicit confirmed)' },
+        validFrom: { type: 'string', description: 'Validity start YYYY-MM-DD (relationsAction=add/confirm/rebind)' },
+        pinPolicy: { type: 'string', enum: ['content', 'existence', 'declaration', 'snapshot'], description: 'Optional assertion of the derived pin policy; a mismatch is refused because pin policy is part of the relation definition' },
+        approve: { type: 'boolean', description: 'Explicit approval required together with apply=true for relation writes (default false)', default: false },
+        query: { type: 'string', description: 'Workspace named query (action=query): deps-of, evidence-for, claims-by-file, conflicts, active-at' },
+        node: { type: 'string', description: 'Node argument for query=deps-of/evidence-for; may be pocket:event:T1 or bare with unique resolution' },
+        path: { type: 'string', description: 'File path argument for query=claims-by-file' },
+        asOf: { type: 'string', description: 'Epoch day or YYYY-MM-DD for query=active-at' },
+        maxNodes: { type: 'integer', description: 'Per-pocket budget maxNodes for action=query' },
+        maxEdges: { type: 'integer', description: 'Per-pocket budget maxEdges for action=query' },
+        maxDepth: { type: 'integer', description: 'Per-pocket budget maxDepth for action=query' },
       },
     },
   },
@@ -339,6 +369,86 @@ function toolWorkspace(args) {
       return Object.assign({ ok: true, action: 'knowledge', knowledgeAction: sub }, verifyKnowledge(root));
     }
     throw new Error('unknown knowledge action: ' + sub);
+  }
+  if (action === 'relations') {
+    const sub = args.relationsAction || 'list';
+    try {
+      if (sub === 'list') return listRelations(root);
+      if (sub === 'ledger') return ledgerRelations(root, { apply: !!args.apply });
+      if (sub === 'verify') return verifyRelations(root);
+      if (sub === 'add') {
+        return addRelation(root, {
+          from: args.from,
+          to: args.to,
+          type: args.relationType,
+          basis: args.relationBasis,
+          status: args.relationStatus,
+          evidence: args.evidence,
+          approvedBy: args.approvedBy,
+          validFrom: args.validFrom,
+          supersedes: args.supersedes,
+          pinPolicy: args.pinPolicy,
+        }, { apply: !!args.apply, approve: !!args.approve });
+      }
+      if (sub === 'confirm') {
+        return confirmRelation(root, args.relationId, {
+          approvedBy: args.approvedBy,
+          validFrom: args.validFrom,
+        }, { apply: !!args.apply, approve: !!args.approve });
+      }
+      if (sub === 'retract') {
+        return retractRelation(root, args.relationId, {}, { apply: !!args.apply, approve: !!args.approve });
+      }
+      if (sub === 'rebind') {
+        return rebindRelation(root, args.relationId, {
+          from: args.from,
+          to: args.to,
+          type: args.relationType,
+          basis: args.relationBasis,
+          evidence: args.evidence,
+          approvedBy: args.approvedBy,
+          validFrom: args.validFrom,
+        }, { apply: !!args.apply, approve: !!args.approve });
+      }
+      throw new Error('unknown relations action: ' + sub);
+    } catch (error) {
+      const payload = {
+        ok: false,
+        action: 'relations',
+        sub,
+        code: error.code || 'RELATIONS_ERROR',
+        error: error.message,
+      };
+      if (error.candidates) payload.candidates = error.candidates;
+      return payload;
+    }
+  }
+  if (action === 'query') {
+    const name = args.query;
+    const queryArgs = {};
+    if (name === 'deps-of' || name === 'evidence-for') queryArgs.node = args.node;
+    else if (name === 'claims-by-file') queryArgs.path = args.path;
+    else if (name === 'active-at') queryArgs.asOf = args.asOf;
+    try {
+      return workspaceQuery(root, name, queryArgs, {
+        pockets: args.pockets,
+        maxNodes: args.maxNodes,
+        maxEdges: args.maxEdges,
+        maxDepth: args.maxDepth,
+        limit: args.limit,
+        asOf: args.asOf,
+      });
+    } catch (error) {
+      const payload = {
+        ok: false,
+        action: 'query',
+        query: name || null,
+        code: error.code || 'INVALID_QUERY',
+        error: error.message,
+      };
+      if (error.candidates) payload.candidates = error.candidates;
+      return payload;
+    }
   }
   if (action === 'list') {
     const result = listPockets(root);

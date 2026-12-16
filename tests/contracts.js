@@ -226,6 +226,97 @@ function validateDistillCandidate(doc) {
   return errors;
 }
 
+// ── workspace-retrieval/v1 ──────────────────────────────────────────────────
+
+const WORKSPACE_RETRIEVAL_FIELDS = [
+  'schema', 'ok', 'action', 'query', 'workspace', 'retrieval', 'pockets', 'nodes', 'edges',
+  'perPocket', 'crossPocket', 'complete', 'truncated', 'reason', 'omissions', 'gaps', 'budget',
+];
+
+function validateWorkspaceRetrieval(doc) {
+  const errors = [];
+  const add = (code, message) => errors.push({ code, message });
+  if (!isPlainObject(doc)) {
+    add('NOT_OBJECT', 'workspace retrieval must be an object');
+    return errors;
+  }
+  for (const key of unknownFields(doc, WORKSPACE_RETRIEVAL_FIELDS)) add('UNKNOWN_FIELD', 'unknown field: ' + key);
+  if (doc.schema !== 'workspace-retrieval/v1') add('SCHEMA_MISMATCH', 'schema must be workspace-retrieval/v1');
+
+  const retrieval = doc.retrieval;
+  if (!isPlainObject(retrieval)) {
+    add('MISSING_FIELD', 'retrieval identity is required');
+  } else {
+    if (retrieval.schema !== 'workspace-retrieval/v1') add('SCHEMA_MISMATCH', 'retrieval.schema must be workspace-retrieval/v1');
+    if (!HASH.test(String(retrieval.id || ''))) add('INVALID_DIGEST', 'retrieval.id must be sha256:<64 hex>');
+    if (!Array.isArray(retrieval.pockets)) add('FIELD_TYPE', 'retrieval.pockets must be an array');
+    else {
+      for (const pocket of retrieval.pockets) {
+        if (!isPlainObject(pocket) || !pocket.name || !pocket.id) {
+          add('MISSING_FIELD', 'retrieval pocket needs name and id');
+          continue;
+        }
+        if (!HASH.test(String(pocket.graphRoot || ''))) add('INVALID_DIGEST', 'pocket graphRoot must be sha256:<64 hex>');
+        if (!HASH.test(String(pocket.sourceSnapshotHash || ''))) add('INVALID_DIGEST', 'pocket sourceSnapshotHash must be sha256:<64 hex>');
+        if (pocket.retrieval !== 'graph-retrieval/v1') add('SCHEMA_MISMATCH', 'pocket retrieval must be graph-retrieval/v1');
+      }
+    }
+    if (!HASH.test(String(retrieval.annotationDigest || ''))) add('INVALID_DIGEST', 'annotationDigest must be sha256:<64 hex>');
+    if (!(retrieval.ledgerVersion === 'missing' || HASH.test(String(retrieval.ledgerVersion || '')))) {
+      add('INVALID_DIGEST', 'ledgerVersion must be sha256:<64 hex> or missing');
+    }
+  }
+
+  if (!Array.isArray(doc.nodes)) add('FIELD_TYPE', 'nodes must be an array');
+  else {
+    for (const node of doc.nodes) {
+      if (!isPlainObject(node) || !node.id) { add('MISSING_FIELD', 'node needs id'); continue; }
+      if (!node.pocket || !node.trustDomain) add('MISSING_FIELD', 'every node needs pocket and trustDomain');
+      if (node.workspaceNodeKey !== node.pocket + ':' + node.id) {
+        add('NODE_KEY_MISMATCH', 'workspaceNodeKey must be pocket:id');
+      }
+    }
+  }
+  if (!Array.isArray(doc.edges)) add('FIELD_TYPE', 'edges must be an array');
+  if (!Array.isArray(doc.perPocket)) add('FIELD_TYPE', 'perPocket must be an array');
+  else {
+    for (const row of doc.perPocket) {
+      if (!isPlainObject(row) || !row.pocket || !row.trustDomain) {
+        add('MISSING_FIELD', 'perPocket row needs pocket and trustDomain');
+        continue;
+      }
+      if (!Array.isArray(row.nodes) || !Array.isArray(row.edges) || !Array.isArray(row.omissions)) {
+        add('FIELD_TYPE', 'perPocket row needs nodes/edges/omissions arrays');
+      }
+    }
+  }
+
+  const cross = doc.crossPocket;
+  if (!isPlainObject(cross)) {
+    add('MISSING_FIELD', 'crossPocket is required');
+  } else {
+    for (const key of ['expanded', 'skippedWeak', 'skippedInactive']) {
+      if (!Array.isArray(cross[key])) add('FIELD_TYPE', 'crossPocket.' + key + ' must be an array');
+    }
+    for (const item of cross.expanded || []) {
+      if (!isPlainObject(item)) { add('FIELD_TYPE', 'expanded entry must be an object'); continue; }
+      if (item.basis !== 'explicit') add('WEAK_EXPANSION', 'only explicit confirmed relations may expand, got ' + item.basis);
+      if (!item.relationId || !item.type || !item.pinPolicy) add('MISSING_FIELD', 'expanded entry needs relationId/type/pinPolicy');
+    }
+  }
+
+  if (!Array.isArray(doc.omissions)) add('FIELD_TYPE', 'omissions must be an array');
+  else {
+    for (const item of doc.omissions) {
+      if (!isPlainObject(item) || !item.reason) add('OMISSION_WITHOUT_REASON', 'every omission needs a reason');
+    }
+  }
+  if (doc.truncated === true && Array.isArray(doc.omissions) && doc.omissions.length === 0) {
+    add('TRUNCATION_WITHOUT_OMISSION', 'truncated=true requires at least one omission');
+  }
+  return errors;
+}
+
 // ── 用例 ────────────────────────────────────────────────────────────────────
 
 const CONTRACTS = [
@@ -233,6 +324,7 @@ const CONTRACTS = [
   { name: 'context-capsule', file: 'capsule.samples.json', validate: validateCapsule },
   { name: 'relation-source', file: 'relation.samples.json', validate: validateRelation },
   { name: 'distill-candidate', file: 'distill-candidate.samples.json', validate: validateDistillCandidate },
+  { name: 'workspace-retrieval', file: 'workspace-retrieval.samples.json', validate: validateWorkspaceRetrieval },
 ];
 
 test('contracts: every valid golden sample passes its validator', () => {

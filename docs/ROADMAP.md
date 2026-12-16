@@ -51,7 +51,7 @@
 1. **Quan 的图内核在 `shared/`，Yuan 是逐字节副本，不能分叉。**
    `shared/manifest.json` 列了 44 个文件，目标为 `lib` 与 `lang/lib`（Xi 只同步 `event-id.js` 和 `files.js`）。清单包含 `node-graph.js`、`graph-query.js`、`projection-kernel.js`、`graph-core.js`、`memory-snapshot.js`、`memory-ir.js`、`policy.js`、`context-contract.js`、`scenario-analysis.js`。
    同步由 `scripts/sync-core.js` + `tests/shared.js` 锁死；另有 10 个 Quan 运行时模块、`help.js`→`quan-help.js`、`modes.js`→`quan-modes.js`、`bin/context-pocket.js`→`bin/quan-pocket.js` 与 `templates/` 由 `scripts/sync-yuan-quan.js` 锁死。两个脚本都在 CI 与 `scripts/release.js` 的门禁链里。
-   结论：改 Quan 内核等于同时改 Yuan。Yuan 独有的 18 个文件（`audit`、`capture`、`consolidate`、`context`、`decay`、`diagnostics`、`forget`、`memory-workspace`、`merge-workspace`、`quan-bridge`、`quan-help`、`quan-modes`、`recap`、`repomap`、`workspace-graph`、`workspace-index`、`workspace-knowledge`、`workspace`）是 Yuan 唯一能自己决定的地方。
+   结论：改 Quan 内核等于同时改 Yuan。Yuan 独有的 22 个文件（`audit`、`capture`、`consolidate`、`context`、`decay`、`diagnostics`、`forget`、`memory-workspace`、`merge-workspace`、`quan-bridge`、`quan-help`、`quan-modes`、`recap`、`relation-ledger`、`relation-source`、`repomap`、`workspace-graph`、`workspace-index`、`workspace-knowledge`、`workspace-relations`、`workspace-retrieval`、`workspace`）是 Yuan 唯一能自己决定的地方。
 
 2. **Xi 可以独立版本，但图的形状被锁死。**
    `lite/tests/compat.js` 用同一份口袋跑 Xi 与 Quan 两边的 `parser` / `query` / `links` / `writer`，对派生结果做 `deepStrictEqual`。所以 Xi 不能单方面改变图的形状，但可以独立发版。
@@ -147,7 +147,7 @@
 | 版本 | 主题 | 解决的问题 | 依赖 | 状态 |
 |---|---|---|---|---|
 | 3.8 | 存储与增量 | §2 第 1、4、7、8、10 条 | 3.7 收口 | 已发布（`ContextPocket-3.8`，2026-12-11） |
-| 3.9 | 精准记忆供给与可信关联（[施工版](PLAN-3.9.md)） | Xi 读写路径、Quan / Yuan 大型图快速精准检索、Token / 任务效率、沉淀与文件关系、Yuan 全功能继承与跨口袋关系漂移 | 3.8 全部验收 | 开发中：M0–M3 已收口（3.9.4，`develop`），M4–M5 待做 |
+| 3.9 | 精准记忆供给与可信关联（[施工版](PLAN-3.9.md)） | Xi 读写路径、Quan / Yuan 大型图快速精准检索、Token / 任务效率、沉淀与文件关系、Yuan 全功能继承与跨口袋关系漂移 | 3.8 全部验收 | 开发中：M0–M4 已实现（3.9.4 + `develop`），M5 待做 |
 | 3.10 | 记忆演化与可解释任务推演（[施工版](PLAN-3.10.md)） | 记忆生命周期、反馈闭环、方案影响不可见、证据强度不可计算 | 3.9 全部验收 | 设计草案，待 3.9 |
 | 3.10.x | 最小核与反事实解释 | 违反原因不可定位、判定变化不可解释 | 3.10 + `docs/INVARIANTS.md` | 内部里程碑 |
 | 3.11 | 扩展与代码级节点 | 节点类型写死，代码因果只到文件级 | 3.10 全部验收 | 待 3.10 |

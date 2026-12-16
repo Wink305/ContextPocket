@@ -68,7 +68,7 @@ flowchart TD
 |---|---|---|---|
 | `shared/` | 单一真相源：规范化、节点图、图存储、快照、契约、links、回执、策略、变更集等 50 个清单文件 | `scripts/sync-core.js` 同步到 `lib/`（quan）与 `lang/lib/`（yuan）；`event-id.js`、`files.js` 另进 `lite/lib/` | **只改这里**；改后必须跑同步脚本 |
 | `lib/` | quan 运行时副本（`shared/` 同步产物） | 由 `sync-core.js` 生成 | 不手改（漂移会被 `tests/shared.js` 与同步门禁抓到） |
-| `lang/lib/` | yuan 运行时：共享副本 + yuan 独有模块 | 共享部分由 `sync-core.js` 生成；`sync-yuan-quan.js` 另锁 10 个 Quan 运行时模块、`help.js`→`quan-help.js`、`modes.js`→`quan-modes.js`、入口与模板 | 共享部分不手改；yuan 独有 18 个文件可在 yuan 线改 |
+| `lang/lib/` | yuan 运行时：共享副本 + yuan 独有模块 | 共享部分由 `sync-core.js` 生成；`sync-yuan-quan.js` 另锁 10 个 Quan 运行时模块、`help.js`→`quan-help.js`、`modes.js`→`quan-modes.js`、入口与模板 | 共享部分不手改；yuan 独有 22 个文件可在 yuan 线改 |
 | `lite/` | xi 独立精简实现：自有 `lite/lib/links.js` 等派生，不参与主体同步 | 仅 `event-id.js`、`files.js` 两个小模块随 manifest 同步 | 可独立演进，但图形状被 `lite/tests/compat.js` 锁死 |
 | `bin/context-pocket.js` | quan 入口（37 命令 / 37 工具，`lite/tests/metrics.js` 锁基线） | `sync-yuan-quan.js` 复制为 `lang/bin/quan-pocket.js` | 入口改动走同步脚本 |
 | `lang/bin/context-pocket-yuan.js` | yuan 入口（12 命令组 / 48 MCP 工具） | yuan 自有 | 可改 |
@@ -85,7 +85,7 @@ flowchart TD
 > 注意区分两个 `assets/`：仓库根 `assets/` 是项目品牌资源；**运行时图缓存**在每个口袋的
 > `ContextPocket/assets/graph/`（见 §7）。
 
-关键模块体量（2026-12-15 实测行数，写「这张图有多大」时用真实数字）：
+关键模块体量（2026-12-16 实测行数，写「这张图有多大」时用真实数字）：
 
 ```text
 shared/graph-primitives.js   963 行   规范化 + 字段表 + Merkle + 有界 BFS
@@ -102,6 +102,10 @@ shared/distill-candidate.js  604 行   distill-candidate/v1 候选 / ChangeSet �
 shared/links-core.js         707 行   legacy links 图（检索与回放）
 lang/lib/workspace-graph.js 1534 行   工作区图 v5（规范层 + 注记层）
 lang/lib/graph-query.js      401 行   show / path / impact / timeline / diff / lint
+lang/lib/relation-source.js  288 行   工作区显式关系源（knowledge/relations.md 固定块）
+lang/lib/relation-ledger.js  522 行   relation-ledger/v1 稳定端点 / Pin Policy / 生命周期
+lang/lib/workspace-relations.js 478 行 关系预览 / 审批写入 / rebind 服务（CLI 与 MCP 共用）
+lang/lib/workspace-retrieval.js 612 行 workspace-retrieval/v1 路由、显式扇出与分口袋预算
 lite/lib/links.js            710 行   xi 的独立派生
 ```
 
@@ -477,7 +481,46 @@ CRC 不符或解码越界（`E_CACHE_CORRUPT`）、计数不符、依赖表不�
 4. **单口袋确定性派生**（`graph relations` / MCP `action=relations`）：Action 文件 → `affects`；
    `### Attachments` 的 `test:<path>` + 同轮 Action 文件 → `tests`（声明≠通过）；已知源文件的相对
    `require`/`import` → `depends-on`；同名测试/实现 → `tests` 但只 `lexical/proposed`。纯只读、
-   同快照字节稳定；`documents/configures/generated-from/owns` 留待 M4 显式源。
+   同快照字节稳定；`documents/configures/generated-from/owns` 由 M4 工作区显式关系源承载（见 §9.3）。
+
+### 9.3 工作区关系源、账本与 `workspace-retrieval/v1`（3.9 M4）
+
+规范件：`docs/contracts/relation.v1.md` §7–§8、`docs/contracts/workspace-retrieval.v1.md`；实现：
+`lang/lib/relation-source.js`（288 行）、`relation-ledger.js`（522 行）、`workspace-relations.js`（478 行）、
+`workspace-retrieval.js`（612 行）。入口不新增命令名 / 工具名：CLI `workspace relations ...` 与
+`workspace query <named-query>`；MCP `context_pocket_workspace` 的 `action: "relations"` / `"query"`。
+
+1. **真相源 `knowledge/relations.md`（`relation-source/v1`）**：固定 `## REL-<n>` 块 + 唯一 json 围栏，
+   10 字段白名单；解析按 `<n>` 数值升序，渲染确定性（2 空格缩进、LF、末尾换行）。只有用户显式批准
+   （`--apply --approve`）才创建该文件；只读命令与 `ledger --apply` 都不创建 `knowledge/`。
+   `supersedes` 指向旧块并把旧块置 `retracted`（历史永久保留），禁止原地改 `type` / `pinPolicy` 解释。
+2. **派生账本 `.contextpocket/relation-ledger.json`（`relation-ledger/v1`）**：可删可重建的投影。
+   `ledgerVersion = sha256(规范 JSON(entries))`，`sourceDigest` 是关系源字节 sha256（缺失为 `missing`）。
+   删账本不丢关系；删关系源则事实消失，缓存里还有 entries 时必须告警 `RELATION_SOURCE_MISSING`。
+3. **稳定端点**：`workspace init` / `workspace add` 分配 `ws_<16hex>` / `pkt_<16hex>` 并写入清单；
+   路径只是可修改属性，移动目录不改 ID。旧清单缺 ID 时按名称确定性派生，下一次写清单时固化。
+   账本 `stableEndpoints` 用 `{workspace, pocket, nodeId, legacyId, contentHash, trustDomain}` 表达，
+   不依赖路径；`verify --deep` 报告重复 name / path / id。
+4. **Pin Policy 与生命周期**：由关系类型推导 `pinPolicy`（`existence`：documents/depends-on/owns；
+   `declaration`：tests/configures/generated-from；`snapshot`：affects；`content` 留待 3.10）。
+   `evidenceStrength`：`explicit`/`structural` 强、`lexical`/`semantic` 弱且永远只能 `proposed`。
+   端点缺失 → `stale(ENDPOINT_MISSING)`；`snapshot` 内容漂移 → `SNAPSHOT_CHANGED`；`declaration`
+   证据锚点哈希漂移 → `DECLARATION_CHANGED`。**禁止 `stale → confirmed` 自动转换**：`confirm` 报
+   `STALE_REQUIRES_REBIND`，只能显式 `rebind` 生成新块（`supersedes` 旧块并置 `retracted`）。
+5. **`workspace-retrieval/v1`**：身份绑定排序后的各口袋 `graphRoot + sourceSnapshotHash +
+   graph-retrieval/v1`、`annotationDigest`（`knowledge/` 签名，只检测注记缓存变化）与 `ledgerVersion`，
+   `id = sha256(规范 JSON(身份对象))`。每个命中口袋直接调用 Quan `runNamedQuery`（含
+   `graph-retrieval/v1` 快档与 `plan.fallback` 回退），`perPocket` 业务载荷与 Quan 同名查询逐字一致；
+   顶层只增加 `pocket / trustDomain / workspaceNodeKey / perPocket / crossPocket`。
+6. **路由、扇出与预算**：节点参数支持 `pocket:event:T1` / `pocket:T1` / `pocket:file:...`；未限定别名
+   命中多个口袋报 `AMBIGUOUS_NODE` 并带候选，不自动选择。只沿 `confirmed + explicit` 的跨口袋关系
+   扇出；弱依据 / `proposed` 进 `crossPocket.skippedWeak`，`stale` / `retracted` 进 `skippedInactive`，
+   `structural` 不扇出。分口袋预算经 overrides 传给 Quan；每口袋 `omissions` 带 `pocket` 汇总到总
+   `omissions`，工作区级合并 `limit` 截断标 `scope: "workspace"`；`gaps` 记录不可用口袋与扇出端点缺口，
+   存在 `gaps` 时 `complete` 为 `false`。合并按 `workspaceNodeKey` 与边端点码点序，同快照字节稳定。
+7. **测试**：`tests/workspace-relations.js`（只读不创建、写入审批、稳定 ID、Pin Policy 漂移、禁止自动
+   重绑、账本可删、MCP 闸门）与 `tests/workspace-retrieval.js`（单口袋载荷与 Quan 逐字对齐、歧义路由、
+   显式扇出与弱/失效标注、身份绑定、预算/遗漏/缺口、CLI ↔ MCP 同口径）。
 
 ---
 
@@ -494,8 +537,9 @@ CRC 不符或解码越界（`E_CACHE_CORRUPT`）、计数不符、依赖表不�
   `lang/lib/`；`event-id.js`、`files.js` 额外同步进 `lite/lib/`。`scripts/sync-yuan-quan.js` 锁 Quan 运行时
   模块、`help.js` / `modes.js`、入口与模板到 yuan。**不要手改 `lib/` 或 `lang/lib/` 里被同步的文件**；
   改了 `shared/` 要跑两个同步脚本。
-- **yuan 独有面**：`lang/lib/` 中 18 个 yuan 独有模块（`workspace-graph`、`workspace`、`repomap`、
-  `workspace-knowledge`、`quan-bridge`、`audit`、`capture`、`consolidate`、`context`、`decay`、`diagnostics`、
+- **yuan 独有面**：`lang/lib/` 中 22 个 yuan 独有模块（`workspace-graph`、`workspace`、`repomap`、
+  `workspace-knowledge`、`workspace-relations`、`workspace-retrieval`、`relation-source`、`relation-ledger`、
+  `quan-bridge`、`audit`、`capture`、`consolidate`、`context`、`decay`、`diagnostics`、
   `forget`、`memory-workspace`、`merge-workspace`、`recap`、`workspace-index`、`quan-help`、`quan-modes`），
   清单与理由见 `docs/ROADMAP.md` §1.1。
 - **xi 独立 + compat 锁**：xi 有自己的 `lite/lib/links.js`（710 行），**不复用** `shared/` 图实现；
