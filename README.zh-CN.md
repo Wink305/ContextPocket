@@ -5,10 +5,10 @@
 [English](README.md) · [文档](docs/) · [更新日志](CHANGELOG.md) · [安全政策](SECURITY.md)
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](LICENSE)
-[![Version: 3.9.5](https://img.shields.io/badge/version-3.9.5-blueviolet.svg)](CHANGELOG.md)
+[![Version: 3.9.6](https://img.shields.io/badge/version-3.9.6-blueviolet.svg)](CHANGELOG.md)
 [![Pocket format: v2](https://img.shields.io/badge/pocket-v2-blue.svg)](docs/format-spec.md)
 
-> **3.9 是「精准记忆供给」系列（当前补丁版 3.9.5），在 `develop` 线开发；3.8 是最近一个已发布 tag（`ContextPocket-3.8`），xi / quan / yuan 三个版本同批发放。** 项目不通过 npm 分发，请从[发布页](https://github.com/Wink305/ContextPocket/releases)下载归档，或在本 checkout 执行 `npm link`。
+> **3.9 是「精准记忆供给」系列（当前补丁版 3.9.6），在 `develop` 线开发；3.8 是最近一个已发布 tag（`ContextPocket-3.8`），xi / quan / yuan 三个版本同批发放。** 项目不通过 npm 分发，请从[发布页](https://github.com/Wink305/ContextPocket/releases)下载归档，或在本 checkout 执行 `npm link`。
 
 ## 为什么需要 ContextPocket
 

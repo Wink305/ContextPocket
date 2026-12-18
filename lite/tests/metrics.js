@@ -229,7 +229,14 @@ test('Lite metrics stay below the full package and exact T-id search skips unrel
     // 649.2 → 671.3：3.9 M3 —— lib/file-relations.js 与 lib/distill-candidate.js 进包，
     // bin/context-pocket.js（distill 候选 / 回滚、graph relations）、mcp-server.js 与
     // lib/help.js 同步变长；文件数 115 → 117，只多 lib/ 两份，Lite 侧基线不动。
-    ['package size kB', litePack.sizeKb, mainPack.sizeKb, 164.7, 671.3],
+    // 164.7 → 165.8 / 671.3 → 680.9：3.9.6 M5 定版同步 —— CHANGELOG 新增 [3.9.6] 段，
+    // COMPATIBILITY / FAQ / MIGRATION 补 3.9 兼容与回滚说明，这些 Markdown 都在打包白名单里；
+    // 无新增运行时模块，文件数仍 35 / 117。基线按 npm pack --dry-run 实测回填，容差 1% 不变。
+    // 680.9 → 685.9 → 686.5：3.9.6 补一跳邻接接入（shared/graph-query.js 含 path BFS、
+    // graph-retrieval.js、graph-store-bridge.js 同步到 lib/ 与 lang/lib/）及
+    // CHANGELOG / BENCH / PLAN 文档；无新增运行时模块，文件数仍 35 / 117，Lite 基线
+    // 165.8 不变；按 npm pack 实测回填。
+    ['package size kB', litePack.sizeKb, mainPack.sizeKb, 165.8, 686.5],
   ];
   for (const [label, liteValue, mainValue, expectedLite, expectedMain] of measured) {
     assert.ok(liteValue < mainValue, `${label}: Lite ${liteValue} must be below full ${mainValue}`);

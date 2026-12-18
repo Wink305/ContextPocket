@@ -65,9 +65,15 @@ inSources   uint32 × edgeCount
 outSummaries
 ```
 
-读一个节点的出边只需 `outOffsets[ordinal]` 与 `outOffsets[ordinal + 1]` 两格，再按区间切
-`outTargets` / `outTypes`。**字节数 = 8 B（偏移对）+ 8 × degree**，寻址公式里没有
+读一个节点的出边只需 `outOffsets[ordinal]` 与 `outOffsets[ordinal + 1]` 两格，再按
+`outTargets` / `outTypes` 切出区间。**字节数 = 8 B（偏移对）+ 8 × degree**，寻址公式里没有
 `nodeCount` / `edgeCount` 这一项——所以「不随无关图规模线性增长」是构造成立，不是待测。
+
+> 实现备注（2026-12-17，不改冻结布局 / 黄金向量）：上述冻结布局里入方向只有 `inOffsets` +
+> `inSources`（`inSources` 按目标分组存来源 ordinal）、没有边类型列。因此 `readAdjacencyRange`
+> 在入方向返回 `types: null`、读取字节为 `8 + 4 × degree`（偏移对 + 每个来源 4 B），
+> 不误读 `outSummaries` 充当类型；出方向仍是 `8 + 8 × degree`。`RETRIEVAL_INDEX_CORRUPT`
+> 仍按段指名 `adjacency.bin`。
 
 定位段只剩 `log2(pageCount)`：100 节点约 792 B，100k 节点约 1032 B（+30%），
 10k → 100k 只多两跳（约 +5%），远低于 §4 的 20% 判据。

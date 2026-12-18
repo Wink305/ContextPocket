@@ -29,6 +29,7 @@
 | [ROADMAP.md](ROADMAP.md) | 三版本定位、3.8 七条目标（§6.1）、性能与测试门禁（§13）、3.9+ 规划；部分早期章节为计划语气，现状以代码与 GRAPH-SCHEMAS 为准 |
 | [DECISIONS-3.8.md](DECISIONS-3.8.md) | 3.8 待拍板事项、实测核对、决策与代价；§16 为 receipt v2 接主线，§17 为工作区图切 v5 |
 | [BENCH.md](BENCH.md) | 图存储基准（1k / 10k 夹具，v4 重跑） |
+| [BENCH-3.9.md](BENCH-3.9.md) | 3.9 基准与真实验证：Xi Fast Lane、Quan RetrievalBench（含 100k / 1M）、Capsule 夹具、脱敏真实项目、回滚表、硬门禁 vs 未达标项 |
 | [DERIVE-BLOCKS.md](DERIVE-BLOCKS.md) | 块级派生契约与 `deps/v2` 实现约定 |
 | [PLAN-3.8-FOLLOWUP.md](PLAN-3.8-FOLLOWUP.md) | 3.8 后续 A / B / C 档规划与落地状态 |
 | [PLAN-3.9.md](PLAN-3.9.md) | 3.9 施工版：Xi Fast Lane、Quan / Yuan 快速精准图检索、Context Capsule、记忆沉淀、文件关系与 Yuan 全功能继承 / Relation Ledger |

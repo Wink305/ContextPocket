@@ -10,7 +10,7 @@ ContextPocket 存在两套独立的版本号，各司其职：
 
 | 版本类型 | 位置 | 示例 | 说明 |
 |---------|------|------|------|
-| **Skill 版本** | 真值只有 `package.json` 的 `version`；另外六处是它的抄本——`SKILL.md` frontmatter 的 `version:`、`lib/version.js` 的 `FALLBACK_VERSION`（拿不到 package.json 时的兜底）、`CHANGELOG.md` 的 `## [<版本>] - <日期>` 节标题，以及 `docs/COMPATIBILITY.md` / `docs/FAQ.md` / `docs/MIGRATION.md` 里的版本号示例 | `3.9.5` | 遵循 [语义化版本](https://semver.org/lang/zh-CN/)，代表 skill 功能的迭代。静态文件自己算不出版本号，所以七处同值由 `tests/unit.js` 逐处比对：漂了就红 |
+| **Skill 版本** | 真值只有 `package.json` 的 `version`；另外六处是它的抄本——`SKILL.md` frontmatter 的 `version:`、`lib/version.js` 的 `FALLBACK_VERSION`（拿不到 package.json 时的兜底）、`CHANGELOG.md` 的 `## [<版本>] - <日期>` 节标题，以及 `docs/COMPATIBILITY.md` / `docs/FAQ.md` / `docs/MIGRATION.md` 里的版本号示例 | `3.9.6` | 遵循 [语义化版本](https://semver.org/lang/zh-CN/)，代表 skill 功能的迭代。静态文件自己算不出版本号，所以七处同值由 `tests/unit.js` 逐处比对：漂了就红 |
 | **数据格式版本** | `ContextPocket/readme.md` 中的 `format:` 字段 | `v2` | 代表 `ContextPocket/` 目录内数据文件的结构版本 |
 
 ### 3.0 家族：包名与命令名迁移
@@ -279,6 +279,20 @@ v2 只在每个 T-block 的 `## T<n> · …` 标题**下一行**多一条结构�
    ```
 4. 执行 `context-pocket-quan verify` 确认回滚后数据健康
 5. 把 `migrate` 的报错原文（含是哪一跳）连同 `ContextPocket.broken/` 反馈到 issue
+
+### 3.9 升级与回滚（不迁移数据）
+
+3.9 不改变 `format: v2`，也不要求改动任何 Markdown 口袋文件：从 3.8 升到 3.9.x 不需要跑 `migrate`，从 3.9 退回 3.8 也只换包版本。3.9 新增能力都是显式开关或可删除、可重建的派生数据：
+
+| 能力 | 开启方式 | 回滚方式 | 结果 |
+|------|----------|----------|------|
+| Xi Fast Lane | 默认启用（`CP_LITE_FAST=0` 强制全量） | 设 `CP_LITE_FAST=0` | 退回全量解析，口袋零写盘不变（`lite/tests/fastlane.js`） |
+| `graph-retrieval/v1` 快档 | `graph rebuild` 时写入口袋 `assets/graph/retrieval/` | 删除该目录或用 `--no-index` | 查询自动回退 `full-scan-reference` 并标 `plan.fallback`，业务载荷不变；`graph rebuild` 可逐字节复原（`tests/rollback.js`） |
+| Context Capsule | 显式 `pack --capsule` / MCP `capsule:true` | 不传 flag | 默认 `pack` 输出与 schema 不变；未批准不落盘（`tests/context-capsule.js`） |
+| Distill Candidate | 显式 `distill --candidates` / `--propose` | 停止使用；已批准写入走 `review --changeset` 的反向 ChangeSet 或 `distill --rollback` | 未批准不写 `knowledge.md`；回滚不再删日志（`tests/distill-candidate.js`） |
+| Yuan 关系账本 / 检索 | `workspace relations ... --apply --approve` | 删 `.contextpocket/relation-ledger.json`（可重建）；只有删 `knowledge/relations.md` 才使关系事实消失并告警 `RELATION_SOURCE_MISSING` | 真相源始终是 Markdown；`stale` 不自动回 `confirmed`（`tests/workspace-relations.js`） |
+
+逐条验证结果与未尽项见 `docs/BENCH-3.9.md` §5–§6。
 
 ### 迁移前检查清单
 

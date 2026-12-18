@@ -70,7 +70,7 @@ Provider 通过 `CONTEXTPOCKET_SEMANTIC_PROVIDER` 指向**绝对路径**的本�
 
 ### Q: 怎么确认我装的 context-pocket-quan 是哪个版本？版本号写在哪里？
 
-**A**: `context-pocket-quan --version`（`-v` 和 `context-pocket-quan version` 是同一种意思的三种写法）。它只读包自己的 `package.json`，不要求当前目录有 `ContextPocket/`，也不写任何东西——在空目录里问照样答，跑完目录还是空的。要机器读就加 `--json`，一行：`{"ok":true,"name":"context-pocket-quan","version":"3.9.5","display":"3.9-quan","edition":"quan","source":"package.json","node":"<你的 Node 版本>"}`。`version` 是包内版本号，`display` 是对外展示版（稳定版两位 + 版本名如 `3.9-quan`，轻量版为 `3.9-xi`；带预发布/hotfix 后缀时显示完整串）。旧命令 `context-pocket` 已在 3.2 移除，请改用 `context-pocket-quan`。
+**A**: `context-pocket-quan --version`（`-v` 和 `context-pocket-quan version` 是同一种意思的三种写法）。它只读包自己的 `package.json`，不要求当前目录有 `ContextPocket/`，也不写任何东西——在空目录里问照样答，跑完目录还是空的。要机器读就加 `--json`，一行：`{"ok":true,"name":"context-pocket-quan","version":"3.9.6","display":"3.9-quan","edition":"quan","source":"package.json","node":"<你的 Node 版本>"}`。`version` 是包内版本号，`display` 是对外展示版（稳定版两位 + 版本名如 `3.9-quan`，轻量版为 `3.9-xi`；带预发布/hotfix 后缀时显示完整串）。旧命令 `context-pocket` 已在 3.2 移除，请改用 `context-pocket-quan`。
 
 MCP 那一侧不必另问：`initialize` 回包里的 `serverInfo.version` 就是同一个数字。两个入口都经 `lib/version.js` 的 `pkgVersion()` 读 `package.json`，所以**要改的版本号只有 `package.json` 这一处**，其余六处都是它的静态抄本，由 `tests/unit.js` 逐处比对：拿不到 `package.json` 时的兜底值 `FALLBACK_VERSION`（目录式安装——把 `bin/` 与 `lib/` 拷进 skills 目录、没带 package.json——才会走到它）、`SKILL.md` frontmatter 的 `version:`、`CHANGELOG.md` 里 `## [<版本>] - <日期>` 那节定版标题，以及 `docs/COMPATIBILITY.md` / `docs/FAQ.md` / `docs/MIGRATION.md` 三处说明与示例里写着的那串号。抄本自己算不出版本号，漏改任何一处也不会在任何入口报错，只会让不同地方各说一个号——所以报警器只能长在测试里。上面 `--json` 里的 `source` 字段会老实说明这次是从哪一处拿到的号。
 
@@ -525,6 +525,18 @@ context-pocket-quan migrate --dir <project-root> --to latest
 不健康的 v1 目录也不受影响：verify 会多一条 `format-upgrade` **WARNING** 告诉你"有升级可用"，但 pocket 本身合法，WARNING 不拦提交；任何写动作（`log append` / `archive` / `import`）都不会偷偷把版本号抬上去。v1 的 pocket 里 `--when` 不会落盘（不能往 v1 里塞 v2 才有的字段），但块照记、`log.md` 永远是 P0，并且 CLI 与 MCP 都会明说一句"pocket 还是 v1 格式：先 context-pocket-quan migrate --to latest 才记时间"（`--json` 里是 `whenSkipped` 字段），不会把你给的时间悄悄吞掉。
 
 升级前仍然建议手工做两件事：先 `context-pocket-quan verify` 确认健康（否则 `migrate` 会拒绝对外写入，只会告诉你"改完再试"），再让 Agent 导出一份完整快照 —— 命令内的备份就在项目目录里，同盘损坏时它救不了你。
+
+### Q: 从 3.8 升到 3.9 要迁移数据吗？升级后不满意怎么回滚？
+
+**A**: 不用迁移。3.9 不改变 `format: v2`，不要求改任何 Markdown，也不新增命令名 / 工具名。所有 3.9 新能力都是显式开关或可删可重建的派生数据：
+
+- `graph-retrieval/v1` 快档在口袋 `assets/graph/retrieval/`；删掉这个目录（或加 `--no-index`）查询自动回退全量扫描，业务载荷不变、`plan.fallback` 会如实标注，`graph rebuild` 可逐字节复原（`tests/rollback.js` 锁住）。
+- Context Capsule 只在显式 `pack --capsule` / `capsule:true` 时输出，默认 `pack` 一字不变。
+- 未批准的 Distill Candidate 不落盘；已批准的写入走 `review --changeset` 审计，回滚用反向 ChangeSet，不删原始日志。
+- Yuan 的关系账本 `.contextpocket/relation-ledger.json` 可删可重建；真相源是 `knowledge/relations.md`，只有删它关系事实才消失（会告警 `RELATION_SOURCE_MISSING`）。
+- Xi 快路径可设 `CP_LITE_FAST=0` 退回全量解析。
+
+退回 3.8 只需换回旧包版本，口袋文件零改动。逐条验证与未达标项见 [BENCH-3.9.md](BENCH-3.9.md) 与 [MIGRATION.md](MIGRATION.md)「3.9 升级与回滚」。
 
 ### Q: archive 会丢数据吗？
 

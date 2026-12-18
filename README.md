@@ -5,10 +5,10 @@
 [简体中文](README.zh-CN.md) · [Documentation](docs/) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](LICENSE)
-[![Version: 3.9.5](https://img.shields.io/badge/version-3.9.5-blueviolet.svg)](CHANGELOG.md)
+[![Version: 3.9.6](https://img.shields.io/badge/version-3.9.6-blueviolet.svg)](CHANGELOG.md)
 [![Pocket format: v2](https://img.shields.io/badge/pocket-v2-blue.svg)](docs/format-spec.md)
 
-> **3.9 is the in-progress "precise memory supply" line (current patch 3.9.5), developed on `develop`; 3.8 is the last tagged release (`ContextPocket-3.8`), with xi / quan / yuan shipped together.** Packages are not distributed through npm; use the [release page](https://github.com/Wink305/ContextPocket/releases) for archives, or link this checkout with `npm link`.
+> **3.9 is the in-progress "precise memory supply" line (current patch 3.9.6), developed on `develop`; 3.8 is the last tagged release (`ContextPocket-3.8`), with xi / quan / yuan shipped together.** Packages are not distributed through npm; use the [release page](https://github.com/Wink305/ContextPocket/releases) for archives, or link this checkout with `npm link`.
 
 ## Why ContextPocket
 

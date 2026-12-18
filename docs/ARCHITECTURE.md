@@ -74,7 +74,7 @@ flowchart TD
 | `lang/bin/context-pocket-yuan.js` | yuan 入口（12 命令组 / 48 MCP 工具） | yuan 自有 | 可改 |
 | `lite/bin/context-pocket-lite.js` | xi 入口（11 命令 / 11 工具） | xi 自有 | 可改 |
 | `scripts/` | 门禁与工具：`sync-core.js`、`sync-yuan-quan.js`、`dualrun-workspace.js`、`release.js`、`bench-graph.js`、`bench-workspace.js`、`verify-format.js`、`pre-commit` | 随包发布（`package.json.files` 白名单） | 可改，属工具代码 |
-| `tests/` | 主套件，入口 `tests/run.js`（38 个套件）；`node tests/run.js lang` 跑 yuan 套件 | 不随包发布 | 可改 |
+| `tests/` | 主套件，入口 `tests/run.js`（60 个套件段、51 个套件文件）；3.9 手工基准 `profile-fastlane.js` / `profile-retrieval.js` / `profile-real-project.js` 不进 `npm test`；`node tests/run.js lang` 跑 yuan 套件 | 不随包发布 | 可改 |
 | `lite/tests/` | xi 套件：`run.js`、`compat.js`、`metrics.js`、`zero-write.js`、`core.js`、`harness.js` | 不随包发布 | 可改 |
 | `templates/` | quan 的 10 个核心口袋文件模板 | `sync-yuan-quan.js` 同步到 `lang/templates/` | 改模板后跑同步 |
 | `lang/templates/`、`lite/templates/` | yuan（10 个）、xi（5 个）口袋模板 | 生成产物 / xi 自有 | 见上 |
@@ -521,6 +521,18 @@ CRC 不符或解码越界（`E_CACHE_CORRUPT`）、计数不符、依赖表不�
 7. **测试**：`tests/workspace-relations.js`（只读不创建、写入审批、稳定 ID、Pin Policy 漂移、禁止自动
    重绑、账本可删、MCP 闸门）与 `tests/workspace-retrieval.js`（单口袋载荷与 Quan 逐字对齐、歧义路由、
    显式扇出与弱/失效标注、身份绑定、预算/遗漏/缺口、CLI ↔ MCP 同口径）。
+
+### 9.4 3.9 M5：基准、真实项目与回滚验证
+
+规范件：`docs/BENCH-3.9.md`（2026-12-17 实测）。本轮不新增命令 / 工具；执行器补上 `adjacency-range` 一跳邻接读取，并新增 `tests/` 下的手工基准脚本与 P0 确定性套件（不进 npm 包）：
+
+1. **`tests/profile-fastlane.js`**（手工）：Xi 追加 / 精确读取 / 最近窗口快慢路径对照，输出耗时、解析块数、`parity`。实测 100 / 500 / 2000 KiB 日志追加稳定约 25 ms（全量 91 → 784 ms），精确读 1 块、窗口读 5 块，全部 `parity=OK`。
+2. **`tests/profile-retrieval.js`**（手工，`--large` 跑 100 / 1k / 10k / 100k 节点、边数 10×）：定位命中读取量 10k → 100k 为 936 → 984 B（+5.1%），`wrong=0`；查询快档 vs 全量业务载荷全部逐字一致。一跳邻接 `adjacency-range` 已接入执行器（含 `path` BFS 的 out / in / both 邻接寻址，`tests/graph-retrieval.js` 第 8 条）：100k `evidence-for` 扫描 1 vs 100,000 节点、`ranges=1`、`retrievalBytes=1,028 B`（10k → 100k +2.8%）、单次 0.37 vs 173.20 ms；`filter-claim` 扫描 postings 10,032 vs 100,000、40,128 B、24.91 vs 43.03 ms（单次实测，不承诺普遍毫秒级）。
+3. **`tests/profile-real-project.js`**（手工）：把真实项目复制到临时目录脱敏（只报命中次数）→ `bootstrap` → 真实日期记录写成 T-block + README 红线写成 🔒 → CLI 检查、八命名查询快档 vs 全量、`pack` / `--capsule` 字节、Yuan `workspace query` 与 Quan `perPocket` 逐字对照。`token-dashboard` 实测 26 节点 / 9 边 / 8 File，8/8 `OK`（6 个走 `exact-locator+adjacency-range`、`active-at` 走 filters、`orphans` 如实 full-scan），`perPocket` 一致；capsule 1,196 B 比 pack 644 B 大，不宣称省 Token。
+4. **`tests/rollback.js`**（进主套件，2 条）：删 `assets/graph/retrieval/` 后 `graph active-at` 自动回退 `full-scan-reference`（`plan.fallback=true`、`fallbackReason=STALE_RETRIEVAL_INDEX`、`stats.retrievalBytes=0`），业务载荷与删前逐字相同，`verify` 仍 ok，`rebuild` 后目录逐字节复原；全新口袋直接 full-scan 且 `fallback=false`。
+5. **MemoryBench / RelationBench**（进主套件）：`tests/memory-bench.js`（2 条）锁必需证据召回、禁止证据混入、锚点引用、预算 omissions 与 `STALE_CAPSULE`；`tests/relation-bench.js`（2 条）锁弱证据拒绝、漂移 / 路径改名 stale、撤回终态、禁止自动重绑、显式 rebind `supersedes`、账本确定性与信任域隔离。`tests/graph-retrieval.js` 新增 `adjacency.bin` CSR 越界 / 截断 / CRC 损坏拒绝用例。
+6. **`tests/task-bench.js`**（手工，不进 `npm test`）：TaskBench 第三层，量真实任务的返工轮数 / 补充展开次数 / 完成结果；`CP_TASKBENCH_CMD` 接 stdin/stdout 模型适配器，未配置时只打印 SKIPPED、不产出成功率；`--self-test` 用 stub 验证判分、泄漏拒绝、重答与展开计数共 5 项通过。当前未接真实模型，故没有真实任务成功率。
+7. **未测 / 保留**：TaskBench harness（`tests/task-bench.js`）已建立并通过 self-test，但未接真实模型、没有真实任务成功率；`tests-for-claim` / `orphans` / `path` 仍单口袋（3.9 设计）；Token 降幅 30% 实验目标未达成且按维护者决定不再阻塞 3.9。硬门禁与实验目标分见 `docs/BENCH-3.9.md` §6。
 
 ---
 

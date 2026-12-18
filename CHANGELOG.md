@@ -1,6 +1,52 @@
 # ContextPocket 3.9 — 更新日志
 
-本文件记录 Quan 用户可见变更。3.9 是「精准记忆供给与可信关联」系列，3.9.5 是 `develop` 上的补丁版；**3.8 已通过统一 Release `ContextPocket-3.8` 发布，仍是最近一个已发布版本**，xi / quan / yuan 三个版本同批发放。3.9 系列定版以 release 分支与 GitHub Release 归档为准。本项目不发布到 npm registry，安装与分发以 GitHub Release 归档或 clone 为准（见根目录 README）。
+本文件记录 Quan 用户可见变更。3.9 是「精准记忆供给与可信关联」系列，3.9.6 是 `develop` 上的补丁版；**3.8 已通过统一 Release `ContextPocket-3.8` 发布，仍是最近一个已发布版本**，xi / quan / yuan 三个版本同批发放。3.9 系列定版以 release 分支与 GitHub Release 归档为准。本项目不发布到 npm registry，安装与分发以 GitHub Release 归档或 clone 为准（见根目录 README）。
+
+## [3.9.6] - 2026-12-17
+
+M5（真实验证与收口）+ P0 硬门禁缺口收口。本轮把一跳邻接 `adjacency-range` 接入 Query IR 执行器，补齐 MemoryBench / RelationBench 确定性夹具，并同步实测基准与文档；不新增命令名 / 工具名，不修改冻结的 `graph-retrieval/v1` 段布局与黄金向量。
+
+### 一跳邻接接入与 P0 基准（`shared/graph-retrieval.js`、`shared/graph-query.js`、`shared/graph-store-bridge.js`）
+
+- **`adjacency-range` 进入执行器**：`runQuery` 的 Expand 优先读 `adjacency.bin` 的 CSR 区间（读取 `outOffsets/outTargets/outTypes` 与 `inOffsets/inSources`），不再全表扫边；`path` 的最短路径 BFS 同样走邻接区间（out / in / both），不再全表扫描 `graph.edges`；`plan.mode` 如实区分 `exact-locator+adjacency-range` / `exact-locator+filters` / `full-scan-reference`，`stats.loadedSegments` 只列真正读过的段，`stats.retrievalBytes` 汇总 locator + filters + adjacency 的读取字节。
+- **严格校验**：`readAdjacencyRange` 校验段长度、偏移范围、ordinal 越界与目标/来源计数，出错抛 `RETRIEVAL_INDEX_CORRUPT`（`detail.segment='adjacency.bin'`）；`loadRetrieval` 在挂载前校验 `adjacency.bin` 的 store CRC32，损坏按段拒绝；store 头计数与当前图不一致（悬挂边）时不启用邻接快档，locator/filters 仍可用。
+- **方向字节如实**：出方向读 `outTypes`（`8 + 8×degree` B）；冻结布局入方向只有 `inSources`、无类型列，故入方向 `types=null`、读 `8 + 4×degree` B；不改布局与黄金向量。
+- **FilterTo 修正**：快档下 FilterTo 只遍历 reached 中的节点对象，不扫全表 candidates，也不再让 `from.where` 缩窄候选误伤 `to` 侧候选；非等值条件（如 `orphans` 的 `isNull`）如实走 `full-scan-reference`。
+- **RetrievalBench 适配**：`tests/profile-retrieval.js` 为合成图构造规范序与 CSR 邻接段；输出新增 `fast mode`、`ranges`、`expectedMode`、`loadedSegments` 断言；小规模 100/1k/10k 与 `--large` 100k/1M 全量 `parity=OK`。
+- **实测（2026-12-17 单次，详见 `docs/BENCH-3.9.md`）**：100k 节点 / 1M 边 `evidence-for` 快档 0.37 ms vs 全量 173.20 ms，扫描 1 vs 100,000 节点，`ranges=1`，`retrievalBytes=1,028 B`；10k → 100k 读取量 1,000 → 1,028 B（+2.8%），一跳邻接硬门禁达成。`filter-claim` 100k 为 10,032 vs 100,000 扫描，40,128 B，24.91 vs 43.03 ms（仅单次实测）。
+
+### MemoryBench / RelationBench（进主套件）
+
+- **`tests/memory-bench.js`（2 条）**：固定 linked pocket + 🔒 黄金任务；必需证据召回 1.0、被 Supersedes 旧决策混入 0、引用完整率 1.0、锚定文本唯一率 1.0；预算 256 B 保留全部硬约束并把裁剪项带 anchor 记入 `omissions`（含 `hard-constraint-over-budget`）；源变化后展开报 `STALE_CAPSULE`。
+- **`tests/relation-bench.js`（2 条）**：两口袋跨域关系生命周期；弱证据确认 `BASIS_TOO_WEAK`；事件漂移 `SNAPSHOT_CHANGED`、文件改名 `ENDPOINT_MISSING` 后确认被 `STALE_REQUIRES_REBIND` 拒绝且不自动重绑；显式 `rebind` 生成 `supersedes` 新关系并置旧关系 `retracted`；撤回后 `RETRACTED_TERMINAL`；账本重算 `ledgerVersion` 相同；跨口袋两端 `trustDomain` 互不相等。
+- **`tests/graph-retrieval.js`（8 条）**：新增 `adjacency-range` CSR 越界/截断/ordinal 越界与 `adjacency.bin` CRC 损坏用例，以及 `path` BFS 在 out / in / both 三个方向与全量 `path/pathEdges` 逐字一致的用例；查询断言更新为真实快档模式与 loadedSegments，并锁死 `evidence-for` 一跳硬门禁（`scannedNodes=1`、`ranges=1`、`retrievalBytes` 在预算内）。
+
+### TaskBench harness（`tests/task-bench.js`，手工基准，不进 `npm test`）
+
+- 按 PLAN §9.1 第三层测真实任务的「返工轮数 / 补充展开次数 / 完成结果」：`CP_TASKBENCH_CMD` 接任意 stdin/stdout 模型适配器，`--dir` / `--tasks` 支持真实口袋与自定义任务（`expect` 必含、`forbid` 不得出现）。
+- 没有配置模型时只打印 `SKIPPED — no model configured`，不输出任何成功率（PLAN §9.1「无模型时不得伪造成功率」）。
+- `--self-test` 用内置 stub 验证判分、泄漏拒绝、重答、无可用展开时不虚增 `expansions`、返工轮数如实计，共 5 项通过；输出明确标注 stub，不是模型结果。
+- 当前未接真实模型，因此**没有真实任务成功率**；文档与 README 不宣称任务成功率提升。
+
+### 基准与验证（`docs/BENCH-3.9.md`）
+
+- **Xi FastLane 基准**（`tests/profile-fastlane.js`，手工脚本）：100 / 500 / 2000 KiB 日志上追加快路径稳定在约 25 ms，全量路径 91 → 189 → 784 ms；精确读取只解析 1 块、最近窗口只解析 5 块（全量 603 → 11770 块），快慢路径载荷全部 `parity=OK`。
+- **Quan RetrievalBench**（`tests/profile-retrieval.js`，`--large` 跑 100 / 1k / 10k / 100k 节点、边数 10×）：定位命中读取量 10k → 100k 为 936 → 984 B（+5.1%），`wrong=0`；查询快档 vs 全量业务载荷全部逐字一致（`parity=OK`）。`CP_RETRIEVAL_LARGE=1 node tests/run.js retrieval-fixtures` 通过。
+- **真实脱敏项目对照**（`tests/profile-real-project.js`）：在 `token-dashboard` 脱敏副本（10 文件 / 324,251 B，脱敏命中 secret-assign=2、win-user-path=1）上把 `2026-12-02.md` 的 7 条真实工作记录写成 T-block、README 红线写成 🔒，得 26 节点 / 9 边 / 8 File 节点；八命名查询 8/8 `OK`（6 个走 `exact-locator+adjacency-range`，`active-at` 走 filters，`orphans` 如实 full-scan）；`workspace query deps-of` 的 `perPocket` 与 Quan 逐字一致。
+- **回滚验证**（`tests/rollback.js`，进主套件）：删 `assets/graph/retrieval/` 后查询回退 `full-scan-reference`（`plan.fallback=true`、`fallbackReason=STALE_RETRIEVAL_INDEX`、`stats.retrievalBytes=0`），业务载荷与删前逐字相同，`graph verify` 仍 ok，`graph rebuild` 后目录逐字节复原；全新口袋直接走 full-scan 且 `fallback=false`。
+
+### 如实保留的未达标项 / 未测项
+
+- Token / 上下文字节降幅 30% 未达成：小夹具与真实小口袋上 `pack --capsule` 均比默认 `pack` 大（真实口袋 1,196 vs 644 B），不宣称省 Token；按维护者 2026-12-17 决定，该实验目标不再作为 3.9 阻塞项。
+- 端到端延迟只按查询类型报告单次实测：100k `filter-claim` 24.91 vs 43.03 ms、`evidence-for` 0.37 vs 173.20 ms，随机器与负载浮动，不承诺普遍毫秒级加速。
+- TaskBench（真实模型任务成功率）harness 已建立并通过 self-test，但未接真实模型，因此没有成功率；README 与文档不宣称任务成功率提升。
+- 合成夹具只证明读量与一致性，不当真实任务提升；`tests-for-claim` / `orphans` / `path` 仍单口袋（3.9 设计如此）。
+
+### 文档与工程
+
+- 新增 `docs/BENCH-3.9.md`（基准、真实项目、回滚表、MemoryBench / RelationBench、硬门禁 vs 实验目标、复现命令）；`docs/PLAN-3.9.md` 标 M5 已实现，`docs/ROADMAP.md`、`docs/ARCHITECTURE.md` §9.4、`docs/contracts/graph-retrieval.v1.md`（入方向实现备注）、`docs/README.md`、`docs/MIGRATION.md`（3.9 升级与回滚说明）、`docs/FAQ.md`、`docs/COMPATIBILITY.md` 同步。
+- 版本线为 3.9.6；主包 117 文件 / 687.0 kB（较 3.9.5 后 M5 基线 680.9 kB 增加 6.1 kB，来自本段 CHANGELOG 与 BENCH / PLAN / 契约文档、一跳邻接实现含 path BFS、TaskBench 文档），Xi 包 35 文件 / 165.8 kB；`docs/BENCH-3.9.md`、`tests/*` 与 `docs/contracts/` 不进包；`lite/tests/metrics.js` 基线按 `npm pack --dry-run` 实测回填（165.8 / 686.5，1% 容差覆盖本轮文档增量，未放宽）；`sync-core` 54 files / 117 copies、`sync-yuan-quan` 25 files。
+- 测试：主套件新增 `rollback.js`、`memory-bench.js`、`relation-bench.js` 共 3 个套件（新增 2+2+2 条，另 `graph-retrieval.js` 增 2 条），`tests/run.js` 共 51 个套件文件 / 60 个套件段 / 832 条用例；Xi 仍 9 套件 / 95 条；命令面 Xi 11 / 11、Quan 37 / 37、Yuan 12 / 48 不变。
 
 ## [3.9.5] - 2026-12-16
 

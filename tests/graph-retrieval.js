@@ -165,23 +165,23 @@ test('graph-retrieval: all seven named queries return the same business payload 
   assert.ok(fileNode && claimNode && eventNode, '夹具必须同时有 File / Claim / event:T3 节点');
 
   const probes = [
-    ['deps-of', { node: fileNode.id }],
-    ['evidence-for', { node: claimNode.id }],
-    ['claims-by-file', { path: fileNode.label }],
-    ['tests-for-claim', { node: claimNode.id }],
-    ['active-at', { asOf: 20000 }],
-    ['conflicts', {}],
-    ['orphans', {}],
+    ['deps-of', { node: fileNode.id }, 'exact-locator+adjacency-range', ['locator.bin', 'adjacency.bin']],
+    ['evidence-for', { node: claimNode.id }, 'exact-locator+adjacency-range', ['locator.bin', 'adjacency.bin']],
+    ['claims-by-file', { path: fileNode.label }, 'exact-locator+adjacency-range', ['locator.bin', 'adjacency.bin']],
+    ['tests-for-claim', { node: claimNode.id }, 'exact-locator+adjacency-range', ['locator.bin', 'adjacency.bin']],
+    ['active-at', { asOf: 20000 }, 'exact-locator+filters', ['filters.bin']],
+    ['conflicts', {}, 'exact-locator+adjacency-range', ['adjacency.bin']],
+    ['orphans', {}, 'full-scan-reference', []],
   ];
 
-  for (const [name, args] of probes) {
+  for (const [name, args, expectedMode, expectedSegments] of probes) {
     const fast = graphQuery.runNamedQuery(graph, name, args, {}, handle);
     const truth = graphQuery.runNamedQuery(graph, name, args, {}, null);
     assert.deepStrictEqual(payloadOf(fast), payloadOf(truth),
       name + ': 快档与真值的业务载荷必须逐字相同，否则就是悄悄换了答案');
-    assert.strictEqual(fast.plan.mode, 'exact-locator+filters', name + ': 命中快档时 plan.mode 必须如实标注');
-    assert.strictEqual(fast.plan.index, 'graph-retrieval/v1');
-    assert.deepStrictEqual(fast.stats.loadedSegments, ['locator.bin', 'filters.bin']);
+    assert.strictEqual(fast.plan.mode, expectedMode, name + ': plan.mode 必须如实标注实际用到的快档能力');
+    assert.strictEqual(fast.plan.index, expectedMode === 'full-scan-reference' ? null : 'graph-retrieval/v1');
+    assert.deepStrictEqual(fast.stats.loadedSegments, expectedSegments, name + ': loadedSegments 只能列真实读过的段');
     assert.strictEqual(truth.plan.mode, 'full-scan-reference', name + ': 无快档时必须走全量真值路径');
     assert.strictEqual(truth.stats.retrievalBytes, 0);
   }
@@ -189,8 +189,22 @@ test('graph-retrieval: all seven named queries return the same business payload 
   // active-at 的 where 是等值条件，能走 filters 名单；conflicts 没有 where，不该假装读了名单。
   const activeAt = graphQuery.runNamedQuery(graph, 'active-at', { asOf: 20000 }, {}, handle);
   assert.ok(activeAt.stats.retrievalBytes > 0, 'active-at 必须真的读了 filters.bin（retrievalBytes > 0）');
+  assert.deepStrictEqual(activeAt.stats.loadedSegments, ['filters.bin']);
   const conflicts = graphQuery.runNamedQuery(graph, 'conflicts', {}, {}, handle);
-  assert.strictEqual(conflicts.stats.retrievalBytes, 0, '没有等值条件时不该有名单字节数');
+  assert.deepStrictEqual(conflicts.stats.loadedSegments, ['adjacency.bin'],
+    'conflicts 没有等值条件，只有 adjacency 区间读，不许假装读定位/名单段');
+  assert.ok(conflicts.plan.stages.expand.adjacencyRanges > 0, 'conflicts 必须真的走了 adjacency-range');
+
+  // 一跳硬门禁（3.9 §9.4）：精确节点 + 一跳关联只读种子与局部邻接，不扫全图节点/边。
+  const oneHop = graphQuery.runNamedQuery(graph, 'evidence-for', { node: claimNode.id }, {}, handle);
+  const oneHopTruth = graphQuery.runNamedQuery(graph, 'evidence-for', { node: claimNode.id }, {}, null);
+  assert.deepStrictEqual(payloadOf(oneHop), payloadOf(oneHopTruth));
+  assert.strictEqual(oneHop.stats.scannedNodes, 1, '精确节点一跳：扫描节点数必须只剩种子');
+  assert.ok(oneHop.stats.scannedNodes < oneHopTruth.stats.scannedNodes,
+    '精确节点一跳的扫描节点数必须小于全表真值路径');
+  assert.strictEqual(oneHop.plan.stages.expand.adjacencyRanges, 1, '一跳入边查询只读 1 段邻接区间');
+  assert.ok(oneHop.stats.retrievalBytes > 0 && oneHop.stats.retrievalBytes < 4096,
+    '一跳读取量应只有定位页 + 局部邻接区间，不能随全图规模线性膨胀');
 });
 
 test('graph-retrieval: a stale index falls back to the truth path with an explicit marker', () => {
@@ -214,4 +228,88 @@ test('graph-retrieval: a stale index falls back to the truth path with an explic
 
   const truth = graphQuery.runNamedQuery(graph, 'active-at', { asOf: 20000 }, {}, null);
   assert.deepStrictEqual(payloadOf(result), payloadOf(truth), '回退后必须与真值逐字相同');
+});
+
+test('graph-retrieval: adjacency-range validates CSR bounds and store crc before reading', () => {
+  // 2 节点 1 边（0 -> 1）的手工 adjacency.bin：header 8B + 2×3×4B 偏移 + 1×44B 边区。
+  const offsetsBytes = 12;
+  const buffer = Buffer.alloc(8 + offsetsBytes * 2 + 44);
+  buffer.writeUInt32LE(2, 0);
+  buffer.writeUInt32LE(1, 4);
+  let pos = 8;
+  [0, 1, 1].forEach((v, i) => buffer.writeUInt32LE(v, pos + i * 4));
+  pos += offsetsBytes;
+  buffer.writeUInt32LE(1, pos); // outTargets[0] = 1
+  pos += 4;
+  buffer.writeUInt32LE(0, pos); // outTypes[0] = 0
+  pos += 4;
+  [0, 0, 1].forEach((v, i) => buffer.writeUInt32LE(v, pos + i * 4));
+  pos += offsetsBytes;
+  buffer.writeUInt32LE(0, pos); // inSources[0] = 0
+  const outRange = retrieval.readAdjacencyRange(buffer, 0, 'out');
+  assert.deepStrictEqual(outRange.targets, [1]);
+  assert.deepStrictEqual(outRange.types, [0]);
+  assert.strictEqual(outRange.bytesRead, 16, 'out 区间读数 = 8 + 8×degree');
+  const inRange = retrieval.readAdjacencyRange(buffer, 1, 'in');
+  assert.deepStrictEqual(inRange.targets, [0]);
+  assert.strictEqual(inRange.types, null, '入边 CSR 没有类型列，不许从 outSummaries 误读');
+  assert.strictEqual(inRange.bytesRead, 12, 'in 区间读数 = 8 + 4×degree');
+
+  const badOffset = Buffer.from(buffer);
+  badOffset.writeUInt32LE(999, 8 + 1 * 4); // outOffsets[1] 越界
+  assert.throws(() => retrieval.readAdjacencyRange(badOffset, 0, 'out'),
+    (error) => error.code === 'RETRIEVAL_INDEX_CORRUPT' && error.detail.segment === 'adjacency.bin');
+  assert.throws(() => retrieval.readAdjacencyRange(buffer.slice(0, buffer.length - 1), 0, 'out'),
+    (error) => error.code === 'RETRIEVAL_INDEX_CORRUPT');
+  assert.throws(() => retrieval.readAdjacencyRange(buffer, 5, 'out'),
+    (error) => error.code === 'RETRIEVAL_INDEX_CORRUPT');
+
+  // bridge 侧：adjacency.bin 被翻转一个字节时 loadRetrieval 必须按 store manifest 的 crc32 拒绝。
+  const { pocketDir } = makeLinkedPocket('retrieval-adj-corrupt');
+  bridge.writeStore(pocketDir);
+  const graph = bridge.loadGraph(pocketDir).graph;
+  const bindings = bindingsOf(pocketDir, graph);
+  const adjacencyPath = path.join(bridge.storeDir(pocketDir), 'adjacency.bin');
+  const original = fs.readFileSync(adjacencyPath);
+  const flipped = Buffer.from(original);
+  flipped[12] = flipped[12] ^ 0xff;
+  fs.writeFileSync(adjacencyPath, flipped);
+  assert.throws(() => bridge.loadRetrieval(pocketDir, bindings), (error) => {
+    assert.strictEqual(error.code, 'RETRIEVAL_INDEX_CORRUPT');
+    assert.strictEqual(error.detail && error.detail.segment, 'adjacency.bin');
+    return true;
+  }, 'adjacency.bin 与 store manifest crc32 不符时必须拒绝快档，不能读坏区间');
+  fs.writeFileSync(adjacencyPath, original);
+  assert.ok(bridge.loadRetrieval(pocketDir, bindings).adjacencyBuffer, '恢复后必须重新可用');
+});
+
+test('graph-retrieval: path BFS resolves through adjacency ranges with identical path and pathEdges', () => {
+  const { pocketDir } = makeLinkedPocket('retrieval-path-fast');
+  bridge.writeStore(pocketDir);
+  const read = bridge.readStore(pocketDir);
+  const graph = bridge.loadGraph(pocketDir).graph;
+  const handle = bridge.loadRetrieval(pocketDir, bindingsOf(pocketDir, graph));
+
+  const cases = [
+    ['out', 'event:adr:ADR-2', 'claim:1b21a8230e90e955177b', 3],
+    ['in', 'claim:1b21a8230e90e955177b', 'event:adr:ADR-2', 3],
+    ['both', 'claim:1b21a8230e90e955177b', 'event:T1', 4],
+  ];
+  assert.ok(read.manifest && read.manifest.graphRoot);
+  for (const [direction, from, to, minPathLength] of cases) {
+    const ir = graphQuery.compileNamedQuery('path', { from: from, to: to });
+    ir.edge.direction = direction;
+    const fast = graphQuery.runQuery(graph, ir, handle);
+    const truth = graphQuery.runQuery(graph, ir, null);
+    assert.deepStrictEqual(payloadOf(fast), payloadOf(truth),
+      'path/' + direction + ': 快档与全量真值的 path/pathEdges 必须逐字相同');
+    assert.ok(fast.path && fast.path.length >= minPathLength, 'path/' + direction + ' 必须真的找到路径');
+    assert.strictEqual(fast.plan.mode, 'exact-locator+adjacency-range');
+    assert.deepStrictEqual(fast.stats.loadedSegments, ['locator.bin', 'adjacency.bin']);
+    assert.strictEqual(fast.stats.scannedNodes, 1, 'path 起点走 locator，不扫全图节点');
+    assert.ok(fast.plan.stages.expand.adjacencyRanges > 0, 'path BFS 必须读邻接区间，不全表扫边');
+    assert.ok(fast.stats.retrievalBytes > 0 && fast.stats.retrievalBytes < 4096);
+    assert.strictEqual(truth.plan.mode, 'full-scan-reference');
+    assert.strictEqual(truth.stats.retrievalBytes, 0);
+  }
 });

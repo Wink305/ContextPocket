@@ -1,6 +1,6 @@
 # Compatibility
 
-> 本文对应 skill 3.9.5（Quan）。3.9.5 属 3.9 系列（3.9 精准记忆供给线）的补丁版本；项目不通过 npm registry 分发，以 GitHub Release 归档或 clone 为准。
+> 本文对应 skill 3.9.6（Quan）。3.9.6 属 3.9 系列（3.9 精准记忆供给线）的补丁版本；项目不通过 npm registry 分发，以 GitHub Release 归档或 clone 为准。
 
 ContextPocket 将项目上下文保存为 Markdown，因此无需专用集成，助手也可以直接读取。自动记录和其他托管功能需要访问项目文件，并根据使用方式调用 CLI 或连接 MCP 服务。
 
@@ -53,3 +53,7 @@ Yuan 的 CLI 与 MCP 是同一套能力的两个入口，数量固定为 **12 �
 - 没有项目文件写入权限时，助手无法记录或更新上下文。
 - 纯聊天界面若不支持文件系统、CLI 或 MCP，需要手动提供并保存上下文。
 - 避免多台设备同时修改同一个 `ContextPocket/`。交给下一位写入者前先同步；合并不同副本时使用合并工作流。
+
+## 3.9 兼容性与回滚
+
+3.9 不改变 `format: v2`、不新增命令名 / 工具名、不新增运行时依赖；从 3.8 升级不需要迁移数据，退回 3.8 只需换包版本。3.9 新增能力均为显式开关或可删可重建的派生数据：`assets/graph/retrieval/` 删除后自动回退全量扫描且业务载荷不变；Capsule 仅在 `pack --capsule` / `capsule:true` 时输出；Yuan 关系账本可删可重建（真相源 `knowledge/relations.md`）；Xi 快路径可设 `CP_LITE_FAST=0` 退回全量。逐条验证、硬门禁与未达标项见 [BENCH-3.9.md](BENCH-3.9.md)，迁移细节见 [MIGRATION.md](MIGRATION.md)。

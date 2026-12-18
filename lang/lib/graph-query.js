@@ -558,47 +558,92 @@ function resolveBudget(ir) {
   };
 }
 
-function resolveSeedIds(graph, from, retrieval) {
-  const byId = new Map();
-  for (const node of graph.nodes) {
-    if (!byId.has(node.id)) byId.set(node.id, []);
-    byId.get(node.id).push(node);
+function canonicalEdgesFrom(edges, fromId) {
+  // graph-store 的 graph.edges 按 (from, type, to) 码点序排列；快档按 from 二分
+  // 只切出当前节点的出边区间，不遍历全表边。
+  let low = 0;
+  let high = edges.length;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if (cmpCodePoint(edges[mid].from, fromId) < 0) low = mid + 1;
+    else high = mid;
   }
-  // 快档种子定位(3.9 M2):retrieval 存在且绑定通过时,用定位页代替全表扫 id。
-  // 定位只给 ordinal,命中仍逐字核对完整 id;任何不一致都回退全表,不猜。
-  const idsByOrdinal = graph.nodes.map((n) => n.id);
-  const locatorLookup = (id) => {
-    if (!retrieval || !retrieval.locator) return null;
-    try {
-      const hit = retrieval.locator.lookupOrdinal(retrieval.locatorBuffer, String(id), idsByOrdinal);
-      if (!hit || hit.status !== 'hit') return null;
-      return hit;
-    } catch (e) {
-      return null;
+  let end = low;
+  while (end < edges.length && edges[end].from === fromId) end++;
+  return edges.slice(low, end);
+}
+
+function adjacencyMismatch(detail) {
+  const error = new Error('RETRIEVAL_INDEX_CORRUPT: adjacency range mismatch: ' + detail);
+  error.code = 'RETRIEVAL_INDEX_CORRUPT';
+  error.detail = { segment: 'adjacency.bin' };
+  return error;
+}
+
+/**
+ * 用 adjacency.bin 的 CSR 区间读出一跳候选边，并回到已加载的规范边表取完整边对象。
+ *
+ * - 出边：CSR 的 outTargets/outTypes 与规范边表按 (from,type,to) 同源同序，
+ *   区间长度与逐条目标都必须与二分切出的出边切片对得上；对不上就报损坏，不猜。
+ * - 入边：入邻接只存 source ordinal（没有类型）；按 source 分组取其出边切片里
+ *   to===当前节点 的边，保留规范顺序（source 升序、同源 type 升序），再按 IR
+ *   的 edgeTypes 过滤。读取量仍只取决于 in-degree 与相邻 source 的局部度数。
+ * - 双向：out 与 in 合并后按规范边序重排；自环已在 out 处理，in 侧跳过自环避免重复。
+ */
+function adjacencyIncidentEntries(graph, adjacencyBuffer, readRange, itemId, ordinal, direction, edgeTypes) {
+  const entries = [];
+  let ranges = 0;
+  let bytesRead = 0;
+  if (direction === 'out' || direction === 'both') {
+    const range = readRange(adjacencyBuffer, ordinal, 'out');
+    ranges++;
+    bytesRead += range.bytesRead || 0;
+    const slice = canonicalEdgesFrom(graph.edges, itemId);
+    if (slice.length !== range.targets.length) {
+      throw adjacencyMismatch('out degree for ' + itemId + ': graph has ' + slice.length + ', adjacency has ' + range.targets.length);
     }
-  };
-  const seedOf = (ref) => {
-    if (ref === undefined || ref === null || ref === 'ALL') return graph.nodes.map((n) => n.id);
-    const ids = Array.isArray(ref) ? ref : [ref];
-    const out = [];
-    for (const id of ids) {
-      const hit = locatorLookup(id);
-      if (hit) {
-        // 快档命中:still verify full identity against the loaded graph so a stale
-        // locator can never silently point at the wrong node.
-        if (idsByOrdinal[hit.ordinal] === String(id)) {
-          out.push(String(id));
-          continue;
+    for (let i = 0; i < slice.length; i++) {
+      const targetOrdinal = range.targets[i];
+      const targetNode = graph.nodes[targetOrdinal];
+      if (!targetNode || targetNode.id !== slice[i].to) {
+        throw adjacencyMismatch('out target for ' + itemId + ' at ' + i + ' does not match graph edge');
+      }
+      if (edgeTypes && !edgeTypes.has(slice[i].type)) continue;
+      entries.push({ edge: slice[i], nextOrdinal: targetOrdinal });
+    }
+  }
+  if (direction === 'in' || direction === 'both') {
+    const range = readRange(adjacencyBuffer, ordinal, 'in');
+    ranges++;
+    bytesRead += range.bytesRead || 0;
+    let i = 0;
+    while (i < range.targets.length) {
+      const sourceOrdinal = range.targets[i];
+      let j = i + 1;
+      while (j < range.targets.length && range.targets[j] === sourceOrdinal) j++;
+      const occurrences = j - i;
+      if (!(direction === 'both' && sourceOrdinal === ordinal)) {
+        const sourceNode = graph.nodes[sourceOrdinal];
+        if (!sourceNode) throw adjacencyMismatch('in source ordinal out of range for ' + itemId);
+        const matches = canonicalEdgesFrom(graph.edges, sourceNode.id).filter((edge) => edge.to === itemId);
+        if (matches.length !== occurrences) {
+          throw adjacencyMismatch('in degree from ' + sourceNode.id + ' to ' + itemId + ': graph has ' + matches.length
+            + ', adjacency has ' + occurrences);
+        }
+        for (const edge of matches) {
+          if (edgeTypes && !edgeTypes.has(edge.type)) continue;
+          entries.push({ edge: edge, nextOrdinal: sourceOrdinal });
         }
       }
-      const hits = byId.get(String(id));
-      if (!hits || hits.length === 0) throw queryError('MISSING_NODE', 'node not found: ' + String(id));
-      if (hits.length > 1) throw queryError('AMBIGUOUS_NODE', 'ambiguous node: ' + String(id));
-      out.push(hits[0].id);
+      i = j;
     }
-    return out;
-  };
-  return { byId, seedOf };
+  }
+  if (direction === 'both') {
+    entries.sort((a, b) => cmpCodePoint(a.edge.from, b.edge.from)
+      || cmpCodePoint(a.edge.type, b.edge.type)
+      || cmpCodePoint(a.edge.to, b.edge.to));
+  }
+  return { entries: entries, ranges: ranges, bytesRead: bytesRead };
 }
 
 /**
@@ -611,6 +656,8 @@ function resolveSeedIds(graph, from, retrieval) {
  *   INVALID_QUERY | MISSING_NODE | AMBIGUOUS_NODE，与契约 §1 一致。
  */
 const RETRIEVAL_MODE = 'exact-locator+filters';
+const RETRIEVAL_ADJACENCY_MODE = 'exact-locator+adjacency-range';
+const RETRIEVAL_SEGMENT_ORDER = ['locator.bin', 'filters.bin', 'adjacency.bin'];
 
 function runQuery(graph, ir, retrieval) {
   if (!isPlainObject(graph) || !Array.isArray(graph.nodes) || !Array.isArray(graph.edges)) {
@@ -618,7 +665,6 @@ function runQuery(graph, ir, retrieval) {
   }
   if (!isPlainObject(ir)) throw queryError('INVALID_QUERY', 'query IR must be an object');
   const budget = resolveBudget(ir);
-  const { seedOf } = resolveSeedIds(graph, ir.from, retrieval);
 
   // ---- IR 形状校验（执行前一次性完成）----
   const edgeSpec = ir.edge === undefined || ir.edge === null ? null : ir.edge;
@@ -678,45 +724,135 @@ function runQuery(graph, ir, retrieval) {
   }
   const wantPath = !!(ir.path && ir.path.to !== undefined && ir.path.to !== null);
 
-  const nodeById = new Map(graph.nodes.map((n) => [n.id, n]));
-  const seeds = seedOf(ir.from);
-
-  // ---- 1. Scan：候选集 ----
-  // 快档(retrieval 存在且绑定通过)时,候选集直接取 filters 里 where 等值条件的名单交集,
-  // 不再全表扫。名单只缩小候选,后面的 matchesAll 仍逐个核对完整条件——
-  // 名单错了最坏是漏候选,所以这里要求名单构建与图同源(bridge 写盘时同一次构建),
-  // 且任何异常都回退全量候选,不静默。
+  const retrievalValid = !!(retrieval && retrieval.locator && retrieval.filterOrdinals);
   let retrievalBytes = 0;
-  let candidates;
-  const fastCandidates = retrieval && retrieval.filterOrdinals
-    ? (() => {
-        try {
-          const ordinals = retrieval.filterOrdinals(fromWhere);
-          if (!ordinals) return null;
-          retrievalBytes += ordinals.bytesRead || 0;
-          const set = new Set(ordinals.ordinals);
-          return graph.nodes.filter((node, idx) => set.has(idx));
-        } catch (e) {
-          return null;
-        }
-      })()
-    : null;
-  if (fastCandidates) {
-    candidates = fastCandidates;
-  } else {
-    candidates = graph.nodes.slice();
-  }
-  const scanned = candidates.length;
+  const loadedSegments = new Set();
+  let usedLocator = false;
+  let usedFilters = false;
+  let adjacencyUsed = false;
+  let adjacencyRanges = 0;
+  let adjacencyBytesRead = 0;
 
-  // ---- 2. Filter（from 侧）----
-  const seedSet = new Set(seeds);
-  const seedNodes = [];
-  for (const node of candidates) {
-    if (!seedSet.has(node.id)) continue;
-    if (!matchesAll(node, fromWhere)) continue;
-    seedNodes.push(node);
+  let byIdLookup = null;
+  const getByIdEntries = (id) => {
+    if (!byIdLookup) {
+      byIdLookup = new Map();
+      for (let i = 0; i < graph.nodes.length; i++) {
+        const node = graph.nodes[i];
+        if (!byIdLookup.has(node.id)) byIdLookup.set(node.id, []);
+        byIdLookup.get(node.id).push({ node: node, ordinal: i });
+      }
+    }
+    return byIdLookup.get(String(id));
+  };
+
+  // ---- 1/2. Scan + Filter（from 侧）----
+  // 快档：显式节点种子走 locator 单点定位（不再构造全量 id 数组/全量候选）；
+  // from=ALL 且 where 全是等值条件时走 filters 名单，按 ordinal 直接取节点。
+  // 未索引条件（如 isNull / 非等值）如实走全表候选，不冒充快档。
+  const rawFrom = ir.from;
+  const isAll = rawFrom === undefined || rawFrom === null || rawFrom === 'ALL';
+  const seedEntries = [];
+  let scanned = 0;
+  let referenceCandidates = null;
+
+  if (!retrievalValid) {
+    const candidates = graph.nodes.slice();
+    referenceCandidates = candidates;
+    scanned = candidates.length;
+    let seedIdsWanted = null;
+    if (!isAll) {
+      const ids = Array.isArray(rawFrom) ? rawFrom : [rawFrom];
+      seedIdsWanted = new Set();
+      for (const rawId of ids) {
+        const hits = getByIdEntries(String(rawId));
+        if (!hits || hits.length === 0) throw queryError('MISSING_NODE', 'node not found: ' + String(rawId));
+        if (hits.length > 1) throw queryError('AMBIGUOUS_NODE', 'ambiguous node: ' + String(rawId));
+        seedIdsWanted.add(hits[0].node.id);
+      }
+    }
+    for (let ordinal = 0; ordinal < candidates.length; ordinal++) {
+      const node = candidates[ordinal];
+      if (seedIdsWanted && !seedIdsWanted.has(node.id)) continue;
+      if (!matchesAll(node, fromWhere)) continue;
+      seedEntries.push({ node: node, ordinal: ordinal });
+    }
+  } else if (!isAll) {
+    const ids = Array.isArray(rawFrom) ? rawFrom : [rawFrom];
+    scanned = ids.length;
+    const resolved = new Map();
+    for (const rawId of ids) {
+      const id = String(rawId);
+      if (resolved.has(id)) continue;
+      let entry = null;
+      let hit = null;
+      try {
+        hit = retrieval.locator.lookupOrdinal(retrieval.locatorBuffer, id, null, {
+          idAt: (ordinal) => (graph.nodes[ordinal] ? graph.nodes[ordinal].id : undefined),
+        });
+      } catch (e) {
+        hit = null;
+      }
+      if (hit) {
+        usedLocator = true;
+        loadedSegments.add('locator.bin');
+        retrievalBytes += hit.bytesRead || 0;
+        if (hit.status === 'hit') {
+          const node = graph.nodes[hit.ordinal];
+          // 定位只给 ordinal；完整 id 必须逐字核对，错位就回退全表查找。
+          if (node && node.id === id) entry = { node: node, ordinal: hit.ordinal };
+        }
+      }
+      if (!entry) {
+        const hits = getByIdEntries(id);
+        if (!hits || hits.length === 0) throw queryError('MISSING_NODE', 'node not found: ' + id);
+        if (hits.length > 1) throw queryError('AMBIGUOUS_NODE', 'ambiguous node: ' + id);
+        entry = hits[0];
+      }
+      resolved.set(id, entry);
+    }
+    // 与真值路径的候选顺序（graph.nodes 的 ordinal 序）保持一致，保证预算截断下同序。
+    const ordered = Array.from(resolved.values()).sort((a, b) => a.ordinal - b.ordinal);
+    for (const entry of ordered) {
+      if (!matchesAll(entry.node, fromWhere)) continue;
+      seedEntries.push(entry);
+    }
+  } else {
+    let entries = null;
+    if (fromWhere) {
+      let filtered = null;
+      try {
+        filtered = retrieval.filterOrdinals(fromWhere);
+      } catch (e) {
+        filtered = null;
+      }
+      if (filtered) {
+        usedFilters = true;
+        loadedSegments.add('filters.bin');
+        retrievalBytes += filtered.bytesRead || 0;
+        entries = [];
+        for (const ordinal of filtered.ordinals) {
+          const node = graph.nodes[ordinal];
+          if (node) entries.push({ node: node, ordinal: ordinal });
+        }
+      }
+    }
+    if (entries) {
+      scanned = entries.length;
+      for (const entry of entries) {
+        if (!matchesAll(entry.node, fromWhere)) continue;
+        seedEntries.push(entry);
+      }
+    } else {
+      scanned = graph.nodes.length;
+      for (let ordinal = 0; ordinal < graph.nodes.length; ordinal++) {
+        const node = graph.nodes[ordinal];
+        if (!matchesAll(node, fromWhere)) continue;
+        seedEntries.push({ node: node, ordinal: ordinal });
+      }
+    }
   }
-  const seedIds = seedNodes.map((n) => n.id);
+  const seedIds = seedEntries.map((entry) => entry.node.id);
 
   // ---- 3. Expand：有界 BFS（与既有 impact() 同口径：visited 去重、深度/节点/边预算）----
   const edgeTypes = edgeSpec && edgeSpec.types ? new Set(edgeSpec.types) : null;
@@ -726,60 +862,128 @@ function runQuery(graph, ir, retrieval) {
   let truncated = false;
   let reason = null;
   let hopsCompleted = 0;
-  const queue = seedIds.map((id) => ({ id, depth: 0 }));
-  const visited = new Set(seedIds);
+  const queue = [];
+  const visited = new Set();
   const incident = new Set();
-  const traversedEdgeIdx = new Set();
-  for (const id of seedIds) reached.set(id, { depth: 0, via: null });
+  const traversedEdges = new Set();
+  for (const entry of seedEntries) {
+    const id = entry.node.id;
+    visited.add(id);
+    reached.set(id, { depth: 0, via: null, node: entry.node });
+    queue.push({ id: id, depth: 0, ordinal: entry.ordinal });
+  }
   if (visited.size > budget.maxNodes) { truncated = true; reason = 'maxNodes'; }
   let edgeBudgetHit = false;
-  const recordEdge = (idx, edge) => {
-    if (traversedEdgeIdx.has(idx)) return true;
+  const recordEdge = (edge) => {
+    if (traversedEdges.has(edge)) return true;
     if (reachedEdges.length >= budget.maxEdges) { truncated = true; reason = 'maxEdges'; edgeBudgetHit = true; return false; }
-    traversedEdgeIdx.add(idx);
+    traversedEdges.add(edge);
     incident.add(edge.from);
     incident.add(edge.to);
     reachedEdges.push(edge);
     return true;
   };
+  // adjacency-range 只在 bridge 确认 graph.edges 为规范序且 adjacency 覆盖全部边时启用；
+  // 否则退回全表扫边（仍是正确路径，只是没有快档边寻址）。
+  const adjacencyBuffer = retrievalValid && retrieval.canonicalGraph === true
+    && Buffer.isBuffer(retrieval.adjacencyBuffer)
+    && typeof retrieval.locator.readAdjacencyRange === 'function'
+    ? retrieval.adjacencyBuffer
+    : null;
+  const adjacencyReader = adjacencyBuffer ? retrieval.locator.readAdjacencyRange : null;
+  const nodeForReached = (id, ordinalHint) => {
+    if (Number.isInteger(ordinalHint)) {
+      const hinted = graph.nodes[ordinalHint];
+      if (hinted && hinted.id === id) return { node: hinted, ordinal: ordinalHint };
+    }
+    const hits = getByIdEntries(id);
+    if (!hits || hits.length === 0) return { node: null, ordinal: undefined };
+    return { node: hits[0].node, ordinal: hits[0].ordinal };
+  };
   while (queue.length) {
     const item = queue.shift();
     if (item.depth >= maxDepth) continue;
-    for (let ei = 0; ei < graph.edges.length; ei++) {
-      const edge = graph.edges[ei];
-      const outgoing = edge.from === item.id;
-      const incoming = edge.to === item.id;
-      if (direction === 'out' && !outgoing) continue;
-      if (direction === 'in' && !incoming) continue;
-      if (direction === 'both' && !outgoing && !incoming) continue;
-      if (edgeTypes && !edgeTypes.has(edge.type)) continue;
-      const next = outgoing ? edge.to : edge.from;
-      if (next === item.id) {
-        // 自环：边本身计入已遍历边，两端同一节点，不入队。
-        if (!recordEdge(ei, edge)) break;
-        continue;
+    if (adjacencyBuffer && Number.isInteger(item.ordinal) && item.ordinal >= 0) {
+      const resolved = adjacencyIncidentEntries(
+        graph, adjacencyBuffer, adjacencyReader, item.id, item.ordinal, direction, edgeTypes);
+      adjacencyUsed = true;
+      adjacencyRanges += resolved.ranges;
+      adjacencyBytesRead += resolved.bytesRead;
+      retrievalBytes += resolved.bytesRead;
+      loadedSegments.add('adjacency.bin');
+      for (const entry of resolved.entries) {
+        const edge = entry.edge;
+        const outgoing = edge.from === item.id;
+        const next = outgoing ? edge.to : edge.from;
+        if (next === item.id) {
+          // 自环：边本身计入已遍历边，两端同一节点，不入队。
+          if (!recordEdge(edge)) break;
+          continue;
+        }
+        if (!visited.has(next)) {
+          if (visited.size >= budget.maxNodes) { truncated = true; reason = 'maxNodes'; break; }
+          if (!recordEdge(edge)) break;
+          visited.add(next);
+          const nextEntry = nodeForReached(next, entry.nextOrdinal);
+          reached.set(next, {
+            depth: item.depth + 1,
+            via: {
+              edge: edge.type,
+              from: edge.from,
+              to: edge.to,
+              source: edge.source === undefined ? null : edge.source,
+              evidenceStrength: edge.evidenceStrength === undefined ? null : edge.evidenceStrength,
+              direction: outgoing ? 'out' : 'in',
+            },
+            node: nextEntry.node,
+          });
+          queue.push({ id: next, depth: item.depth + 1, ordinal: nextEntry.ordinal });
+          if (item.depth + 1 > hopsCompleted) hopsCompleted = item.depth + 1;
+        } else {
+          // 对端已达（ALL 种子互连、环、交叉边）：边仍是已达边，计入结果，
+          // 否则 conflicts(from=ALL) 会漏掉种子之间的边。节点不重复入队。
+          if (!recordEdge(edge)) break;
+        }
       }
-      if (!visited.has(next)) {
-        if (visited.size >= budget.maxNodes) { truncated = true; reason = 'maxNodes'; break; }
-        if (!recordEdge(ei, edge)) break;
-        visited.add(next);
-        reached.set(next, {
-          depth: item.depth + 1,
-          via: {
-            edge: edge.type,
-            from: edge.from,
-            to: edge.to,
-            source: edge.source === undefined ? null : edge.source,
-            evidenceStrength: edge.evidenceStrength === undefined ? null : edge.evidenceStrength,
-            direction: outgoing ? 'out' : 'in',
-          },
-        });
-        queue.push({ id: next, depth: item.depth + 1 });
-        if (item.depth + 1 > hopsCompleted) hopsCompleted = item.depth + 1;
-      } else {
-        // 对端已达（ALL 种子互连、环、交叉边）：边仍是已达边，计入结果，
-        // 否则 conflicts(from=ALL) 会漏掉种子之间的边。节点不重复入队。
-        if (!recordEdge(ei, edge)) break;
+    } else {
+      for (let ei = 0; ei < graph.edges.length; ei++) {
+        const edge = graph.edges[ei];
+        const outgoing = edge.from === item.id;
+        const incoming = edge.to === item.id;
+        if (direction === 'out' && !outgoing) continue;
+        if (direction === 'in' && !incoming) continue;
+        if (direction === 'both' && !outgoing && !incoming) continue;
+        if (edgeTypes && !edgeTypes.has(edge.type)) continue;
+        const next = outgoing ? edge.to : edge.from;
+        if (next === item.id) {
+          // 自环：边本身计入已遍历边，两端同一节点，不入队。
+          if (!recordEdge(edge)) break;
+          continue;
+        }
+        if (!visited.has(next)) {
+          if (visited.size >= budget.maxNodes) { truncated = true; reason = 'maxNodes'; break; }
+          if (!recordEdge(edge)) break;
+          visited.add(next);
+          const found = retrievalValid ? nodeForReached(next, undefined) : { node: null, ordinal: undefined };
+          reached.set(next, {
+            depth: item.depth + 1,
+            via: {
+              edge: edge.type,
+              from: edge.from,
+              to: edge.to,
+              source: edge.source === undefined ? null : edge.source,
+              evidenceStrength: edge.evidenceStrength === undefined ? null : edge.evidenceStrength,
+              direction: outgoing ? 'out' : 'in',
+            },
+            node: found.node,
+          });
+          queue.push({ id: next, depth: item.depth + 1, ordinal: found.ordinal });
+          if (item.depth + 1 > hopsCompleted) hopsCompleted = item.depth + 1;
+        } else {
+          // 对端已达（ALL 种子互连、环、交叉边）：边仍是已达边，计入结果，
+          // 否则 conflicts(from=ALL) 会漏掉种子之间的边。节点不重复入队。
+          if (!recordEdge(edge)) break;
+        }
       }
     }
     if (edgeBudgetHit) break;
@@ -790,21 +994,42 @@ function runQuery(graph, ir, retrieval) {
 
   // ---- 4. Filter（to 侧）----
   const matchedNodes = [];
-  for (const node of candidates) {
-    if (!reached.has(node.id)) continue;
-    // 带边过滤且多跳展开时，纯种子不算命中：必须连在一条已遍历的边上。
-    // 这样 conflicts（from=ALL 查 refutes 边）只返回矛盾两端，
-    // 而不是把全图节点当成种子原样吐出来；无边查询（active-at/orphans）不受影响。
-    if (edgeSpec && maxDepth > 0 && !incident.has(node.id)) continue;
-    if (toTypes && toTypes.indexOf(node.type) === -1) continue;
-    if (!matchesAll(node, toWhere)) continue;
-    if (asOf !== null) {
-      const from = node.validFrom === undefined || node.validFrom === null ? null : Number(node.validFrom);
-      const to = node.validTo === undefined || node.validTo === null ? null : Number(node.validTo);
-      if (from !== null && Number(asOf) < from) continue;
-      if (to !== null && Number(asOf) > to) continue;
+  if (retrievalValid) {
+    // 快档只遍历 reached（种子 + 已展开节点），不再全表扫节点。
+    for (const [id, info] of reached) {
+      const node = info.node;
+      if (!node) continue;
+      // 带边过滤且多跳展开时，纯种子不算命中：必须连在一条已遍历的边上。
+      // 这样 conflicts（from=ALL 查 refutes 边）只返回矛盾两端，
+      // 而不是把全图节点当成种子原样吐出来；无边查询（active-at/orphans）不受影响。
+      if (edgeSpec && maxDepth > 0 && !incident.has(id)) continue;
+      if (toTypes && toTypes.indexOf(node.type) === -1) continue;
+      if (!matchesAll(node, toWhere)) continue;
+      if (asOf !== null) {
+        const from = node.validFrom === undefined || node.validFrom === null ? null : Number(node.validFrom);
+        const to = node.validTo === undefined || node.validTo === null ? null : Number(node.validTo);
+        if (from !== null && Number(asOf) < from) continue;
+        if (to !== null && Number(asOf) > to) continue;
+      }
+      matchedNodes.push(node);
     }
-    matchedNodes.push(node);
+  } else {
+    for (const node of referenceCandidates) {
+      if (!reached.has(node.id)) continue;
+      // 带边过滤且多跳展开时，纯种子不算命中：必须连在一条已遍历的边上。
+      // 这样 conflicts（from=ALL 查 refutes 边）只返回矛盾两端，
+      // 而不是把全图节点当成种子原样吐出来；无边查询（active-at/orphans）不受影响。
+      if (edgeSpec && maxDepth > 0 && !incident.has(node.id)) continue;
+      if (toTypes && toTypes.indexOf(node.type) === -1) continue;
+      if (!matchesAll(node, toWhere)) continue;
+      if (asOf !== null) {
+        const from = node.validFrom === undefined || node.validFrom === null ? null : Number(node.validFrom);
+        const to = node.validTo === undefined || node.validTo === null ? null : Number(node.validTo);
+        if (from !== null && Number(asOf) < from) continue;
+        if (to !== null && Number(asOf) > to) continue;
+      }
+      matchedNodes.push(node);
+    }
   }
   const matched = matchedNodes.length;
 
@@ -836,50 +1061,78 @@ function runQuery(graph, ir, retrieval) {
     omissions.push({ reason: 'limit', count: matched - returned, expandable: true });
   }
 
-  const usedRetrieval = !!(retrieval && retrieval.locator && retrieval.filterOrdinals);
+  const usedFast = usedLocator || usedFilters || adjacencyUsed;
+  const mode = adjacencyUsed
+    ? RETRIEVAL_ADJACENCY_MODE
+    : usedFast ? RETRIEVAL_MODE : 'full-scan-reference';
   const result = {
     schema: QUERY_SCHEMA,
     ok: true,
     plan: {
-      mode: usedRetrieval ? RETRIEVAL_MODE : 'full-scan-reference',
-      index: usedRetrieval ? 'graph-retrieval/v1' : null,
+      mode: mode,
+      index: usedFast ? 'graph-retrieval/v1' : null,
       fallback: !!retrieval && !!retrieval.fallback,
       fallbackReason: retrieval && retrieval.fallback ? retrieval.fallbackReason || null : null,
       stages: {
-        scan: { scanned },
-        filterFrom: { seeds: seedNodes.length },
-        expand: { visitedNodes, visitedEdges, hopsCompleted, truncated },
-        filterTo: { matched },
+        scan: { scanned: scanned },
+        filterFrom: { seeds: seedEntries.length },
+        expand: {
+          visitedNodes: visitedNodes,
+          visitedEdges: visitedEdges,
+          hopsCompleted: hopsCompleted,
+          truncated: truncated,
+          adjacencyRanges: adjacencyRanges,
+          adjacencyBytes: adjacencyBytesRead,
+        },
+        filterTo: { matched: matched },
         project: { projected: projected.length },
-        limit: { returned },
+        limit: { returned: returned },
       },
     },
     nodes: limited,
     edges: reachedEdges,
-    complete,
-    truncated,
-    reason,
-    covered: { seeds: seedNodes.length, hopsCompleted, maxDepth },
-    omissions,
+    complete: complete,
+    truncated: truncated,
+    reason: reason,
+    covered: { seeds: seedEntries.length, hopsCompleted: hopsCompleted, maxDepth: maxDepth },
+    omissions: omissions,
     stats: {
       candidates: scanned,
-      seeds: seedNodes.length,
-      visitedNodes,
-      visitedEdges,
-      matched,
-      returned,
+      seeds: seedEntries.length,
+      visitedNodes: visitedNodes,
+      visitedEdges: visitedEdges,
+      matched: matched,
+      returned: returned,
       scannedNodes: scanned,
       freshnessBytes: 0,
-      retrievalBytes: usedRetrieval ? retrievalBytes : 0,
-      loadedSegments: usedRetrieval ? ['locator.bin', 'filters.bin'] : [],
+      retrievalBytes: retrievalValid && usedFast ? retrievalBytes : 0,
+      loadedSegments: retrievalValid && usedFast
+        ? RETRIEVAL_SEGMENT_ORDER.filter((name) => loadedSegments.has(name))
+        : [],
     },
-    budget: { maxNodes: budget.maxNodes, maxEdges: budget.maxEdges, maxDepth, limit: budget.limit },
+    budget: { maxNodes: budget.maxNodes, maxEdges: budget.maxEdges, maxDepth: maxDepth, limit: budget.limit },
   };
 
   if (wantPath) {
     const targetId = String(ir.path.to);
-    if (!nodeById.has(targetId)) throw queryError('MISSING_NODE', 'node not found: ' + targetId);
-    const pathResult = findIrPath(graph, seedIds[0], targetId, edgeTypes, direction, budget);
+    let targetExists = false;
+    for (let i = 0; i < graph.nodes.length; i++) {
+      if (graph.nodes[i].id === targetId) { targetExists = true; break; }
+    }
+    if (!targetExists) throw queryError('MISSING_NODE', 'node not found: ' + targetId);
+    const pathAdjacency = adjacencyBuffer ? {
+      buffer: adjacencyBuffer,
+      reader: retrieval.locator.readAdjacencyRange,
+      startOrdinal: seedEntries.length > 0 ? seedEntries[0].ordinal : undefined,
+      onRead: (resolved) => {
+        adjacencyUsed = true;
+        adjacencyRanges += resolved.ranges;
+        adjacencyBytesRead += resolved.bytesRead;
+        retrievalBytes += resolved.bytesRead;
+        loadedSegments.add('adjacency.bin');
+      },
+    } : null;
+    const pathResult = findIrPath(graph, seedIds[0], targetId, edgeTypes, direction, budget, pathAdjacency);
     result.path = pathResult.path;
     result.pathEdges = pathResult.edges;
     if (pathResult.truncated) {
@@ -887,50 +1140,94 @@ function runQuery(graph, ir, retrieval) {
       if (!result.reason) result.reason = 'maxNodes';
       result.complete = false;
     }
+    if (adjacencyUsed) {
+      result.plan.mode = RETRIEVAL_ADJACENCY_MODE;
+      result.plan.index = 'graph-retrieval/v1';
+      result.plan.stages.expand.adjacencyRanges = adjacencyRanges;
+      result.plan.stages.expand.adjacencyBytes = adjacencyBytesRead;
+      if (retrievalValid) {
+        result.stats.retrievalBytes = retrievalBytes;
+        result.stats.loadedSegments = RETRIEVAL_SEGMENT_ORDER.filter((name) => loadedSegments.has(name));
+      }
+    }
   }
   return result;
 }
 
 /** BFS 最短路径（path 查询）。与既有 findPath 同口径：有向、无权、最短。返回不当因果证据。 */
-function findIrPath(graph, fromId, toId, edgeTypes, direction, budget) {
-  const byId = new Map(graph.nodes.map((n) => [n.id, n]));
-  if (!byId.has(fromId)) throw queryError('MISSING_NODE', 'node not found: ' + String(fromId));
+function findIrPath(graph, fromId, toId, edgeTypes, direction, budget, adjacency) {
+  let startOrdinal = null;
+  if (adjacency && Number.isInteger(adjacency.startOrdinal)) {
+    const startNode = graph.nodes[adjacency.startOrdinal];
+    if (startNode && startNode.id === fromId) startOrdinal = adjacency.startOrdinal;
+  }
+  if (startOrdinal === null) {
+    let found = false;
+    for (let i = 0; i < graph.nodes.length; i++) {
+      if (graph.nodes[i].id === fromId) { found = true; break; }
+    }
+    if (!found) throw queryError('MISSING_NODE', 'node not found: ' + String(fromId));
+  }
   if (fromId === toId) return { path: [fromId], edges: [], truncated: false };
   const prev = new Map([[fromId, null]]);
-  const queue = [fromId];
+  const queue = [{ id: fromId, ordinal: startOrdinal }];
   let truncated = false;
   let qi = 0;
   while (qi < queue.length) {
-    const current = queue[qi++];
-    for (const edge of graph.edges) {
-      const outgoing = edge.from === current;
-      const incoming = edge.to === current;
-      if (direction === 'out' && !outgoing) continue;
-      if (direction === 'in' && !incoming) continue;
-      if (direction === 'both' && !outgoing && !incoming) continue;
-      if (edgeTypes && !edgeTypes.has(edge.type)) continue;
-      const next = outgoing ? edge.to : edge.from;
-      if (prev.has(next)) continue;
-      prev.set(next, { from: current, edge });
-      if (prev.size > budget.maxNodes) { truncated = true; break; }
-      if (next === toId) {
-        const path = [next];
-        const edges = [];
-        let cursor = next;
-        let guard = 0;
-        while (cursor !== fromId && guard++ <= budget.maxNodes + 1) {
-          const step = prev.get(cursor);
-          edges.unshift({ type: step.edge.type, source: step.edge.source, evidenceStrength: step.edge.evidenceStrength, provenance: step.edge.provenance });
-          path.unshift(step.from);
-          cursor = step.from;
-        }
-        return { path, edges, truncated };
+    const item = queue[qi++];
+    const current = item.id;
+    if (adjacency && Number.isInteger(item.ordinal) && item.ordinal >= 0) {
+      const resolved = adjacencyIncidentEntries(
+        graph, adjacency.buffer, adjacency.reader, current, item.ordinal, direction, edgeTypes);
+      if (typeof adjacency.onRead === 'function') adjacency.onRead(resolved);
+      for (const entry of resolved.entries) {
+        const edge = entry.edge;
+        const outgoing = edge.from === current;
+        const next = outgoing ? edge.to : edge.from;
+        if (prev.has(next)) continue;
+        prev.set(next, { from: current, edge: edge });
+        if (prev.size > budget.maxNodes) { truncated = true; break; }
+        if (next === toId) return reconstructIrPath(prev, fromId, toId, budget, truncated);
+        queue.push({ id: next, ordinal: entry.nextOrdinal });
       }
-      queue.push(next);
+    } else {
+      for (const edge of graph.edges) {
+        const outgoing = edge.from === current;
+        const incoming = edge.to === current;
+        if (direction === 'out' && !outgoing) continue;
+        if (direction === 'in' && !incoming) continue;
+        if (direction === 'both' && !outgoing && !incoming) continue;
+        if (edgeTypes && !edgeTypes.has(edge.type)) continue;
+        const next = outgoing ? edge.to : edge.from;
+        if (prev.has(next)) continue;
+        prev.set(next, { from: current, edge });
+        if (prev.size > budget.maxNodes) { truncated = true; break; }
+        if (next === toId) return reconstructIrPath(prev, fromId, toId, budget, truncated);
+        queue.push({ id: next, ordinal: null });
+      }
     }
     if (truncated) break;
   }
   return { path: null, edges: [], truncated };
+}
+
+function reconstructIrPath(prev, fromId, toId, budget, truncated) {
+  const path = [toId];
+  const edges = [];
+  let cursor = toId;
+  let guard = 0;
+  while (cursor !== fromId && guard++ <= budget.maxNodes + 1) {
+    const step = prev.get(cursor);
+    edges.unshift({
+      type: step.edge.type,
+      source: step.edge.source,
+      evidenceStrength: step.edge.evidenceStrength,
+      provenance: step.edge.provenance,
+    });
+    path.unshift(step.from);
+    cursor = step.from;
+  }
+  return { path: path, edges: edges, truncated: truncated };
 }
 
 /** 八命名查询 → IR。定义对齐 ROADMAP §7.2 表（既有口径，不现编新定义）。 */

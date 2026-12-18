@@ -1,7 +1,6 @@
 # ContextPocket 3.9 施工规划：精准记忆供给与可信关联
 
-> 状态：施工中，2026-12-16 更新（初版 2026-12-11）。M0–M4 已收口（3.9.5，`develop`）；
-> M5 仍是规划；
+> 状态：施工收口，2026-12-17 更新（初版 2026-12-11）。M0–M5 已实现（3.9.6，`develop`），待定版 tag / Release；
 > 除已实现部分外，本文其余章节仍是计划，不表示功能已经实现。
 > 前置：3.8 完成提交、tag、GitHub Release 与远程 CI 闭环；3.9 功能不回塞到 3.8。
 > 上位约束：`docs/ROADMAP.md` §3 的 13 条不变量与 §16 停止条件继续有效。
@@ -780,6 +779,18 @@ proposed --confirm--> confirmed --endpoint/declaration change--> stale
 - 脱敏真实项目对照；
 - 完整门禁、文档、迁移与回滚说明；
 - 只发布实测结论，保留未达标项。
+
+已实现（3.9.6，2026-12-17）：
+
+- 基准脚本（手工，不进 `npm test`）：`tests/profile-fastlane.js`（Xi 追加 / 精确读取 / 最近窗口快慢对照）、`tests/profile-retrieval.js`（100 / 1k / 10k / 100k 节点，`--large` 含 100k / 1M）、`tests/profile-real-project.js`（脱敏真实项目对照）；
+- 回滚验证：`tests/rollback.js` 进主套件，锁「删 `assets/graph/retrieval/` → 自动回退全量、业务载荷逐字相同、`rebuild` 逐字节复原」与「全新口袋直接 full-scan」；
+- **一跳邻接 `adjacency-range` 接入 Query IR 执行器**（`shared/graph-retrieval.js` / `graph-query.js` / `graph-store-bridge.js`）：Expand 读 `adjacency.bin` CSR 区间，`path` 最短路径 BFS 也走邻接区间（out / in / both），`plan.mode` 区分 `exact-locator+adjacency-range` / `exact-locator+filters` / `full-scan-reference`；`loadRetrieval` 校验 `adjacency.bin` CRC，`readAdjacencyRange` 校验长度 / 偏移 / ordinal 越界；出方向 `8+8×degree`，冻结布局入方向只有 `inSources` 无类型列（`types=null`、`8+4×degree`）；`FilterTo` 只遍历 reached；非等值条件如实 full-scan。100k / 1M 合成图 `evidence-for` 扫描 1 vs 100,000 节点、`ranges=1`、`retrievalBytes=1,028 B`（10k→100k +2.8%）、单次 0.37 vs 173.20 ms，硬门禁达成，载荷 8/8 parity OK；
+- **MemoryBench / RelationBench**：`tests/memory-bench.js`（2 条）锁必需证据召回 1.0、禁止证据混入 0、引用完整率 1.0、锚定文本唯一率 1.0、预算 256 B 保留全部硬约束并把裁剪项带 anchor 记入 `omissions`、源变化 `STALE_CAPSULE`；`tests/relation-bench.js`（2 条）锁弱证据 `BASIS_TOO_WEAK`、事件漂移 `SNAPSHOT_CHANGED`、文件改名 `ENDPOINT_MISSING`、`STALE_REQUIRES_REBIND` 禁止自动重绑、显式 `rebind` 生成 `supersedes` 且旧关系 `retracted`、`RETRACTED_TERMINAL`、账本重算 `ledgerVersion` 相同、跨口袋 `trustDomain` 互不相等；`tests/graph-retrieval.js` 新增 `adjacency.bin` CSR 越界 / 截断 / CRC 损坏用例；
+- **TaskBench harness**：`tests/task-bench.js`（手工基准，不进 `npm test`）按 §9.1 第三层测「返工轮数 / 补充展开次数 / 完成结果」；`CP_TASKBENCH_CMD` 接任意 stdin/stdout 模型适配器，未配置时只打印 SKIPPED、不产出成功率；`--self-test` 用 stub 验证判分、泄漏拒绝、重答与展开计数共 5 项通过。当前**未接真实模型，故无真实任务成功率**，文档不宣称；
+- 真实脱敏项目：`token-dashboard` 副本 10 文件 / 324,251 B，7 条真实日期记录 + README 🔒 → 26 节点 / 9 边 / 8 File 节点，八查询 8/8 载荷一致（6 个 adjacency-range、`active-at` filters、`orphans` full-scan），Yuan `perPocket` 与 Quan 逐字一致；
+- 大图压测：`CP_RETRIEVAL_LARGE=1 node tests/run.js retrieval-fixtures` 通过（100k 节点 / 1M 边）；
+- 文档：新增 `docs/BENCH-3.9.md`（基准、真实项目、回滚表、MemoryBench / RelationBench、硬门禁 vs 实验目标、未达标项），同步 `ROADMAP.md`、`ARCHITECTURE.md` §9.4、`contracts/graph-retrieval.v1.md`（入方向实现备注）、`README.md`（docs 入口）、`MIGRATION.md`、`FAQ.md`、`COMPATIBILITY.md`、`CHANGELOG.md`；
+- 未达标项如实保留：Token 降幅 30% 未达成（capsule 在小口袋上比 pack 大；按维护者 2026-12-17 决定不再作为 3.9 阻塞项）；端到端延迟按查询类型只报单次实测（`filter-claim` 100k 24.91 vs 43.03 ms）；TaskBench harness 已建立并通过 self-test，但未接真实模型，**没有真实任务成功率**；`source-locator` 由 `exact-locator(file 节点) + filters.bin source 等值键` 覆盖，未新增冻结段；`tests-for-claim` / `orphans` / `path` 保持单口袋。
 
 ## 11. P0 / P1 / P2
 
