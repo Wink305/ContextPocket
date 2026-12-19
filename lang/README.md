@@ -4,7 +4,7 @@
 
 [主产品说明](../README.zh-CN.md) · [Quan 更新日志](../CHANGELOG.md) · [Yuan 更新日志](CHANGELOG.md) · [Yuan Skill](SKILL.md)
 
-> Yuan 3.9 正在 `develop` 线开发（当前补丁版 3.9.7）；3.8 已随统一 Release `ContextPocket-3.8` 发布。项目不通过 npm 分发。请从[发布页](https://github.com/Wink305/ContextPocket/releases)下载归档，或在仓库 `lang/` 目录执行 `npm link`。
+> Yuan 3.9（3.9.7）已正式发布，正式标签 `ContextPocket-3.9-Yuan`。项目不通过 npm 分发。请从[发布页](https://github.com/Wink305/ContextPocket/releases)下载归档，或在仓库 `lang/` 目录执行 `npm link`。
 
 ## 适合什么工作
 
@@ -130,7 +130,7 @@ ChangeSet 会绑定源文件哈希；应用前重新检查文件状态，经过�
 | 展示版本 | `3.9-yuan` |
 | 口袋格式 | v2，与 quan / xi 共用 |
 | 命令组 / MCP 工具 | 12 / 48 |
-| 发布 | 3.9 正在 `develop` 线开发；3.8 已随统一 Release `ContextPocket-3.8` 发布，npm registry 未发布 |
+| 发布 | 3.9（3.9.7）已正式发布（`ContextPocket-3.9-Yuan`）；npm registry 未发布 |
 
 ## 该选哪个版本
 

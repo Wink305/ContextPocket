@@ -1,8 +1,8 @@
 # ContextPocket 架构说明：结构框架、节点图、存储与证明
 
-> 状态：3.8 已发布工作树。`package.json` / `lang/package.json` / `lite/package.json` / `hai/package.json`
-> 的版本号均为 **3.8**；图存储（`graph-store/v1`）、规范化（`canonicalization/v2`）、回执 v2 与工作区图 v5
-> 已随统一 Release `ContextPocket-3.8` 发布，**不在 npm registry 分发**。
+> 状态：3.9.7 正式发布工作树（2026-12-19）。`package.json` / `lang/package.json` / `lite/package.json`
+> 的版本号均为 **3.9.7**；图存储（`graph-store/v1`）、规范化（`canonicalization/v2`）、回执 v2、工作区图 v5 与 3.9 的记忆演化 / 可解释推演能力
+> 已随 `ContextPocket-3.9-Xi`、`ContextPocket-3.9-Quan`、`ContextPocket-3.9-Yuan` 三个正式 Release 发布，**不在 npm registry 分发**。
 > 本文回答一个问题：**这套东西的结构是什么**——图里有什么、图怎么算出来、存在哪、怎么证明、
 > 三个版本怎么共用一套内核。规则细节引用各专项文档，本文只做串联与索引，不重复抄表。
 >

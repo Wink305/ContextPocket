@@ -1,5 +1,13 @@
 # ContextPocket Yuan — 更新日志
 
+## [3.9.7] - 2026-12-19
+
+Yuan 3.9 系列正式版，继承 Quan 3.9 全量能力并保持 12 个命令组 / 48 个 MCP 工具；不新增命令名或工具名，口袋格式与工作区清单仍为 v2，不需要迁移数据。
+
+- **工作区检索与显式关系**：`workspace query` 在 `workspace-retrieval/v1` 下跨口袋执行同一套 Quan 命名查询，保留每口袋逐字一致的 Quan 载荷与独立预算，未限定口袋的歧义节点拒绝并附候选；只有已确认的显式关系跨口袋扇出。显式关系存放在 `knowledge/relations.md`（`relation-source/v1` 固定块），带可重建派生账本、稳定端点（`ws_` / `pkt_` + 信任域）和按关系类型推导的 Pin Policy；写入默认仅预览，需 `--apply --approve`，`stale` 关系不自动重绑或回确认，只能显式 `rebind`。
+- **证据演化与信任域隔离**：继承 Quan 3.9.7 的记忆生命周期、`belief/v1`、`scenario-overlay/v1`、Capsule Diff、`task-outcome/v1`、`maintenance-proposal/v1`、`what-changed/v1`、重复/漂移检查与 `invariant-check/v1` / `why-not`；跨口袋不传播证据强度，分域计算，`scenario --workspace` 支持每口袋独立 Overlay 与跨口袋关系模拟，`audit --drift/--conflicts` 保持领域隔离。
+- **发布**：正式标签 `ContextPocket-3.9-Yuan`，归档 `ContextPocket-3.9-Yuan.zip`；不发布到 npm registry。
+
 ## [3.7] - 2026-12-05
 
 ### Yuan：多口袋工作区与完整 Quan 能力

@@ -245,7 +245,10 @@ test('Lite metrics stay below the full package and exact T-id search skips unrel
     // 730.2 → 739.5：3.9.7 把原 3.10 规划折进 3.9 系列并同步全部文档
     // （README / CHANGELOG / ROADMAP / ARCHITECTURE / PLAN / 契约头部等）；
     // 无新增运行时模块，文件数 124；按 npm pack 实测回填，Xi 侧 165.8 不变。
-    ['package size kB', litePack.sizeKb, mainPack.sizeKb, 165.8, 739.5],
+    // 739.5 → 739.6 / 165.8 → 166.1：3.9.7 正式发布文档同步（三版本家族说明、
+    // SECURITY 稳定版本表、Xi / Yuan 更新日志补 3.9.7 段）；仍无新增运行时模块，
+    // 按 npm pack 实测回填，容差不变。
+    ['package size kB', litePack.sizeKb, mainPack.sizeKb, 166.1, 739.6],
   ];
   for (const [label, liteValue, mainValue, expectedLite, expectedMain] of measured) {
     assert.ok(liteValue < mainValue, `${label}: Lite ${liteValue} must be below full ${mainValue}`);

@@ -8,7 +8,7 @@
 [![Version: 3.9.7](https://img.shields.io/badge/version-3.9.7-blueviolet.svg)](CHANGELOG.md)
 [![Pocket format: v2](https://img.shields.io/badge/pocket-v2-blue.svg)](docs/format-spec.md)
 
-> **3.9 is the in-progress "precise memory supply" line (current patch 3.9.7, which folds the former 3.10 memory-evolution and explainable-task-reasoning plan into 3.9), developed on `develop`; 3.8 is the last tagged release (`ContextPocket-3.8`), with xi / quan / yuan shipped together.** Packages are not distributed through npm; use the [release page](https://github.com/Wink305/ContextPocket/releases) for archives, or link this checkout with `npm link`.
+> **3.9 is the released "precise memory supply" line (official release 3.9.7, 2026-12-19, which folds the former 3.10 memory-evolution and explainable-task-reasoning plan into 3.9), shipped together for xi / quan / yuan as `ContextPocket-3.9-Xi`, `ContextPocket-3.9-Quan` and `ContextPocket-3.9-Yuan`.** Packages are not distributed through npm; use the [release page](https://github.com/Wink305/ContextPocket/releases) for archives, or link this checkout with `npm link`.
 
 ## Why ContextPocket
 
@@ -20,7 +20,7 @@ AI sessions forget. Project memory should not belong to one chat provider, accou
 - Trace relationships between turns, files, requirements, decisions and knowledge.
 - Review corrections, uncertainty and evidence quality without silently rewriting history.
 - The 3.6 release added stable CP-EVENT identities, dual recorded/valid timelines, Node Graph v2, bounded graph queries and a local intent ledger. The 3.7 Quan line added impact analysis, scenario analysis, project-rule checks and memory diagnostics. The 3.8 line upgrades the assertion graph to `node-graph/v4` (14 node / 13 edge types), adds the segment graph store with Merkle roots and incremental rebuild, receipt v2 proofs and the two-layer workspace graph v5; all of these keep the v2 pocket format.
-- **The 3.9 line (in progress) makes Xi's read paths cheap and honest.** `log append` goes through a bounded tail check instead of re-reading the log, `recall` parses only the block it needs, and the global reads (`search` / `why` / full `graph`) stream the log once instead of loading it whole. Every scan reports whether it finished and which byte ranges it skipped — "found enough results" and "scanned every candidate" are separate facts, and sorting by a global score always scans everything. `graph --from <node>` answers one node's one-hop adjacency as a structure query (both directions, weak edges included and marked), not a relevance walk. The MCP server keeps one in-process parse per pocket, keyed by content hash and parser version rather than mtime. The command surface stays at 11 / 11 for Xi, with 5 core files and zero derived caches.
+- **The released 3.9 line makes Xi's read paths cheap and honest.** `log append` goes through a bounded tail check instead of re-reading the log, `recall` parses only the block it needs, and the global reads (`search` / `why` / full `graph`) stream the log once instead of loading it whole. Every scan reports whether it finished and which byte ranges it skipped — "found enough results" and "scanned every candidate" are separate facts, and sorting by a global score always scans everything. `graph --from <node>` answers one node's one-hop adjacency as a structure query (both directions, weak edges included and marked), not a relevance walk. The MCP server keeps one in-process parse per pocket, keyed by content hash and parser version rather than mtime. The command surface stays at 11 / 11 for Xi, with 5 core files and zero derived caches.
 - **On Quan the same line adds a query base and a bounded capsule.** A JSON query IR runs six stages with whitelisted operators and reports every truncation; eight named queries (`deps-of` / `evidence-for` / `claims-by-file` / `tests-for-claim` / `active-at` / `conflicts` / `orphans` / `path`) share one executor. `graph-retrieval/v1` answers exact lookups and filter lists from a paged locator plus deterministic filter groups instead of scanning the whole graph, returns the same business payload as a full scan, and falls back with an explicit marker when the index is stale or corrupt. `pack --capsule` (opt-in) emits `context-capsule/v1`: seven sourced blocks, every citable item carrying a `source-anchor/v1` anchor, one cost model with a dual byte/token budget, omissions listed one by one, and hard constraints that are never trimmed — a pocket with no red line is refused instead of returning an unconstrained capsule.
 - **Sourced distillation and file relations complete the 3.9 line on Quan.** `distill --candidates` previews `distill-candidate/v1` proposals (read-only; a candidate without valid sources can only be draft), `--propose` turns one into a ChangeSet on `knowledge.md` that must be approved explicitly through `review --changeset --apply --approve` — the knowledge layer is never created automatically — and `--rollback` builds the reverse ChangeSet. `graph relations` derives `relation-source/v1` file relations (`affects` / `tests` / `depends-on`) with an explicit basis: lexical and semantic evidence can only be proposed, a declared test is not a passing test, and `documents` / `configures` / `generated-from` / `owns` wait for explicit sources.
 - **On Yuan the same line adds workspace retrieval and explicit relations.** Yuan inherits every Quan capability and runs the same named queries across pockets under `workspace-retrieval/v1`: each pocket keeps the exact Quan payload and its own budget, routing refuses ambiguous unqualified nodes with candidates, and only confirmed explicit relations fan out across pockets (weak or inactive ones are listed, never expanded). Explicit relations live in `knowledge/relations.md` (`relation-source/v1` fixed blocks) with a rebuildable derived ledger, stable endpoints (`ws_` / `pkt_` plus trust domain) and pin policies derived from relation type; writes stay preview-only until `--apply --approve`, and a stale relation is never auto-rebound or auto-confirmed — only an explicit `rebind` creates a superseding block. `tests-for-claim`, `orphans` and `path` stay single-pocket.
@@ -28,9 +28,9 @@ AI sessions forget. Project memory should not belong to one chat provider, accou
 
 **Markdown is the source of truth.** Search indexes, graph data and other caches are derived. ContextPocket has no runtime dependencies, does not call a model by default, and does not upload project memory.
 
-## The 3.8 family
+## The 3.9 family
 
-The 3.8 family is released together as `ContextPocket-3.8`. All editions use the same `ContextPocket/` directory and v2 pocket format. Switching editions does not require a data migration.
+The 3.9 family (3.9.7) is released together as `ContextPocket-3.9-Xi`, `ContextPocket-3.9-Quan` and `ContextPocket-3.9-Yuan`. All editions use the same `ContextPocket/` directory and v2 pocket format. Switching editions does not require a data migration.
 
 | Edition | Package / command | Designed for | Scope |
 |---|---|---|---|
@@ -43,7 +43,7 @@ The 3.8 family is released together as `ContextPocket-3.8`. All editions use the
 
 Yuan's `pocket` namespace and MCP tools target only the named registered pocket; workspace commands continue to handle cross-pocket operations. See [Yuan README](lang/README.md).
 
-The 3.8 archives are available from the unified release. `hai` remains a design track, not a shipping package.
+The 3.9 archives are available from the three edition releases (`ContextPocket-3.9-Xi`, `ContextPocket-3.9-Quan`, `ContextPocket-3.9-Yuan`). `hai` remains a design track, not a shipping package.
 
 ## Quick start
 

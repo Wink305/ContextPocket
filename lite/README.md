@@ -2,9 +2,9 @@
 
 > 轻量、缓存零写入的项目记忆：用少量命令记录和查找 Markdown 时间线。
 
-[English summary](../README.md#the-38-family) · [完整家族说明](../README.zh-CN.md) · [Changelog](CHANGELOG.md)
+[English summary](../README.md#the-39-family) · [完整家族说明](../README.zh-CN.md) · [Changelog](CHANGELOG.md)
 
-> Xi 3.9 正在 `develop` 线开发（当前补丁版 3.9.7）；3.8 已随统一 Release `ContextPocket-3.8` 发布。项目不通过 npm 分发。请从[发布页](https://github.com/Wink305/ContextPocket/releases)下载归档，或在仓库 `lite/` 目录执行 `npm link`。
+> Xi 3.9（3.9.7）已正式发布，正式标签 `ContextPocket-3.9-Xi`。项目不通过 npm 分发。请从[发布页](https://github.com/Wink305/ContextPocket/releases)下载归档，或在仓库 `lite/` 目录执行 `npm link`。
 
 ## 设计目标
 

@@ -1,6 +1,6 @@
 # ContextPocket 3.9 — 更新日志
 
-本文件记录 Quan 用户可见变更。3.9 是「精准记忆供给与可信关联」系列，3.9.7 是 `develop` 上的补丁版；**3.8 已通过统一 Release `ContextPocket-3.8` 发布，仍是最近一个已发布版本**，xi / quan / yuan 三个版本同批发放。3.9 系列定版以 release 分支与 GitHub Release 归档为准。本项目不发布到 npm registry，安装与分发以 GitHub Release 归档或 clone 为准（见根目录 README）。
+本文件记录 Quan 用户可见变更。3.9 是「精准记忆供给与可信关联」系列，3.9.7 是 3.9 系列的正式发布版本（2026-12-19 定版；xi / quan / yuan 同批发布为 `ContextPocket-3.9-Xi`、`ContextPocket-3.9-Quan`、`ContextPocket-3.9-Yuan`）。本项目不发布到 npm registry，安装与分发以 GitHub Release 归档或 clone 为准（见根目录 README）。
 
 ## [3.9.7] - 2026-12-19
 
@@ -33,7 +33,7 @@
 - **阻塞缺陷修复**：`shared/derive-blocks.js` 的 `k:` 锚点定位把 `k:K1` 拼成 `k:k:K1`，导致带 `knowledge.md` 的口袋 `graph rebuild` 报 `E_DERIVE_BLOCKS_INCOMPLETE: 1 node(s), 0 edge(s) unclaimed`；已改为去重前缀并同步 `lib/`、`lang/lib/`，`tests/derive-blocks.js` 新增回归用例。
 - **契约与测试**：新增 `docs/contracts/what-changed.v1.md`、`docs/INVARIANTS.md` 与 3.10 契约黄金样本；`tests/cli-mcp-310.js` 扩到 8 条，`tests/contracts.js`、`tests/mcp.js`、`tests/run.js` 接入新契约与 `what-changed` 枚举；新增手工验证脚本 `tests/profile-task-feedback.js`，在 `token-dashboard` 脱敏临时副本上跑通真实任务反馈 → 维护提案 → 审批写回 `K1` 为 `superseded` 的闭环（详见 `docs/PLAN-3.10.md` §12）。
 - **版本同步**：三包版本与 `edition.json` family 统一为 `3.9.7`，三入口 `version --json` 一致；文档中的原 3.10 规划统一标注「已并入 3.9.7」，不再作为独立版本规划。
-- **打包与同步**：`npm pack --dry-run` 实测主包 124 文件 / 739.5 kB，Xi 包 35 文件 / 165.8 kB；`sync-core` 61 files / 131 copies、`sync-yuan-quan` 25 files；`lite/tests/metrics.js` 基线按实测回填为 165.8 / 739.5（1% 容差不变）。
+- **打包与同步**：`npm pack --dry-run` 实测主包 124 文件 / 739.6 kB，Xi 包 35 文件 / 166.1 kB；`sync-core` 61 files / 131 copies、`sync-yuan-quan` 25 files；`lite/tests/metrics.js` 基线按实测回填为 166.1 / 739.6（1% 容差不变）。
 
 ## [3.9.6] - 2026-12-17
 
