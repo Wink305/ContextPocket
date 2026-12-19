@@ -1,0 +1,178 @@
+{
+  "canonicalization": "canonicalization/v3",
+  "graphSchema": "node-graph/v5",
+  "note": "v5 枚举表进入规范化校验路径，因此 v5 必须使用 canonicalization/v3；值编码不变。 v2 的 19 组黄金向量保持冻结不动，本文件只覆盖 v5 增量。",
+  "v4Canonicalization": "canonicalization/v2",
+  "v4GraphSchema": "node-graph/v4",
+  "vectors": [
+    {
+      "name": "conflict-node-open",
+      "covers": "Conflict 节点 / open 状态 / weak 强度",
+      "kind": "node",
+      "input": {
+        "id": "conflict:af91787ca5f7e88f",
+        "type": "Conflict",
+        "contentHash": "sha256:4e3121e75c949c5563fa761ebfa359796b6da47fac705f49cf737f4e7793d40b",
+        "source": "merge-plan:plan_fixture",
+        "recordedAt": 19700,
+        "occurredAt": null,
+        "validFrom": null,
+        "validTo": null,
+        "scope": "pocket",
+        "status": "open",
+        "evidenceStrength": "weak",
+        "provenance": {
+          "kind": "divergent-edit",
+          "sides": [
+            {
+              "ref": "claim:alpha",
+              "digest": "sha256:8f8b53291aad6cf9050edb0c0f45a19b2ab8a3174422b5f4e4df35ead1ba2dbb",
+              "actor": "ag_0123456789ab",
+              "trustDomain": "td:acme"
+            },
+            {
+              "ref": "claim:beta",
+              "digest": "sha256:7e0bd07ef8d43d2da3c7390a5843f507ccb310ce18a070dbc9f0b12fe1224494",
+              "actor": "ag_ba9876543210",
+              "trustDomain": "td:acme"
+            }
+          ],
+          "mergeConflictId": "mc_01",
+          "planId": "plan_fixture",
+          "rule": "divergent-edit/v1"
+        },
+        "legacyId": null,
+        "label": "alpha vs beta"
+      },
+      "expectedLength": 977,
+      "expectedSha256": "sha256:54bfdd1c2fba3f4dafbf6f4bd4219b547971aa4c906612f07a8f487d1ead5831"
+    },
+    {
+      "name": "conflict-node-resolved",
+      "covers": "Conflict 节点 / resolved 状态 / resolution 元数据",
+      "kind": "node",
+      "input": {
+        "id": "conflict:af91787ca5f7e88f",
+        "type": "Conflict",
+        "contentHash": "sha256:bb4511e23b1dbb947160900057f0415b2de833884171c3f4c2e6799e11512c8e",
+        "source": "merge-plan:plan_fixture",
+        "recordedAt": 19701,
+        "occurredAt": null,
+        "validFrom": null,
+        "validTo": null,
+        "scope": "pocket",
+        "status": "resolved",
+        "evidenceStrength": "weak",
+        "provenance": {
+          "kind": "divergent-edit",
+          "sides": [
+            {
+              "ref": "claim:alpha",
+              "digest": "sha256:8f8b53291aad6cf9050edb0c0f45a19b2ab8a3174422b5f4e4df35ead1ba2dbb",
+              "actor": "ag_0123456789ab",
+              "trustDomain": "td:acme"
+            },
+            {
+              "ref": "claim:beta",
+              "digest": "sha256:7e0bd07ef8d43d2da3c7390a5843f507ccb310ce18a070dbc9f0b12fe1224494",
+              "actor": "ag_ba9876543210",
+              "trustDomain": "td:acme"
+            }
+          ],
+          "mergeConflictId": "mc_01",
+          "planId": "plan_fixture",
+          "rule": "divergent-edit/v1",
+          "resolution": {
+            "by": "human_12345678",
+            "changeId": "cs_fixture",
+            "chosenSide": "claim:alpha",
+            "approvedAt": 19702
+          }
+        },
+        "legacyId": null,
+        "label": "alpha vs beta (resolved)"
+      },
+      "expectedLength": 1137,
+      "expectedSha256": "sha256:629cfe47b4722f385445ad590746ae52f567e942ec61b9c009d5235545686ea8"
+    },
+    {
+      "name": "conflicts-with-edge",
+      "covers": "conflicts-with 边 / basis detected",
+      "kind": "edge",
+      "input": {
+        "from": "conflict:af91787ca5f7e88f",
+        "to": "claim:alpha",
+        "type": "conflicts-with",
+        "source": "merge-plan:plan_fixture",
+        "evidenceStrength": "weak",
+        "scope": "pocket",
+        "recordedAt": 19700,
+        "occurredAt": null,
+        "span": "intra",
+        "basis": "detected",
+        "validFrom": null,
+        "validTo": null,
+        "provenance": {
+          "mergeConflictId": "mc_01"
+        }
+      },
+      "expectedLength": 393,
+      "expectedSha256": "sha256:4191b835faf8b74c9f185b96331232424c3effe04dfadf60115972c45dad95bc",
+      "expectedHex": "061f0d0000001f041f050000001f6261736973041f080000001f6465746563746564041f100000001f65766964656e6365537472656e677468041f040000001f7765616b041f040000001f66726f6d041f190000001f636f6e666c6963743a61663931373837636135663765383866041f0a0000001f6f63637572726564417400041f0a0000001f70726f76656e616e6365061f010000001f041f0f0000001f6d65726765436f6e666c6963744964041f050000001f6d635f3031041f0a0000001f7265636f726465644174031f3139373030041f050000001f73636f7065041f060000001f706f636b6574041f060000001f736f75726365041f170000001f6d657267652d706c616e3a706c616e5f66697874757265041f040000001f7370616e041f050000001f696e747261041f020000001f746f041f0b0000001f636c61696d3a616c706861041f040000001f74797065041f0e0000001f636f6e666c696374732d77697468041f090000001f76616c696446726f6d00041f070000001f76616c6964546f00"
+    },
+    {
+      "name": "unknown-strength-node",
+      "covers": "unknown 强度节点（导入谱系）",
+      "kind": "node",
+      "input": {
+        "id": "claim:imported",
+        "type": "Claim",
+        "label": "imported claim",
+        "contentHash": "sha256:92eddc85140bc8a90f71aa64dc33e7a5260403a8ff3bb729c31cd1edda8371a4",
+        "source": "proof-packet:fixture",
+        "recordedAt": 19703,
+        "occurredAt": null,
+        "validFrom": null,
+        "validTo": null,
+        "scope": "pocket",
+        "status": "active",
+        "evidenceStrength": "unknown",
+        "provenance": {
+          "origin": "imported",
+          "derived": true
+        },
+        "legacyId": null
+      },
+      "expectedLength": 474,
+      "expectedSha256": "sha256:b4e0a9ce34ea9db9600339deab46e9b3b1ed2e16667366f11e245445483c22ae",
+      "expectedHex": "061f0e0000001f041f0b0000001f636f6e74656e7448617368041f470000001f7368613235363a39326564646338353134306263386139306637316161363464633333653761353236303430336138666633626237323963333163643165646461383337316134041f100000001f65766964656e6365537472656e677468041f070000001f756e6b6e6f776e041f020000001f6964041f0e0000001f636c61696d3a696d706f72746564041f050000001f6c6162656c041f0e0000001f696d706f7274656420636c61696d041f080000001f6c6567616379496400041f0a0000001f6f63637572726564417400041f0a0000001f70726f76656e616e6365061f020000001f041f070000001f6465726976656402041f060000001f6f726967696e041f080000001f696d706f72746564041f0a0000001f7265636f726465644174031f3139373033041f050000001f73636f7065041f060000001f706f636b6574041f060000001f736f75726365041f140000001f70726f6f662d7061636b65743a66697874757265041f060000001f737461747573041f060000001f616374697665041f040000001f74797065041f050000001f436c61696d041f090000001f76616c696446726f6d00041f070000001f76616c6964546f00"
+    },
+    {
+      "name": "declared-edge-parity",
+      "covers": "declared 边：v5/v3 与 v4/v2 值编码逐字节一致",
+      "kind": "edge",
+      "input": {
+        "from": "test:run_fixture/0123456789abcdef",
+        "to": "claim:alpha",
+        "type": "declared",
+        "source": "log.md",
+        "evidenceStrength": "weak",
+        "scope": "pocket",
+        "recordedAt": 19704,
+        "occurredAt": null,
+        "span": "intra",
+        "basis": "declared-verification",
+        "validFrom": null,
+        "validTo": null,
+        "provenance": {
+          "kind": "test-binding"
+        }
+      },
+      "expectedLength": 387,
+      "expectedSha256": "sha256:0057ffd6e4bf97d09eaed05a792cffe7308a87fa7bd8243b9496b904fc47793b",
+      "expectedHex": "061f0d0000001f041f050000001f6261736973041f150000001f6465636c617265642d766572696669636174696f6e041f100000001f65766964656e6365537472656e677468041f040000001f7765616b041f040000001f66726f6d041f210000001f746573743a72756e5f666978747572652f30313233343536373839616263646566041f0a0000001f6f63637572726564417400041f0a0000001f70726f76656e616e6365061f010000001f041f040000001f6b696e64041f0c0000001f746573742d62696e64696e67041f0a0000001f7265636f726465644174031f3139373034041f050000001f73636f7065041f060000001f706f636b6574041f060000001f736f75726365041f060000001f6c6f672e6d64041f040000001f7370616e041f050000001f696e747261041f020000001f746f041f0b0000001f636c61696d3a616c706861041f040000001f74797065041f080000001f6465636c61726564041f090000001f76616c696446726f6d00041f070000001f76616c6964546f00",
+      "v4ParitySha256": "sha256:0057ffd6e4bf97d09eaed05a792cffe7308a87fa7bd8243b9496b904fc47793b",
+      "v4ParityHex": "061f0d0000001f041f050000001f6261736973041f150000001f6465636c617265642d766572696669636174696f6e041f100000001f65766964656e6365537472656e677468041f040000001f7765616b041f040000001f66726f6d041f210000001f746573743a72756e5f666978747572652f30313233343536373839616263646566041f0a0000001f6f63637572726564417400041f0a0000001f70726f76656e616e6365061f010000001f041f040000001f6b696e64041f0c0000001f746573742d62696e64696e67041f0a0000001f7265636f726465644174031f3139373034041f050000001f73636f7065041f060000001f706f636b6574041f060000001f736f75726365041f060000001f6c6f672e6d64041f040000001f7370616e041f050000001f696e747261041f020000001f746f041f0b0000001f636c61696d3a616c706861041f040000001f74797065041f080000001f6465636c61726564041f090000001f76616c696446726f6d00041f070000001f76616c6964546f00"
+    }
+  ]
+}

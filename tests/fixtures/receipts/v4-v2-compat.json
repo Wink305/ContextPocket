@@ -1,0 +1,74 @@
+{
+  "note": "4.0 M0 冻结的 node-graph/v4 + canonicalization/v2 receipt v2；不重算、不迁移。",
+  "graphSchema": "node-graph/v4",
+  "canonicalization": "canonicalization/v2",
+  "receipt": {
+    "schema": "contextpocket-receipt/v1",
+    "bodySha256": "sha256:c7183c384504fd060c8a5d4b1b6545b830716de8bffbdc2989923a2244f6697d",
+    "snapshotId": "snapshot-v4-v2-fixture",
+    "memoryDigest": "sha256:51792ad90bf98b48f19259f998349c0c8c57b2a6e3b695e403d191858cfd5c05",
+    "verdict": "GO",
+    "v": 2,
+    "kernel": "v2",
+    "canonicalization": "canonicalization/v2",
+    "projectionVersion": "node-graph/v4",
+    "graphSchema": "node-graph/v4",
+    "graphRoot": "sha256:2862287f411fa725ad25979f9db669427107ee38b4041499bc5c22840d5606f5",
+    "leafCount": 2,
+    "proofs": [
+      {
+        "schema": "graph-proof/v1",
+        "canonicalization": "canonicalization/v2",
+        "graphSchema": "node-graph/v4",
+        "kind": "inclusion",
+        "nodeId": "claim:alpha",
+        "root": "sha256:2862287f411fa725ad25979f9db669427107ee38b4041499bc5c22840d5606f5",
+        "leafCount": 2,
+        "index": 0,
+        "leafHash": "sha256:5ae059fa993735b8e2ca5f7addf286395864260bb06a248c4c7fe8cc0cd983bc",
+        "siblings": [
+          "sha256:122a62534435eaec0e660c7aa93b9b43e7cb78b9291907e5c5eb7accd629bb23"
+        ]
+      },
+      {
+        "schema": "graph-proof/v1",
+        "canonicalization": "canonicalization/v2",
+        "graphSchema": "node-graph/v4",
+        "kind": "inclusion",
+        "nodeId": "event:T1",
+        "root": "sha256:2862287f411fa725ad25979f9db669427107ee38b4041499bc5c22840d5606f5",
+        "leafCount": 2,
+        "index": 1,
+        "leafHash": "sha256:122a62534435eaec0e660c7aa93b9b43e7cb78b9291907e5c5eb7accd629bb23",
+        "siblings": [
+          "sha256:5ae059fa993735b8e2ca5f7addf286395864260bb06a248c4c7fe8cc0cd983bc"
+        ]
+      },
+      {
+        "schema": "graph-proof/v1",
+        "canonicalization": "canonicalization/v2",
+        "graphSchema": "node-graph/v4",
+        "kind": "exclusion",
+        "nodeId": "claim:absent",
+        "root": "sha256:2862287f411fa725ad25979f9db669427107ee38b4041499bc5c22840d5606f5",
+        "leafCount": 2,
+        "predecessor": null,
+        "successor": {
+          "kind": "inclusion",
+          "nodeId": "claim:alpha",
+          "index": 0,
+          "leafHash": "sha256:5ae059fa993735b8e2ca5f7addf286395864260bb06a248c4c7fe8cc0cd983bc",
+          "siblings": [
+            "sha256:122a62534435eaec0e660c7aa93b9b43e7cb78b9291907e5c5eb7accd629bb23"
+          ],
+          "root": "sha256:2862287f411fa725ad25979f9db669427107ee38b4041499bc5c22840d5606f5"
+        }
+      }
+    ],
+    "prevReceiptHash": null,
+    "verification": {
+      "level": "deep",
+      "nodeLeavesChecked": true
+    }
+  }
+}

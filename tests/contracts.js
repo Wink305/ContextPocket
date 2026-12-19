@@ -651,3 +651,6 @@ test('contracts: weak evidence can never reach confirmed, whatever the type', ()
     }
   }
 });
+
+// 4.0 M0：21 份新契约与黄金样本（v4.samples.json + proof-packet/vectors.json）
+require('./contracts-40');

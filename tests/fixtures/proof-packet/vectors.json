@@ -1,0 +1,771 @@
+{
+  "base": {
+    "packetVersion": "proof-packet/v1",
+    "graphSchema": "node-graph/v5",
+    "workspaceSchema": "workspace-graph/v6",
+    "canonicalization": "canonicalization/v3",
+    "graphRoot": "sha256:31409e3d24bbbe97421cf27d6e561d839f0faff0c61d086ecceb5f9f77b5af08",
+    "leafCount": 5,
+    "sourceGraphRoot": "sha256:bfc0d0624bcc7bcd365cb06088ce441f987947dc3d80cb175e411082992220a2",
+    "sourceLeafCount": 6,
+    "createdAt": "2026-12-19T10:45:00+08:00",
+    "issuer": {
+      "actorId": "human_fe089ed3",
+      "displayName": "口袋主人",
+      "workspace": "ws:acme",
+      "pockets": [
+        "api"
+      ]
+    },
+    "scope": {
+      "pockets": [
+        "api"
+      ],
+      "asOf": "2026-12-19",
+      "includeDerived": false,
+      "trustDomains": [
+        "td:acme"
+      ]
+    },
+    "selection": {
+      "policy": "minimal-sufficient-subgraph/v1",
+      "roots": [
+        "claim:login-timeout"
+      ],
+      "queryDigest": "sha256:442f53c5a2b9ac6138d5f9d92fd1314e3337e121569c9331cba4035760da6793",
+      "maxHops": 2,
+      "budget": {
+        "maxNodes": 20,
+        "maxEdges": 40
+      },
+      "trimmed": []
+    },
+    "externalRefs": [
+      {
+        "id": "claim:external-1",
+        "kind": "claim",
+        "reason": "referenced claim outside this packet"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "claim:login-timeout",
+        "type": "Claim",
+        "contentHash": "sha256:674388b37ca62b89cbc5d55273c9602213d41d3488556189302cbd7fe318771d",
+        "source": "api/log.md#claim-login-timeout",
+        "recordedAt": 19700,
+        "occurredAt": null,
+        "validFrom": null,
+        "validTo": null,
+        "scope": "pocket",
+        "status": "active",
+        "evidenceStrength": "strong",
+        "provenance": {
+          "origin": "memory-ir",
+          "key": "claim-login-timeout"
+        },
+        "legacyId": null,
+        "label": "登录请求超过 5 秒必须返回 504"
+      },
+      {
+        "id": "decision:504",
+        "type": "Decision",
+        "contentHash": "sha256:9aea3a0640f58f87235c340cddbd1bff952824b1586445b47522c8bd32aa831f",
+        "source": "api/log.md#decision-504",
+        "recordedAt": 19700,
+        "occurredAt": null,
+        "validFrom": null,
+        "validTo": null,
+        "scope": "pocket",
+        "status": "active",
+        "evidenceStrength": "strong",
+        "provenance": {
+          "origin": "memory-ir",
+          "key": "decision-504"
+        },
+        "legacyId": null,
+        "label": "超时统一返回 504"
+      },
+      {
+        "id": "event:open",
+        "type": "Event",
+        "contentHash": "sha256:44d911bae2f3166b0d55bea77e2f5b878f9529a7d84f7f9bf1bd81e321232c11",
+        "source": "api/log.md#event-open",
+        "recordedAt": 19700,
+        "occurredAt": null,
+        "validFrom": null,
+        "validTo": null,
+        "scope": "pocket",
+        "status": "active",
+        "evidenceStrength": "weak",
+        "provenance": {
+          "origin": "memory-ir",
+          "key": "event-open"
+        },
+        "legacyId": null,
+        "label": "任务开启"
+      },
+      {
+        "id": "file:src/auth/login.js",
+        "type": "File",
+        "contentHash": "sha256:96152c6c1801b8344dbb02d9517f0daeba4438cb87dfbd27a22dda6604cc9d2a",
+        "source": "api/log.md#file-login",
+        "recordedAt": 19700,
+        "occurredAt": null,
+        "validFrom": null,
+        "validTo": null,
+        "scope": "pocket",
+        "status": "active",
+        "evidenceStrength": "weak",
+        "provenance": {
+          "origin": "memory-ir",
+          "key": "file-login"
+        },
+        "legacyId": null,
+        "label": "登录入口文件"
+      },
+      {
+        "id": "test:timeout",
+        "type": "Test",
+        "contentHash": "sha256:fc44e2d9fc0d929694dd6622f9443de70d1f6359960c215d6d0ffdb14a181c71",
+        "source": "api/log.md#test-timeout",
+        "recordedAt": 19700,
+        "occurredAt": null,
+        "validFrom": null,
+        "validTo": null,
+        "scope": "pocket",
+        "status": "active",
+        "evidenceStrength": "weak",
+        "provenance": {
+          "origin": "memory-ir",
+          "key": "test-timeout"
+        },
+        "legacyId": null,
+        "label": "登录超时测试"
+      }
+    ],
+    "edges": [
+      {
+        "from": "claim:login-timeout",
+        "to": "claim:external-1",
+        "type": "depends-on",
+        "source": "api/log.md#edge-ext",
+        "evidenceStrength": "strong",
+        "scope": "pocket",
+        "recordedAt": 19700,
+        "occurredAt": null,
+        "span": "intra",
+        "basis": "declared",
+        "validFrom": null,
+        "validTo": null,
+        "provenance": {
+          "origin": "memory-ir",
+          "key": "edge-ext"
+        }
+      },
+      {
+        "from": "claim:login-timeout",
+        "to": "decision:504",
+        "type": "implements",
+        "source": "api/log.md#edge-impl",
+        "evidenceStrength": "strong",
+        "scope": "pocket",
+        "recordedAt": 19700,
+        "occurredAt": null,
+        "span": "intra",
+        "basis": "declared",
+        "validFrom": null,
+        "validTo": null,
+        "provenance": {
+          "origin": "memory-ir",
+          "key": "edge-impl"
+        }
+      },
+      {
+        "from": "file:src/auth/login.js",
+        "to": "test:timeout",
+        "type": "verifies",
+        "source": "api/log.md#edge-verifies-file",
+        "evidenceStrength": "strong",
+        "scope": "pocket",
+        "recordedAt": 19700,
+        "occurredAt": null,
+        "span": "intra",
+        "basis": "declared",
+        "validFrom": null,
+        "validTo": null,
+        "provenance": {
+          "origin": "memory-ir",
+          "key": "edge-verifies-file"
+        }
+      },
+      {
+        "from": "test:timeout",
+        "to": "claim:login-timeout",
+        "type": "verifies",
+        "source": "api/log.md#edge-verifies-claim",
+        "evidenceStrength": "strong",
+        "scope": "pocket",
+        "recordedAt": 19700,
+        "occurredAt": null,
+        "span": "intra",
+        "basis": "declared",
+        "validFrom": null,
+        "validTo": null,
+        "provenance": {
+          "origin": "memory-ir",
+          "key": "edge-verifies-claim"
+        }
+      }
+    ],
+    "proofs": [
+      {
+        "kind": "inclusion",
+        "nodeId": "claim:login-timeout",
+        "artifact": {
+          "schema": "graph-proof/v1",
+          "canonicalization": "canonicalization/v3",
+          "graphSchema": "node-graph/v5",
+          "kind": "inclusion",
+          "nodeId": "claim:login-timeout",
+          "root": "sha256:31409e3d24bbbe97421cf27d6e561d839f0faff0c61d086ecceb5f9f77b5af08",
+          "leafCount": 5,
+          "index": 0,
+          "leafHash": "sha256:6f4d2e6758688acf4d8c6bd5ba9f3c9a653674bee7b7d7f03baddaf704ada036",
+          "siblings": [
+            "sha256:ac5bf2ccf4a1c71d3df0414f0bdec064ea2ab582823e53e02d2313d5c75b7d39",
+            "sha256:cd371acdfaa28eb380e3f5ff566d8e9d28cc2370da118ac29e57c07a61a546e4",
+            "sha256:e245b547afebeba89dada8e681b47c872313e36a6e876b757c8095e6f8200f5f"
+          ]
+        }
+      },
+      {
+        "kind": "inclusion",
+        "nodeId": "decision:504",
+        "artifact": {
+          "schema": "graph-proof/v1",
+          "canonicalization": "canonicalization/v3",
+          "graphSchema": "node-graph/v5",
+          "kind": "inclusion",
+          "nodeId": "decision:504",
+          "root": "sha256:31409e3d24bbbe97421cf27d6e561d839f0faff0c61d086ecceb5f9f77b5af08",
+          "leafCount": 5,
+          "index": 1,
+          "leafHash": "sha256:ac5bf2ccf4a1c71d3df0414f0bdec064ea2ab582823e53e02d2313d5c75b7d39",
+          "siblings": [
+            "sha256:6f4d2e6758688acf4d8c6bd5ba9f3c9a653674bee7b7d7f03baddaf704ada036",
+            "sha256:cd371acdfaa28eb380e3f5ff566d8e9d28cc2370da118ac29e57c07a61a546e4",
+            "sha256:e245b547afebeba89dada8e681b47c872313e36a6e876b757c8095e6f8200f5f"
+          ]
+        }
+      },
+      {
+        "kind": "inclusion",
+        "nodeId": "event:open",
+        "artifact": {
+          "schema": "graph-proof/v1",
+          "canonicalization": "canonicalization/v3",
+          "graphSchema": "node-graph/v5",
+          "kind": "inclusion",
+          "nodeId": "event:open",
+          "root": "sha256:31409e3d24bbbe97421cf27d6e561d839f0faff0c61d086ecceb5f9f77b5af08",
+          "leafCount": 5,
+          "index": 2,
+          "leafHash": "sha256:e7b48b3a8a1d3e03af49fa50b5ac5d5e8b6983b5d39ee7ad0eee4c4d3283bbc8",
+          "siblings": [
+            "sha256:e9387aa55546cf51892e5e4903ec793e9950336665d65d3da7295521b10c42ba",
+            "sha256:919e8eb25b3822a284be090644def2698738af7788bf7b9f80c43a50abaf95c4",
+            "sha256:e245b547afebeba89dada8e681b47c872313e36a6e876b757c8095e6f8200f5f"
+          ]
+        }
+      },
+      {
+        "kind": "inclusion",
+        "nodeId": "file:src/auth/login.js",
+        "artifact": {
+          "schema": "graph-proof/v1",
+          "canonicalization": "canonicalization/v3",
+          "graphSchema": "node-graph/v5",
+          "kind": "inclusion",
+          "nodeId": "file:src/auth/login.js",
+          "root": "sha256:31409e3d24bbbe97421cf27d6e561d839f0faff0c61d086ecceb5f9f77b5af08",
+          "leafCount": 5,
+          "index": 3,
+          "leafHash": "sha256:e9387aa55546cf51892e5e4903ec793e9950336665d65d3da7295521b10c42ba",
+          "siblings": [
+            "sha256:e7b48b3a8a1d3e03af49fa50b5ac5d5e8b6983b5d39ee7ad0eee4c4d3283bbc8",
+            "sha256:919e8eb25b3822a284be090644def2698738af7788bf7b9f80c43a50abaf95c4",
+            "sha256:e245b547afebeba89dada8e681b47c872313e36a6e876b757c8095e6f8200f5f"
+          ]
+        }
+      },
+      {
+        "kind": "inclusion",
+        "nodeId": "test:timeout",
+        "artifact": {
+          "schema": "graph-proof/v1",
+          "canonicalization": "canonicalization/v3",
+          "graphSchema": "node-graph/v5",
+          "kind": "inclusion",
+          "nodeId": "test:timeout",
+          "root": "sha256:31409e3d24bbbe97421cf27d6e561d839f0faff0c61d086ecceb5f9f77b5af08",
+          "leafCount": 5,
+          "index": 4,
+          "leafHash": "sha256:b891276fcb3472dd2a4ad267c5ff87594739ea5a0a40fd1f2344d3267be71d47",
+          "siblings": [
+            "sha256:b891276fcb3472dd2a4ad267c5ff87594739ea5a0a40fd1f2344d3267be71d47",
+            "sha256:f367abd9e255039a5034387c6c235670242e73ca7d9e60df76d24a534edbaad6",
+            "sha256:c34d4243172f3f0f82048802ce8c29ce4425731335885b53f75506b6221f6056"
+          ]
+        }
+      }
+    ],
+    "redactions": [
+      {
+        "nodeId": "claim:secret-token",
+        "reason": "secret",
+        "exclusionProof": {
+          "schema": "graph-proof/v1",
+          "canonicalization": "canonicalization/v3",
+          "graphSchema": "node-graph/v5",
+          "kind": "exclusion",
+          "nodeId": "claim:secret-token",
+          "root": "sha256:31409e3d24bbbe97421cf27d6e561d839f0faff0c61d086ecceb5f9f77b5af08",
+          "leafCount": 5,
+          "predecessor": {
+            "kind": "inclusion",
+            "nodeId": "claim:login-timeout",
+            "index": 0,
+            "leafHash": "sha256:6f4d2e6758688acf4d8c6bd5ba9f3c9a653674bee7b7d7f03baddaf704ada036",
+            "siblings": [
+              "sha256:ac5bf2ccf4a1c71d3df0414f0bdec064ea2ab582823e53e02d2313d5c75b7d39",
+              "sha256:cd371acdfaa28eb380e3f5ff566d8e9d28cc2370da118ac29e57c07a61a546e4",
+              "sha256:e245b547afebeba89dada8e681b47c872313e36a6e876b757c8095e6f8200f5f"
+            ],
+            "root": "sha256:31409e3d24bbbe97421cf27d6e561d839f0faff0c61d086ecceb5f9f77b5af08"
+          },
+          "successor": {
+            "kind": "inclusion",
+            "nodeId": "decision:504",
+            "index": 1,
+            "leafHash": "sha256:ac5bf2ccf4a1c71d3df0414f0bdec064ea2ab582823e53e02d2313d5c75b7d39",
+            "siblings": [
+              "sha256:6f4d2e6758688acf4d8c6bd5ba9f3c9a653674bee7b7d7f03baddaf704ada036",
+              "sha256:cd371acdfaa28eb380e3f5ff566d8e9d28cc2370da118ac29e57c07a61a546e4",
+              "sha256:e245b547afebeba89dada8e681b47c872313e36a6e876b757c8095e6f8200f5f"
+            ],
+            "root": "sha256:31409e3d24bbbe97421cf27d6e561d839f0faff0c61d086ecceb5f9f77b5af08"
+          }
+        }
+      }
+    ],
+    "frames": [
+      {
+        "frameId": "frame_2412b708979e4997818d38a0",
+        "schema": "context-frame/v1",
+        "body": {
+          "frameId": "frame_2412b708979e4997818d38a0",
+          "schema": "context-frame/v1",
+          "backend": "proof-packet",
+          "cgl": 1,
+          "pages": [
+            {
+              "pageId": "pg_pinned",
+              "kind": "pinned",
+              "tokens": 64,
+              "truncated": false,
+              "obligationIds": []
+            }
+          ],
+          "coverage": {
+            "total": 0,
+            "covered": 0,
+            "missing": 0,
+            "verdict": "complete"
+          }
+        },
+        "digest": "sha256:e9d184233bf3a810261832352627018bc8c7b3d192df9e9c2f81e3989c1a06d0"
+      }
+    ],
+    "sessions": [
+      {
+        "taskId": "task_bf12adc3876f",
+        "schema": "session-capsule/v1",
+        "body": {
+          "taskId": "task_bf12adc3876f",
+          "schema": "session-capsule/v1",
+          "summary": "登录超时修复任务",
+          "nextActions": [
+            "运行超时测试"
+          ]
+        },
+        "digest": "sha256:e354cba3dbc461b0dd4f0c943f76427c44ec1d585b4d36259f90545ce0c98c09"
+      }
+    ],
+    "attestations": {
+      "coverage": null,
+      "receipts": []
+    },
+    "signature": {
+      "alg": "Ed25519",
+      "keyId": "ed25519:4a9eb30fe3c878f8",
+      "publicKey": "W-9cGuxVnZhsnmkm7SVRml70APxQ9YUSG4Zq-EiSAB8",
+      "sig": "nZVAaJcD_3R68dcQAxk_BxbLXJOAFLVNwnvf-fy5CNgNwDqEgc4fkxFqAsF2t2Oew3uW2KT41ERTklM5aGYQCw"
+    }
+  },
+  "unsignedDigest": "sha256:e037e5910e9c5ec0764e2c198d7b2d63b4d6e0ff1d3789bdf6bde6662f535336",
+  "tamper": [
+    {
+      "name": "packet-version",
+      "path": "packetVersion",
+      "op": "set",
+      "value": "proof-packet/v0",
+      "expect": "PACKET_VERSION"
+    },
+    {
+      "name": "graph-schema",
+      "path": "graphSchema",
+      "op": "set",
+      "value": "node-graph/v4",
+      "expect": "SCHEMA_MISMATCH"
+    },
+    {
+      "name": "workspace-schema",
+      "path": "workspaceSchema",
+      "op": "set",
+      "value": "workspace-graph/v5",
+      "expect": "SCHEMA_MISMATCH"
+    },
+    {
+      "name": "canonicalization",
+      "path": "canonicalization",
+      "op": "set",
+      "value": "canonicalization/v2",
+      "expect": "SCHEMA_MISMATCH"
+    },
+    {
+      "name": "graph-root",
+      "path": "graphRoot",
+      "op": "set",
+      "value": "sha256:eb802b0ae130e72f28c4c8e5f2955b2453a31dec646ea66f23c270fe2adb6957",
+      "expect": "PROOF_INVALID"
+    },
+    {
+      "name": "leaf-count",
+      "path": "leafCount",
+      "op": "set",
+      "value": 6,
+      "expect": "PROOF_INVALID"
+    },
+    {
+      "name": "source-graph-root",
+      "path": "sourceGraphRoot",
+      "op": "set",
+      "value": "not-a-hash",
+      "expect": "BAD_HASH"
+    },
+    {
+      "name": "source-leaf-count",
+      "path": "sourceLeafCount",
+      "op": "set",
+      "value": -1,
+      "expect": "FIELD_TYPE"
+    },
+    {
+      "name": "created-at",
+      "path": "createdAt",
+      "op": "set",
+      "value": "2026-12-19 10:45",
+      "expect": "BAD_TIME"
+    },
+    {
+      "name": "issuer-actor-missing",
+      "path": "issuer.actorId",
+      "op": "delete",
+      "expect": "BAD_ISSUER"
+    },
+    {
+      "name": "scope-asof",
+      "path": "scope.asOf",
+      "op": "set",
+      "value": "2026/12/19",
+      "expect": "BAD_SCOPE"
+    },
+    {
+      "name": "scope-derived",
+      "path": "scope.includeDerived",
+      "op": "set",
+      "value": "no",
+      "expect": "BAD_SCOPE"
+    },
+    {
+      "name": "selection-policy",
+      "path": "selection.policy",
+      "op": "set",
+      "value": "everything/v1",
+      "expect": "BAD_SELECTION"
+    },
+    {
+      "name": "selection-roots-empty",
+      "path": "selection.roots",
+      "op": "set",
+      "value": [],
+      "expect": "BAD_SELECTION"
+    },
+    {
+      "name": "selection-budget",
+      "path": "selection.budget.maxNodes",
+      "op": "set",
+      "value": -1,
+      "expect": "BAD_SELECTION"
+    },
+    {
+      "name": "node-type",
+      "path": "nodes.0.type",
+      "op": "set",
+      "value": "Unicorn",
+      "expect": "SCHEMA_MISMATCH"
+    },
+    {
+      "name": "node-status",
+      "path": "nodes.0.status",
+      "op": "set",
+      "value": "weird",
+      "expect": "SCHEMA_MISMATCH"
+    },
+    {
+      "name": "node-strength",
+      "path": "nodes.0.evidenceStrength",
+      "op": "set",
+      "value": "legendary",
+      "expect": "SCHEMA_MISMATCH"
+    },
+    {
+      "name": "node-content-hash",
+      "path": "nodes.0.contentHash",
+      "op": "set",
+      "value": "sha256:bad",
+      "expect": "BAD_HASH"
+    },
+    {
+      "name": "node-label",
+      "path": "nodes.0.label",
+      "op": "set",
+      "value": 123,
+      "expect": "FIELD_TYPE"
+    },
+    {
+      "name": "node-id-order",
+      "path": "nodes.0.id",
+      "op": "set",
+      "value": "zzz:last",
+      "expect": "NODE_ORDER"
+    },
+    {
+      "name": "node-duplicate-id",
+      "path": "nodes.1.id",
+      "op": "set",
+      "value": "claim:login-timeout",
+      "expect": "DUPLICATE_NODE"
+    },
+    {
+      "name": "edge-type",
+      "path": "edges.0.type",
+      "op": "set",
+      "value": "teleports",
+      "expect": "SCHEMA_MISMATCH"
+    },
+    {
+      "name": "edge-strength",
+      "path": "edges.0.evidenceStrength",
+      "op": "set",
+      "value": "mythic",
+      "expect": "SCHEMA_MISMATCH"
+    },
+    {
+      "name": "edge-span",
+      "path": "edges.0.span",
+      "op": "set",
+      "value": "intergalactic",
+      "expect": "FIELD_TYPE"
+    },
+    {
+      "name": "edge-dangling-to",
+      "path": "edges.0.to",
+      "op": "set",
+      "value": "ghost:node",
+      "expect": "EDGE_DANGLING"
+    },
+    {
+      "name": "edge-dangling-from",
+      "path": "edges.0.from",
+      "op": "set",
+      "value": "ghost:node",
+      "expect": "EDGE_DANGLING"
+    },
+    {
+      "name": "proof-node-duplicate",
+      "path": "proofs.0.nodeId",
+      "op": "set",
+      "value": "decision:504",
+      "expect": "PROOF_MISMATCH"
+    },
+    {
+      "name": "proof-artifact-node",
+      "path": "proofs.0.artifact.nodeId",
+      "op": "set",
+      "value": "decision:504",
+      "expect": "PROOF_INVALID"
+    },
+    {
+      "name": "proof-artifact-root",
+      "path": "proofs.0.artifact.root",
+      "op": "set",
+      "value": "sha256:077b6dcabbe4ce30bb6646090658c507ddcac5c065870c5e4e9a9f35c5891e12",
+      "expect": "PROOF_INVALID"
+    },
+    {
+      "name": "proof-artifact-index",
+      "path": "proofs.0.artifact.index",
+      "op": "set",
+      "value": 99,
+      "expect": "PROOF_INVALID"
+    },
+    {
+      "name": "proof-artifact-leaf-hash",
+      "path": "proofs.0.artifact.leafHash",
+      "op": "set",
+      "value": "sha256:nothex",
+      "expect": "PROOF_INVALID"
+    },
+    {
+      "name": "proof-siblings-drop",
+      "path": "proofs.0.artifact.siblings.0",
+      "op": "delete",
+      "expect": "PROOF_INVALID"
+    },
+    {
+      "name": "proof-missing",
+      "path": "proofs.0",
+      "op": "delete",
+      "expect": "PROOF_MISSING"
+    },
+    {
+      "name": "redaction-node-leak",
+      "path": "redactions.0.nodeId",
+      "op": "set",
+      "value": "claim:login-timeout",
+      "expect": "REDACTION_LEAK"
+    },
+    {
+      "name": "redaction-reason",
+      "path": "redactions.0.reason",
+      "op": "set",
+      "value": "because",
+      "expect": "FIELD_TYPE"
+    },
+    {
+      "name": "exclusion-kind",
+      "path": "redactions.0.exclusionProof.kind",
+      "op": "set",
+      "value": "inclusion",
+      "expect": "EXCLUSION_INVALID"
+    },
+    {
+      "name": "exclusion-root",
+      "path": "redactions.0.exclusionProof.root",
+      "op": "set",
+      "value": "sha256:077b6dcabbe4ce30bb6646090658c507ddcac5c065870c5e4e9a9f35c5891e12",
+      "expect": "EXCLUSION_INVALID"
+    },
+    {
+      "name": "exclusion-predecessor-drop",
+      "path": "redactions.0.exclusionProof.predecessor",
+      "op": "delete",
+      "expect": "EXCLUSION_INVALID"
+    },
+    {
+      "name": "exclusion-proof-drop",
+      "path": "redactions.0.exclusionProof",
+      "op": "delete",
+      "expect": "EXCLUSION_INVALID"
+    },
+    {
+      "name": "frame-body",
+      "path": "frames.0.body.tokens",
+      "op": "set",
+      "value": 999,
+      "expect": "PAYLOAD_DIGEST"
+    },
+    {
+      "name": "frame-digest",
+      "path": "frames.0.digest",
+      "op": "set",
+      "value": "sha256:abc6952643542bad66dc1a6dd88194395ad3c61e3566e1c66037089f17451437",
+      "expect": "PAYLOAD_DIGEST"
+    },
+    {
+      "name": "frame-schema",
+      "path": "frames.0.schema",
+      "op": "set",
+      "value": "context-frame/v0",
+      "expect": "SCHEMA_MISMATCH"
+    },
+    {
+      "name": "session-body",
+      "path": "sessions.0.body.summary",
+      "op": "set",
+      "value": "tampered",
+      "expect": "PAYLOAD_DIGEST"
+    },
+    {
+      "name": "session-task-id",
+      "path": "sessions.0.taskId",
+      "op": "set",
+      "value": "task_bad",
+      "expect": "BAD_ID"
+    },
+    {
+      "name": "attestations-coverage",
+      "path": "attestations.coverage",
+      "op": "set",
+      "value": "yes",
+      "expect": "FIELD_TYPE"
+    },
+    {
+      "name": "external-ref-id",
+      "path": "externalRefs.0.id",
+      "op": "set",
+      "value": "claim:external-2",
+      "expect": "EDGE_DANGLING"
+    },
+    {
+      "name": "signature-alg",
+      "path": "signature.alg",
+      "op": "set",
+      "value": "RSA",
+      "expect": "BAD_SIGNATURE"
+    },
+    {
+      "name": "signature-sig",
+      "path": "signature.sig",
+      "op": "set",
+      "value": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "expect": "SIGNATURE_INVALID"
+    },
+    {
+      "name": "signature-public-key",
+      "path": "signature.publicKey",
+      "op": "set",
+      "value": "Cuq0jwYM8jwR8Wj86soLepuyk9nKn8McaBEEl0mGxXg",
+      "expect": "BAD_SIGNATURE"
+    },
+    {
+      "name": "signature-key-id",
+      "path": "signature.keyId",
+      "op": "set",
+      "value": "ed25519:0000000000000000",
+      "expect": "BAD_SIGNATURE"
+    }
+  ]
+}

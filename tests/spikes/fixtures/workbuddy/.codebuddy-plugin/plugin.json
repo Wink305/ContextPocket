@@ -1,0 +1,10 @@
+{
+  "name": "context-pocket",
+  "version": "4.0.0-dev",
+  "description": "Proof-Carrying Context for WorkBuddy: MCP server + Skill + optional hooks.",
+  "author": "ContextPocket Contributors",
+  "category": "memory",
+  "workbuddy": {
+    "minVersion": "5.0.0"
+  }
+}

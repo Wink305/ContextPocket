@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "context-pocket": {
+      "command": "node",
+      "args": ["${CODEBUDDY_PLUGIN_ROOT}/../../mcp-server.js"]
+    }
+  }
+}
