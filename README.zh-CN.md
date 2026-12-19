@@ -5,10 +5,10 @@
 [English](README.md) · [文档](docs/) · [更新日志](CHANGELOG.md) · [安全政策](SECURITY.md)
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](LICENSE)
-[![Version: 3.9.6](https://img.shields.io/badge/version-3.9.6-blueviolet.svg)](CHANGELOG.md)
+[![Version: 3.9.7](https://img.shields.io/badge/version-3.9.7-blueviolet.svg)](CHANGELOG.md)
 [![Pocket format: v2](https://img.shields.io/badge/pocket-v2-blue.svg)](docs/format-spec.md)
 
-> **3.9 是「精准记忆供给」系列（当前补丁版 3.9.6），在 `develop` 线开发；3.8 是最近一个已发布 tag（`ContextPocket-3.8`），xi / quan / yuan 三个版本同批发放。** 项目不通过 npm 分发，请从[发布页](https://github.com/Wink305/ContextPocket/releases)下载归档，或在本 checkout 执行 `npm link`。
+> **3.9 是「精准记忆供给」系列（当前补丁版 3.9.7，已把原 3.10 的记忆演化与可解释任务推演规划折进 3.9），在 `develop` 线开发；3.8 是最近一个已发布 tag（`ContextPocket-3.8`），xi / quan / yuan 三个版本同批发放。** 项目不通过 npm 分发，请从[发布页](https://github.com/Wink305/ContextPocket/releases)下载归档，或在本 checkout 执行 `npm link`。
 
 ## 为什么需要 ContextPocket
 
@@ -24,6 +24,7 @@ AI 会话会遗忘，项目记忆不该属于某个聊天供应商、账号或�
 - **Quan 侧同一轮补上查询底座与有界上下文。** JSON 查询 IR 按六阶段执行、算子与字段都有白名单，任何截断都如实上报；八个命名查询（`deps-of` / `evidence-for` / `claims-by-file` / `tests-for-claim` / `active-at` / `conflicts` / `orphans` / `path`）共用一个执行器。`graph-retrieval/v1` 用分页定位表加确定性过滤分组回答精确查找与候选名单，不再全图扫描，业务载荷与全量扫描逐字相同，索引过期或损坏时带明确标记回退。`pack --capsule`（显式启用）输出 `context-capsule/v1`：七个带来源的区块、每条可引用内容都带 `source-anchor/v1` 锚点、单一成本模型下的字节与 token 双预算、遗漏逐条列出、硬约束永不裁剪——没有红线的口袋会被拒绝，而不是给一份没有约束的上下文。
 - **Quan 侧的沉淀候选与文件关系补齐了 3.9 的后半段。** `distill --candidates` 以只读方式预览 `distill-candidate/v1` 候选（无合法来源只能 draft），`--propose` 生成只针对 `knowledge.md` 的 ChangeSet，必须经 `review --changeset --apply --approve` 显式审批才写回——知识层默认不创建；`--rollback` 生成反向 ChangeSet。`graph relations` 派生 `relation-source/v1` 文件关系（`affects` / `tests` / `depends-on`）并标明依据等级：`lexical` / `semantic` 只能 `proposed`，声明的测试不等于通过，`documents` / `configures` / `generated-from` / `owns` 留待显式来源。
 - **Yuan 侧同一轮补上工作区检索与显式关系。** Yuan 继承 Quan 全部能力，并在 `workspace-retrieval/v1` 下跨口袋运行同一套命名查询：每个口袋保留与 Quan 逐字一致的业务载荷和自己的预算，未限定口袋且命中多个口袋的节点会被拒绝并附候选，只有已确认的显式关系才跨口袋扇出（弱依据或失效关系只列出、不扩展）。显式关系存放在 `knowledge/relations.md`（`relation-source/v1` 固定块），派生账本可删可重建，端点用稳定 ID（`ws_` / `pkt_` 加信任域）表达，Pin Policy 由关系类型推导；写入默认只预览，必须 `--apply --approve` 才落盘，`stale` 关系绝不自动重绑或自动回确认，只能显式 `rebind` 生成取代块。`tests-for-claim` / `orphans` / `path` 保持单口袋。
+- **3.9.7 把原 3.10 规划折进 3.9：记忆演化与可解释任务推演。** Quan 与 Yuan 新增只读记忆生命周期视图与确定性 `belief/v1` 证据传播（与事实隔离，不直接影响 GO / ASK / STOP）、纯函数反事实 `scenario-overlay/v1` 与 Capsule Diff / 多方案比较、显式导入的 `task-outcome/v1` 任务反馈与只走审批的 `maintenance-proposal/v1` 维护提案、`what-changed/v1`、确定性重复与冲突检测、接入关系账本的漂移检查，以及带反例、极小核与 `why-not` 的 `invariant-check/v1`；Yuan 保持信任域隔离与每口袋独立 Overlay。不新增命令名 / MCP 工具名，也不需要迁移数据。
 
 **Markdown 是唯一真相源。** 搜索索引、关系图等都是派生缓存。运行时零依赖；默认不调用模型，也不会上传项目记忆。
 
@@ -112,7 +113,7 @@ MCP 客户端使用 stdio server：
 - [3.8 决策记录](docs/DECISIONS-3.8.md) — 3.8 待拍板事项、实测核对、决策与代价；§16 回执 v2 接主线，§17 工作区图切 v5。
 - [3.8 后续计划](docs/PLAN-3.8-FOLLOWUP.md) — A / B / C 档后续规划与落地状态。
 - [3.9 施工规划](docs/PLAN-3.9.md) — Xi 快速读写、Quan / Yuan 大型图节点与关联内容精准检索、节省 Token 的 Capsule、有来源的沉淀，以及 Yuan 全功能继承 Quan 并提供不漂移的工作区关系。
-- [3.10 施工规划](docs/PLAN-3.10.md) — 记忆生命周期、证据传播、反事实任务比较、结果反馈与可解释性。
+- [3.10 施工规划（已并入 3.9.7）](docs/PLAN-3.10.md) — 原 3.10 规划：记忆生命周期、证据传播、反事实任务比较、结果反馈与可解释性；现已全部实现在 3.9.7。
 - [3.8 性能剖析](docs/PROFILE-3.8.md) — 热查询五段剖析与增量失效面的只读诊断。
 - [块局部性剖析](docs/PROFILE-3.8-BLOCK-LOCALITY.md) — 真实 derive 路径上的块局部性与字节稳定性诊断。
 - [工作区图双跑报告](docs/WORKSPACE-GRAPH-DUALRUN.md) — 收编前双跑差异报告（提案时状态，部分结论已被取代）。

@@ -1,0 +1,798 @@
+{
+  "valid": [
+    {
+      "name": "retract decision overlay diff",
+      "doc": {
+        "schema": "capsule-diff/v1",
+        "task": "倒排索引",
+        "base": {
+          "sourceSnapshotHash": "sha256:728d21541129a95ac2a081ac070136cd6639173ad8bbab9551485004fd047324",
+          "complete": false
+        },
+        "candidate": {
+          "sourceSnapshotHash": "sha256:728d21541129a95ac2a081ac070136cd6639173ad8bbab9551485004fd047324",
+          "complete": false
+        },
+        "added": [],
+        "removed": [
+          {
+            "block": "decisions",
+            "text": "图扩展保留倒排",
+            "anchor": {
+              "file": "decisions.md",
+              "block": null
+            },
+            "reason": "active-decision"
+          },
+          {
+            "block": "testsAndFiles",
+            "text": "src/a.ts",
+            "path": "src/a.ts"
+          },
+          {
+            "block": "testsAndFiles",
+            "text": "src/b.ts",
+            "path": "src/b.ts"
+          }
+        ],
+        "changed": [],
+        "constraintChanges": {
+          "added": [],
+          "removed": [],
+          "changed": [],
+          "hidden": 0
+        },
+        "coverageDelta": {
+          "complete": {
+            "before": false,
+            "after": false
+          },
+          "counts": {
+            "hardConstraints": {
+              "before": 1,
+              "after": 1,
+              "delta": 0
+            },
+            "directEvidence": {
+              "before": 2,
+              "after": 2,
+              "delta": 0
+            },
+            "decisions": {
+              "before": 1,
+              "after": 0,
+              "delta": -1
+            },
+            "testsAndFiles": {
+              "before": 2,
+              "after": 0,
+              "delta": -2
+            },
+            "conflicts": {
+              "before": 0,
+              "after": 0,
+              "delta": 0
+            },
+            "gaps": {
+              "before": 1,
+              "after": 1,
+              "delta": 0
+            },
+            "omissions": {
+              "before": 0,
+              "after": 0,
+              "delta": 0
+            }
+          },
+          "planCounters": {
+            "scanned": {
+              "before": 70,
+              "after": 27,
+              "delta": -43
+            },
+            "visited": {
+              "before": 27,
+              "after": 23,
+              "delta": -4
+            },
+            "materialized": {
+              "before": 7,
+              "after": 4,
+              "delta": -3
+            }
+          },
+          "omissions": {
+            "before": 0,
+            "after": 0
+          }
+        },
+        "costDelta": {
+          "comparable": true,
+          "model": "codepoint-v1",
+          "before": {
+            "bytes": 139,
+            "tokens": 37,
+            "items": 7
+          },
+          "after": {
+            "bytes": 102,
+            "tokens": 30,
+            "items": 4
+          },
+          "delta": {
+            "bytes": -37,
+            "tokens": -7,
+            "items": -3
+          }
+        },
+        "gapDelta": {
+          "added": 0,
+          "removed": 0,
+          "before": 1,
+          "after": 1
+        },
+        "causedBy": [
+          {
+            "op": "retractClaim",
+            "target": "claim:b7b2348073d58b2615a8",
+            "field": null,
+            "effect": "removed",
+            "items": [
+              {
+                "block": "decisions",
+                "text": "图扩展保留倒排"
+              }
+            ]
+          }
+        ],
+        "unexplained": [
+          {
+            "block": "testsAndFiles",
+            "text": "src/a.ts",
+            "change": "removed"
+          },
+          {
+            "block": "testsAndFiles",
+            "text": "src/b.ts",
+            "change": "removed"
+          }
+        ],
+        "partial": false
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "wrong schema",
+      "expect": "SCHEMA",
+      "doc": {
+        "schema": "capsule-diff/v0",
+        "task": "倒排索引",
+        "base": {
+          "sourceSnapshotHash": "sha256:728d21541129a95ac2a081ac070136cd6639173ad8bbab9551485004fd047324",
+          "complete": false
+        },
+        "candidate": {
+          "sourceSnapshotHash": "sha256:728d21541129a95ac2a081ac070136cd6639173ad8bbab9551485004fd047324",
+          "complete": false
+        },
+        "added": [],
+        "removed": [
+          {
+            "block": "decisions",
+            "text": "图扩展保留倒排",
+            "anchor": {
+              "file": "decisions.md",
+              "block": null
+            },
+            "reason": "active-decision"
+          },
+          {
+            "block": "testsAndFiles",
+            "text": "src/a.ts",
+            "path": "src/a.ts"
+          },
+          {
+            "block": "testsAndFiles",
+            "text": "src/b.ts",
+            "path": "src/b.ts"
+          }
+        ],
+        "changed": [],
+        "constraintChanges": {
+          "added": [],
+          "removed": [],
+          "changed": [],
+          "hidden": 0
+        },
+        "coverageDelta": {
+          "complete": {
+            "before": false,
+            "after": false
+          },
+          "counts": {
+            "hardConstraints": {
+              "before": 1,
+              "after": 1,
+              "delta": 0
+            },
+            "directEvidence": {
+              "before": 2,
+              "after": 2,
+              "delta": 0
+            },
+            "decisions": {
+              "before": 1,
+              "after": 0,
+              "delta": -1
+            },
+            "testsAndFiles": {
+              "before": 2,
+              "after": 0,
+              "delta": -2
+            },
+            "conflicts": {
+              "before": 0,
+              "after": 0,
+              "delta": 0
+            },
+            "gaps": {
+              "before": 1,
+              "after": 1,
+              "delta": 0
+            },
+            "omissions": {
+              "before": 0,
+              "after": 0,
+              "delta": 0
+            }
+          },
+          "planCounters": {
+            "scanned": {
+              "before": 70,
+              "after": 27,
+              "delta": -43
+            },
+            "visited": {
+              "before": 27,
+              "after": 23,
+              "delta": -4
+            },
+            "materialized": {
+              "before": 7,
+              "after": 4,
+              "delta": -3
+            }
+          },
+          "omissions": {
+            "before": 0,
+            "after": 0
+          }
+        },
+        "costDelta": {
+          "comparable": true,
+          "model": "codepoint-v1",
+          "before": {
+            "bytes": 139,
+            "tokens": 37,
+            "items": 7
+          },
+          "after": {
+            "bytes": 102,
+            "tokens": 30,
+            "items": 4
+          },
+          "delta": {
+            "bytes": -37,
+            "tokens": -7,
+            "items": -3
+          }
+        },
+        "gapDelta": {
+          "added": 0,
+          "removed": 0,
+          "before": 1,
+          "after": 1
+        },
+        "causedBy": [
+          {
+            "op": "retractClaim",
+            "target": "claim:b7b2348073d58b2615a8",
+            "field": null,
+            "effect": "removed",
+            "items": [
+              {
+                "block": "decisions",
+                "text": "图扩展保留倒排"
+              }
+            ]
+          }
+        ],
+        "unexplained": [
+          {
+            "block": "testsAndFiles",
+            "text": "src/a.ts",
+            "change": "removed"
+          },
+          {
+            "block": "testsAndFiles",
+            "text": "src/b.ts",
+            "change": "removed"
+          }
+        ],
+        "partial": false
+      }
+    },
+    {
+      "name": "missing unexplained",
+      "expect": "MISSING_FIELD",
+      "doc": {
+        "schema": "capsule-diff/v1",
+        "task": "倒排索引",
+        "base": {
+          "sourceSnapshotHash": "sha256:728d21541129a95ac2a081ac070136cd6639173ad8bbab9551485004fd047324",
+          "complete": false
+        },
+        "candidate": {
+          "sourceSnapshotHash": "sha256:728d21541129a95ac2a081ac070136cd6639173ad8bbab9551485004fd047324",
+          "complete": false
+        },
+        "added": [],
+        "removed": [
+          {
+            "block": "decisions",
+            "text": "图扩展保留倒排",
+            "anchor": {
+              "file": "decisions.md",
+              "block": null
+            },
+            "reason": "active-decision"
+          },
+          {
+            "block": "testsAndFiles",
+            "text": "src/a.ts",
+            "path": "src/a.ts"
+          },
+          {
+            "block": "testsAndFiles",
+            "text": "src/b.ts",
+            "path": "src/b.ts"
+          }
+        ],
+        "changed": [],
+        "constraintChanges": {
+          "added": [],
+          "removed": [],
+          "changed": [],
+          "hidden": 0
+        },
+        "coverageDelta": {
+          "complete": {
+            "before": false,
+            "after": false
+          },
+          "counts": {
+            "hardConstraints": {
+              "before": 1,
+              "after": 1,
+              "delta": 0
+            },
+            "directEvidence": {
+              "before": 2,
+              "after": 2,
+              "delta": 0
+            },
+            "decisions": {
+              "before": 1,
+              "after": 0,
+              "delta": -1
+            },
+            "testsAndFiles": {
+              "before": 2,
+              "after": 0,
+              "delta": -2
+            },
+            "conflicts": {
+              "before": 0,
+              "after": 0,
+              "delta": 0
+            },
+            "gaps": {
+              "before": 1,
+              "after": 1,
+              "delta": 0
+            },
+            "omissions": {
+              "before": 0,
+              "after": 0,
+              "delta": 0
+            }
+          },
+          "planCounters": {
+            "scanned": {
+              "before": 70,
+              "after": 27,
+              "delta": -43
+            },
+            "visited": {
+              "before": 27,
+              "after": 23,
+              "delta": -4
+            },
+            "materialized": {
+              "before": 7,
+              "after": 4,
+              "delta": -3
+            }
+          },
+          "omissions": {
+            "before": 0,
+            "after": 0
+          }
+        },
+        "costDelta": {
+          "comparable": true,
+          "model": "codepoint-v1",
+          "before": {
+            "bytes": 139,
+            "tokens": 37,
+            "items": 7
+          },
+          "after": {
+            "bytes": 102,
+            "tokens": 30,
+            "items": 4
+          },
+          "delta": {
+            "bytes": -37,
+            "tokens": -7,
+            "items": -3
+          }
+        },
+        "gapDelta": {
+          "added": 0,
+          "removed": 0,
+          "before": 1,
+          "after": 1
+        },
+        "causedBy": [
+          {
+            "op": "retractClaim",
+            "target": "claim:b7b2348073d58b2615a8",
+            "field": null,
+            "effect": "removed",
+            "items": [
+              {
+                "block": "decisions",
+                "text": "图扩展保留倒排"
+              }
+            ]
+          }
+        ],
+        "partial": false
+      }
+    },
+    {
+      "name": "partial not boolean",
+      "expect": "BAD_FIELD_VALUE",
+      "doc": {
+        "schema": "capsule-diff/v1",
+        "task": "倒排索引",
+        "base": {
+          "sourceSnapshotHash": "sha256:728d21541129a95ac2a081ac070136cd6639173ad8bbab9551485004fd047324",
+          "complete": false
+        },
+        "candidate": {
+          "sourceSnapshotHash": "sha256:728d21541129a95ac2a081ac070136cd6639173ad8bbab9551485004fd047324",
+          "complete": false
+        },
+        "added": [],
+        "removed": [
+          {
+            "block": "decisions",
+            "text": "图扩展保留倒排",
+            "anchor": {
+              "file": "decisions.md",
+              "block": null
+            },
+            "reason": "active-decision"
+          },
+          {
+            "block": "testsAndFiles",
+            "text": "src/a.ts",
+            "path": "src/a.ts"
+          },
+          {
+            "block": "testsAndFiles",
+            "text": "src/b.ts",
+            "path": "src/b.ts"
+          }
+        ],
+        "changed": [],
+        "constraintChanges": {
+          "added": [],
+          "removed": [],
+          "changed": [],
+          "hidden": 0
+        },
+        "coverageDelta": {
+          "complete": {
+            "before": false,
+            "after": false
+          },
+          "counts": {
+            "hardConstraints": {
+              "before": 1,
+              "after": 1,
+              "delta": 0
+            },
+            "directEvidence": {
+              "before": 2,
+              "after": 2,
+              "delta": 0
+            },
+            "decisions": {
+              "before": 1,
+              "after": 0,
+              "delta": -1
+            },
+            "testsAndFiles": {
+              "before": 2,
+              "after": 0,
+              "delta": -2
+            },
+            "conflicts": {
+              "before": 0,
+              "after": 0,
+              "delta": 0
+            },
+            "gaps": {
+              "before": 1,
+              "after": 1,
+              "delta": 0
+            },
+            "omissions": {
+              "before": 0,
+              "after": 0,
+              "delta": 0
+            }
+          },
+          "planCounters": {
+            "scanned": {
+              "before": 70,
+              "after": 27,
+              "delta": -43
+            },
+            "visited": {
+              "before": 27,
+              "after": 23,
+              "delta": -4
+            },
+            "materialized": {
+              "before": 7,
+              "after": 4,
+              "delta": -3
+            }
+          },
+          "omissions": {
+            "before": 0,
+            "after": 0
+          }
+        },
+        "costDelta": {
+          "comparable": true,
+          "model": "codepoint-v1",
+          "before": {
+            "bytes": 139,
+            "tokens": 37,
+            "items": 7
+          },
+          "after": {
+            "bytes": 102,
+            "tokens": 30,
+            "items": 4
+          },
+          "delta": {
+            "bytes": -37,
+            "tokens": -7,
+            "items": -3
+          }
+        },
+        "gapDelta": {
+          "added": 0,
+          "removed": 0,
+          "before": 1,
+          "after": 1
+        },
+        "causedBy": [
+          {
+            "op": "retractClaim",
+            "target": "claim:b7b2348073d58b2615a8",
+            "field": null,
+            "effect": "removed",
+            "items": [
+              {
+                "block": "decisions",
+                "text": "图扩展保留倒排"
+              }
+            ]
+          }
+        ],
+        "unexplained": [
+          {
+            "block": "testsAndFiles",
+            "text": "src/a.ts",
+            "change": "removed"
+          },
+          {
+            "block": "testsAndFiles",
+            "text": "src/b.ts",
+            "change": "removed"
+          }
+        ],
+        "partial": "yes"
+      }
+    },
+    {
+      "name": "hidden constraints unlisted",
+      "expect": "HIDDEN_CONSTRAINT_UNLISTED",
+      "doc": {
+        "schema": "capsule-diff/v1",
+        "task": "倒排索引",
+        "base": {
+          "sourceSnapshotHash": "sha256:728d21541129a95ac2a081ac070136cd6639173ad8bbab9551485004fd047324",
+          "complete": false
+        },
+        "candidate": {
+          "sourceSnapshotHash": "sha256:728d21541129a95ac2a081ac070136cd6639173ad8bbab9551485004fd047324",
+          "complete": false
+        },
+        "added": [],
+        "removed": [
+          {
+            "block": "decisions",
+            "text": "图扩展保留倒排",
+            "anchor": {
+              "file": "decisions.md",
+              "block": null
+            },
+            "reason": "active-decision"
+          },
+          {
+            "block": "testsAndFiles",
+            "text": "src/a.ts",
+            "path": "src/a.ts"
+          },
+          {
+            "block": "testsAndFiles",
+            "text": "src/b.ts",
+            "path": "src/b.ts"
+          }
+        ],
+        "changed": [],
+        "constraintChanges": {
+          "added": [],
+          "removed": [],
+          "changed": [],
+          "hidden": 1
+        },
+        "coverageDelta": {
+          "complete": {
+            "before": false,
+            "after": false
+          },
+          "counts": {
+            "hardConstraints": {
+              "before": 1,
+              "after": 1,
+              "delta": 0
+            },
+            "directEvidence": {
+              "before": 2,
+              "after": 2,
+              "delta": 0
+            },
+            "decisions": {
+              "before": 1,
+              "after": 0,
+              "delta": -1
+            },
+            "testsAndFiles": {
+              "before": 2,
+              "after": 0,
+              "delta": -2
+            },
+            "conflicts": {
+              "before": 0,
+              "after": 0,
+              "delta": 0
+            },
+            "gaps": {
+              "before": 1,
+              "after": 1,
+              "delta": 0
+            },
+            "omissions": {
+              "before": 0,
+              "after": 0,
+              "delta": 0
+            }
+          },
+          "planCounters": {
+            "scanned": {
+              "before": 70,
+              "after": 27,
+              "delta": -43
+            },
+            "visited": {
+              "before": 27,
+              "after": 23,
+              "delta": -4
+            },
+            "materialized": {
+              "before": 7,
+              "after": 4,
+              "delta": -3
+            }
+          },
+          "omissions": {
+            "before": 0,
+            "after": 0
+          }
+        },
+        "costDelta": {
+          "comparable": true,
+          "model": "codepoint-v1",
+          "before": {
+            "bytes": 139,
+            "tokens": 37,
+            "items": 7
+          },
+          "after": {
+            "bytes": 102,
+            "tokens": 30,
+            "items": 4
+          },
+          "delta": {
+            "bytes": -37,
+            "tokens": -7,
+            "items": -3
+          }
+        },
+        "gapDelta": {
+          "added": 0,
+          "removed": 0,
+          "before": 1,
+          "after": 1
+        },
+        "causedBy": [
+          {
+            "op": "retractClaim",
+            "target": "claim:b7b2348073d58b2615a8",
+            "field": null,
+            "effect": "removed",
+            "items": [
+              {
+                "block": "decisions",
+                "text": "图扩展保留倒排"
+              }
+            ]
+          }
+        ],
+        "unexplained": [
+          {
+            "block": "testsAndFiles",
+            "text": "src/a.ts",
+            "change": "removed"
+          },
+          {
+            "block": "testsAndFiles",
+            "text": "src/b.ts",
+            "change": "removed"
+          }
+        ],
+        "partial": false
+      }
+    }
+  ]
+}

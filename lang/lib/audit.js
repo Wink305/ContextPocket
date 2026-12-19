@@ -236,6 +236,41 @@ function render(result) {
  * @param {string} [options.toDate] YYYY-MM-DD
  * @param {string} [options.pockets] 逗号分隔的口袋名
  */
+function renderMemoryAudit(memory) {
+  const lines = ['', '## Memory lifecycle (3.10 · domain-isolated)', ''];
+  for (const pocket of memory.pockets) {
+    if (pocket.drift) {
+      if (pocket.drift.error) lines.push('- ' + pocket.pocket + ' · drift error: ' + pocket.drift.error);
+      else {
+        const summary = pocket.drift.summary || {};
+        lines.push('- ' + pocket.pocket + ' · drift: ' + (summary.drifted || 0) + ' drifted / ' + (summary.total || 0) +
+          ' item(s)' + (pocket.drift.asOf ? ' as of ' + pocket.drift.asOf : ''));
+        for (const item of pocket.drift.drifted || []) {
+          lines.push('  - ' + item.id + ' [' + (item.drift || []).join(', ') + ']' +
+            (item.proposedStatus ? ' → ' + item.proposedStatus : ''));
+        }
+      }
+    }
+    if (pocket.conflicts) {
+      if (pocket.conflicts.error) lines.push('- ' + pocket.pocket + ' · conflicts error: ' + pocket.conflicts.error);
+      else {
+        const list = pocket.conflicts.disputed || [];
+        lines.push('- ' + pocket.pocket + ' · disputed: ' + list.length + ' claim(s)');
+        for (const claim of list) {
+          lines.push('  - ' + claim.id + ' · ' + String(claim.label || '').slice(0, 80) +
+            (claim.disputedNote ? ' (' + claim.disputedNote + ')' : ''));
+        }
+      }
+    }
+  }
+  if (memory.crossPocketEdges) {
+    lines.push('');
+    lines.push('- cross-pocket edges noted (not propagated): ' + memory.crossPocketEdges);
+  }
+  lines.push('');
+  return lines.join('\n');
+}
+
 function auditWorkspace(root, options = {}) {
   const manifest = readManifest(root);
   const window = buildWindow(options);
@@ -257,6 +292,92 @@ function auditWorkspace(root, options = {}) {
     }
     return auditPocket(entry, resolved, window);
   });
+
+  // ---- 3.10：分域生命周期漂移 / conflict（每口袋独立派生，跨口袋边只注记不传播）----
+  let memory = null;
+  if (options.drift || options.conflicts) {
+    const lifecycle = require('./memory-lifecycle');
+    const belief = require('./belief');
+    const buckets = [];
+    // 关系账本只作为外部 stale/retracted 输入，不改写任何关系源或口袋。
+    let relationEntries = [];
+    try {
+      const listedRelations = require('./workspace-relations').listRelations(root);
+      relationEntries = Array.isArray(listedRelations.entries) ? listedRelations.entries : [];
+    } catch (_) {
+      relationEntries = [];
+    }
+    for (const entry of entries) {
+      const resolved = resolvePocket(root, entry);
+      if (!resolved.exists) continue;
+      const bucket = { pocket: entry.name, drift: null, conflicts: null };
+      if (options.drift) {
+        try {
+          const driftOptions = {};
+          if (options.asOf) driftOptions.asOf = String(options.asOf);
+          driftOptions.relations = [];
+          for (const relationEntry of relationEntries) {
+            const relationDoc = relationEntry && relationEntry.relation ? relationEntry.relation : {};
+            const status = relationEntry && relationEntry.status === 'stale' ? 'stale'
+              : (relationEntry && (relationEntry.status === 'retracted' || relationEntry.sourceStatus === 'retracted') ? 'retracted' : null);
+            if (!status) continue;
+            const fromPocket = relationDoc.from && relationDoc.from.pocket;
+            const toPocket = relationDoc.to && relationDoc.to.pocket;
+            if (fromPocket !== entry.name && toPocket !== entry.name) continue;
+            const endpoints = relationEntry.stableEndpoints || {};
+            driftOptions.relations.push({
+              status,
+              from: fromPocket === entry.name && endpoints.from ? endpoints.from.nodeId : null,
+              to: toPocket === entry.name && endpoints.to ? endpoints.to.nodeId : null,
+              reason: relationEntry.id + ' (' + (fromPocket || '?') + ' ↔ ' + (toPocket || '?') + ') is ' + status +
+                (relationEntry.staleReason ? ' · ' + relationEntry.staleReason : ''),
+            });
+          }
+          const view = lifecycle.buildLifecycleView(resolved.pocketDir, driftOptions);
+          bucket.drift = {
+            asOf: view.asOf,
+            summary: view.summary,
+            drifted: (view.items || []).filter((item) => item.drift && item.drift.length > 0),
+            missingSources: view.missingSources || [],
+            relationsChecked: driftOptions.relations.length,
+          };
+        } catch (error) {
+          bucket.drift = { error: error.message, code: error.code || 'DRIFT_FAILED' };
+        }
+      }
+      if (options.conflicts) {
+        try {
+          const view = belief.beliefForPocket(resolved.pocketDir);
+          const disputed = (view.claims || []).filter((claim) =>
+            claim.derivedStatus === 'disputed' || claim.disputedNote || claim.bestRefuteStrength);
+          bucket.conflicts = {
+            counts: view.counts,
+            disputed: disputed.map((claim) => ({
+              id: claim.id,
+              label: claim.label,
+              declaredStatus: claim.declaredStatus,
+              declaredStrength: claim.declaredStrength,
+              derivedStatus: claim.derivedStatus,
+              derivedStrength: claim.derivedStatus === 'disputed' ? 'inferred' : claim.derivedStatus,
+              bestPathStrength: claim.bestPathStrength,
+              bestRefuteStrength: claim.bestRefuteStrength,
+              independentSupportCount: claim.independentSupportCount,
+              disputedNote: claim.disputedNote || null,
+            })),
+          };
+        } catch (error) {
+          bucket.conflicts = { error: error.message, code: error.code || 'CONFLICTS_FAILED' };
+        }
+      }
+      buckets.push(bucket);
+    }
+    memory = {
+      domainIsolated: true,
+      crossPocketEdges: graph.present ? graph.crossPocketEdges : 0,
+      note: 'Each pocket is derived independently (分域传播); cross-pocket edges are only noted and never change per-pocket belief strength.',
+      pockets: buckets,
+    };
+  }
 
   const sum = (key) => pockets.reduce((total, pocket) => total + (pocket.ok && pocket[key] ? pocket[key].length || 0 : 0), 0);
   const totals = {
@@ -294,7 +415,9 @@ function auditWorkspace(root, options = {}) {
     totals,
     pockets,
   };
+  if (memory) result.memory = memory;
   result.content = render(result);
+  if (memory) result.content += renderMemoryAudit(memory);
   return result;
 }
 

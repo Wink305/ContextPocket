@@ -1,0 +1,181 @@
+{
+  "valid": [
+    {
+      "name": "user-reported outcome",
+      "doc": {
+        "schema": "task-outcome/v1",
+        "capsuleId": "sha256:728d21541129a95ac2a081ac070136cd6639173ad8bbab9551485004fd047324",
+        "snapshotId": "sha256:728d21541129a95ac2a081ac070136cd6639173ad8bbab9551485004fd047324",
+        "task": "倒排索引",
+        "changedFiles": [
+          "src/a.ts"
+        ],
+        "tests": [
+          {
+            "id": "unit",
+            "reportedExit": 0,
+            "sourceKind": "user-report"
+          },
+          {
+            "id": "ci",
+            "reportedExit": 0,
+            "sourceKind": "ci-artifact",
+            "evidence": "out/ci.log"
+          }
+        ],
+        "usedSources": [
+          "图扩展保留倒排"
+        ],
+        "missingEvidence": [
+          "为什么多跳会慢"
+        ],
+        "corrections": [
+          "倒排需要前缀过滤"
+        ],
+        "userConfirmed": true
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "wrong schema",
+      "expect": "SCHEMA",
+      "doc": {
+        "schema": "task-outcome/v0",
+        "capsuleId": "sha256:728d21541129a95ac2a081ac070136cd6639173ad8bbab9551485004fd047324",
+        "snapshotId": "sha256:728d21541129a95ac2a081ac070136cd6639173ad8bbab9551485004fd047324",
+        "task": "倒排索引",
+        "changedFiles": [
+          "src/a.ts"
+        ],
+        "tests": [
+          {
+            "id": "unit",
+            "reportedExit": 0,
+            "sourceKind": "user-report"
+          },
+          {
+            "id": "ci",
+            "reportedExit": 0,
+            "sourceKind": "ci-artifact",
+            "evidence": "out/ci.log"
+          }
+        ],
+        "usedSources": [
+          "图扩展保留倒排"
+        ],
+        "missingEvidence": [
+          "为什么多跳会慢"
+        ],
+        "corrections": [
+          "倒排需要前缀过滤"
+        ],
+        "userConfirmed": true
+      }
+    },
+    {
+      "name": "unknown field",
+      "expect": "UNKNOWN_FIELD",
+      "doc": {
+        "schema": "task-outcome/v1",
+        "capsuleId": "sha256:728d21541129a95ac2a081ac070136cd6639173ad8bbab9551485004fd047324",
+        "snapshotId": "sha256:728d21541129a95ac2a081ac070136cd6639173ad8bbab9551485004fd047324",
+        "task": "倒排索引",
+        "changedFiles": [
+          "src/a.ts"
+        ],
+        "tests": [
+          {
+            "id": "unit",
+            "reportedExit": 0,
+            "sourceKind": "user-report"
+          },
+          {
+            "id": "ci",
+            "reportedExit": 0,
+            "sourceKind": "ci-artifact",
+            "evidence": "out/ci.log"
+          }
+        ],
+        "usedSources": [
+          "图扩展保留倒排"
+        ],
+        "missingEvidence": [
+          "为什么多跳会慢"
+        ],
+        "corrections": [
+          "倒排需要前缀过滤"
+        ],
+        "userConfirmed": true,
+        "result": "success"
+      }
+    },
+    {
+      "name": "missing capsuleId",
+      "expect": "MISSING_FIELD",
+      "doc": {
+        "schema": "task-outcome/v1",
+        "capsuleId": "",
+        "snapshotId": "sha256:728d21541129a95ac2a081ac070136cd6639173ad8bbab9551485004fd047324",
+        "task": "倒排索引",
+        "changedFiles": [
+          "src/a.ts"
+        ],
+        "tests": [
+          {
+            "id": "unit",
+            "reportedExit": 0,
+            "sourceKind": "user-report"
+          },
+          {
+            "id": "ci",
+            "reportedExit": 0,
+            "sourceKind": "ci-artifact",
+            "evidence": "out/ci.log"
+          }
+        ],
+        "usedSources": [
+          "图扩展保留倒排"
+        ],
+        "missingEvidence": [
+          "为什么多跳会慢"
+        ],
+        "corrections": [
+          "倒排需要前缀过滤"
+        ],
+        "userConfirmed": true
+      }
+    },
+    {
+      "name": "unverified tool observation",
+      "expect": "OBSERVATION_UNVERIFIED",
+      "doc": {
+        "schema": "task-outcome/v1",
+        "capsuleId": "sha256:728d21541129a95ac2a081ac070136cd6639173ad8bbab9551485004fd047324",
+        "snapshotId": "sha256:728d21541129a95ac2a081ac070136cd6639173ad8bbab9551485004fd047324",
+        "task": "倒排索引",
+        "changedFiles": [
+          "src/a.ts"
+        ],
+        "tests": [
+          {
+            "id": "unit",
+            "reportedExit": 0,
+            "sourceKind": "tool-observed",
+            "evidence": "out/test.log"
+          }
+        ],
+        "usedSources": [
+          "图扩展保留倒排"
+        ],
+        "missingEvidence": [
+          "为什么多跳会慢"
+        ],
+        "corrections": [
+          "倒排需要前缀过滤"
+        ],
+        "userConfirmed": true
+      }
+    }
+  ]
+}

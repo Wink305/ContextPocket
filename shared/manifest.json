@@ -6,6 +6,13 @@
     "context-contract.js",
     "core.js",
     "scenario-analysis.js",
+    "memory-lifecycle.js",
+    "belief.js",
+    "scenario-overlay.js",
+    "capsule-diff.js",
+    "dedupe.js",
+    "task-outcome.js",
+    "invariant-check.js",
     "edition.js",
     "event-id.js",
     "fields.js",
@@ -82,6 +89,34 @@
       "lang/lib"
     ],
     "scenario-analysis.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "memory-lifecycle.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "belief.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "scenario-overlay.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "capsule-diff.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "dedupe.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "task-outcome.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "invariant-check.js": [
       "lib",
       "lang/lib"
     ],

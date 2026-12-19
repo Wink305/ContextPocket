@@ -337,7 +337,7 @@ function makeIdLocator(inventory) {
     else if (/^T\d+-fix$/.test(id)) kindId = 'fix:' + id.slice(1, -4);
     else if (/^adr:ADR-\d+$/i.test(id)) kindId = 'adr:ADR-' + id.replace(/^adr:ADR-/i, '');
     else if (/^req:R\d+$/i.test(id)) kindId = 'req:R' + id.slice(5);
-    else if (/^k:K-?\d+$/i.test(id)) kindId = 'k:' + id;
+    else if (/^k:K-?\d+$/i.test(id)) kindId = 'k:' + id.slice(2);
     return kindId ? byId.get(kindId) || null : null;
   };
 }

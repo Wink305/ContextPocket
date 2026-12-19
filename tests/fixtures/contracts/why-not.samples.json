@@ -1,0 +1,138 @@
+{
+  "valid": [
+    {
+      "name": "why-not blocked/unflipped",
+      "doc": {
+        "ok": true,
+        "schema": "why-not/v1",
+        "claim": {
+          "id": "claim:1b21a8230e90e955177b",
+          "label": "要不要一起改 src/b.ts"
+        },
+        "targetVerdict": "disputed",
+        "currentVerdict": "weak",
+        "readOnly": true,
+        "flipped": false,
+        "reason": "claim does not currently have the target verdict; nothing to remove",
+        "minimalRemoval": {
+          "nodes": [],
+          "edges": []
+        },
+        "afterVerdict": "weak",
+        "blockedBy": {
+          "bestRefuteStrength": null,
+          "independentSupportCount": 2,
+          "trace": [
+            {
+              "from": "event:T3",
+              "to": "claim:1b21a8230e90e955177b",
+              "edge": "supports",
+              "strength": "weak"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "wrong schema",
+      "expect": "SCHEMA",
+      "doc": {
+        "schema": "why-not/v0",
+        "claim": {
+          "id": "claim:1b21a8230e90e955177b",
+          "label": "要不要一起改 src/b.ts"
+        },
+        "targetVerdict": "disputed",
+        "currentVerdict": "weak",
+        "readOnly": true,
+        "flipped": false,
+        "reason": "claim does not currently have the target verdict; nothing to remove",
+        "minimalRemoval": {
+          "nodes": [],
+          "edges": []
+        },
+        "afterVerdict": "weak",
+        "blockedBy": {
+          "bestRefuteStrength": null,
+          "independentSupportCount": 2,
+          "trace": [
+            {
+              "from": "event:T3",
+              "to": "claim:1b21a8230e90e955177b",
+              "edge": "supports",
+              "strength": "weak"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "write-capable answer",
+      "expect": "READ_ONLY_VIOLATION",
+      "doc": {
+        "schema": "why-not/v1",
+        "claim": {
+          "id": "claim:1b21a8230e90e955177b",
+          "label": "要不要一起改 src/b.ts"
+        },
+        "targetVerdict": "disputed",
+        "currentVerdict": "weak",
+        "readOnly": false,
+        "flipped": false,
+        "reason": "claim does not currently have the target verdict; nothing to remove",
+        "minimalRemoval": {
+          "nodes": [],
+          "edges": []
+        },
+        "afterVerdict": "weak",
+        "blockedBy": {
+          "bestRefuteStrength": null,
+          "independentSupportCount": 2,
+          "trace": [
+            {
+              "from": "event:T3",
+              "to": "claim:1b21a8230e90e955177b",
+              "edge": "supports",
+              "strength": "weak"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "flipped without removal set",
+      "expect": "FLIPPED_WITHOUT_REMOVAL",
+      "doc": {
+        "schema": "why-not/v1",
+        "claim": {
+          "id": "claim:1b21a8230e90e955177b",
+          "label": "要不要一起改 src/b.ts"
+        },
+        "targetVerdict": "disputed",
+        "currentVerdict": "weak",
+        "readOnly": true,
+        "flipped": true,
+        "reason": "claim does not currently have the target verdict; nothing to remove",
+        "minimalRemoval": {
+          "nodes": [],
+          "edges": []
+        },
+        "afterVerdict": "weak",
+        "blockedBy": {
+          "bestRefuteStrength": null,
+          "independentSupportCount": 2,
+          "trace": [
+            {
+              "from": "event:T3",
+              "to": "claim:1b21a8230e90e955177b",
+              "edge": "supports",
+              "strength": "weak"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

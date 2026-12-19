@@ -502,7 +502,7 @@ CRC 不符或解码越界（`E_CACHE_CORRUPT`）、计数不符、依赖表不�
    账本 `stableEndpoints` 用 `{workspace, pocket, nodeId, legacyId, contentHash, trustDomain}` 表达，
    不依赖路径；`verify --deep` 报告重复 name / path / id。
 4. **Pin Policy 与生命周期**：由关系类型推导 `pinPolicy`（`existence`：documents/depends-on/owns；
-   `declaration`：tests/configures/generated-from；`snapshot`：affects；`content` 留待 3.10）。
+   `declaration`：tests/configures/generated-from；`snapshot`：affects；`content` 留待后续版本）。
    `evidenceStrength`：`explicit`/`structural` 强、`lexical`/`semantic` 弱且永远只能 `proposed`。
    端点缺失 → `stale(ENDPOINT_MISSING)`；`snapshot` 内容漂移 → `SNAPSHOT_CHANGED`；`declaration`
    证据锚点哈希漂移 → `DECLARATION_CHANGED`。**禁止 `stale → confirmed` 自动转换**：`confirm` 报
@@ -533,6 +533,19 @@ CRC 不符或解码越界（`E_CACHE_CORRUPT`）、计数不符、依赖表不�
 5. **MemoryBench / RelationBench**（进主套件）：`tests/memory-bench.js`（2 条）锁必需证据召回、禁止证据混入、锚点引用、预算 omissions 与 `STALE_CAPSULE`；`tests/relation-bench.js`（2 条）锁弱证据拒绝、漂移 / 路径改名 stale、撤回终态、禁止自动重绑、显式 rebind `supersedes`、账本确定性与信任域隔离。`tests/graph-retrieval.js` 新增 `adjacency.bin` CSR 越界 / 截断 / CRC 损坏拒绝用例。
 6. **`tests/task-bench.js`**（手工，不进 `npm test`）：TaskBench 第三层，量真实任务的返工轮数 / 补充展开次数 / 完成结果；`CP_TASKBENCH_CMD` 接 stdin/stdout 模型适配器，未配置时只打印 SKIPPED、不产出成功率；`--self-test` 用 stub 验证判分、泄漏拒绝、重答与展开计数共 5 项通过。当前未接真实模型，故没有真实任务成功率。
 7. **未测 / 保留**：TaskBench harness（`tests/task-bench.js`）已建立并通过 self-test，但未接真实模型、没有真实任务成功率；`tests-for-claim` / `orphans` / `path` 仍单口袋（3.9 设计）；Token 降幅 30% 实验目标未达成且按维护者决定不再阻塞 3.9。硬门禁与实验目标分见 `docs/BENCH-3.9.md` §6。
+
+---
+
+### 9.5 3.9.7（原 3.10 规划）：记忆演化与可解释任务推演
+
+> 原 3.10 规划已整体折进 3.9 系列，随 3.9.7 交付，不再单独发 3.10；本节沿用原里程碑编号。
+
+规格：`docs/PLAN-3.10.md`；契约：`docs/contracts/{memory-lifecycle,belief,scenario-overlay,capsule-diff,what-changed,task-outcome,maintenance-proposal,invariant-check}.v1.md` 与 `docs/INVARIANTS.md`。
+
+- **核心模块（`shared/`，同步到 `lib/` 与 `lang/lib/`）**：`memory-lifecycle.js`（`memory-lifecycle/v1` 生命周期视图，七类漂移含 `relation-stale` 与 `capsule-evidence-revoked`，显式原因，不自动遗忘）、`belief.js`（`belief/v1` 证据传播）、`scenario-overlay.js`（六算子 `scenario-overlay/v1` 与 `compileCapsuleForOverlay`）、`capsule-diff.js`（`capsule-diff/v1` 与只读 `what-changed/v1`，自动识别 capsule / lifecycle / document 并保留 `unexplained`）、`dedupe.js`（`graph-dedupe/v1` 重复与冲突提案）、`task-outcome.js`（`task-outcome/v1`、`task-feedback/v1`、`maintenance-proposal/v1`，proposal 生成覆盖 `distill` / `add-relation` / `mark-stale` / `mark-conflict` / `supersede` / `adjust-capsule-policy` / `keep-open`，只提议不写盘）、`invariant-check.js`（`invariant-check/v1`、最小核与 `why-not/v1`）。
+- **接线**：Quan CLI `graph belief|drift|dedupe|check|why-not|what-changed`、`graph drift --relations`、`scenario --mutate`、`memory-diagnostics --outcome`；MCP `context_pocket_graph` 六个新 action（含 `what-changed`）、`context_pocket_scenario` 的 overlay 参数、`context_pocket_memory_diagnostics` 的 outcome 参数；Yuan `audit --drift --conflicts`（喂入关系账本 `stale/retracted`）与 `scenario --workspace`（`workspace-overlay/v1` 支持每口袋不同变异与跨口袋关系模拟，输出 `realGraph` 哈希不变校验与 `relationEffects`，跨口袋不传播证据强度）。
+- **契约与测试**：`tests/contracts.js` 追加 8 个白名单校验器与 `tests/fixtures/contracts/` 黄金样本；新增 7 个模块单测套件与 `tests/cli-mcp-310.js` 集成套件（CLI / MCP / Yuan）。
+- **边界**：Task Outcome 只输出反馈与维护提案（`--propose` 转 ChangeSet 预览），不自动 apply；Overlay / 推演全程只读，不改 Markdown、图根或快照。
 
 ---
 

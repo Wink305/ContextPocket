@@ -25,7 +25,8 @@
 > [`PLAN-3.10.md`](PLAN-3.10.md)。Xi 突出快速写入、超快且准确的读取；Quan 突出
 > Token / 任务效率、快速精准图检索、记忆沉淀与文件关系；Yuan 必须是 Quan 全功能超集，
 > 再增加跨项目、跨口袋检索路由、稳定身份与不漂移关系。
-> 下文 §7–§8 保留原始查询与推演设计，新文档承接而非删除这些能力；它们均是规划，不表示已经实现。
+> **2026-12-19 版本收口**：原 3.10 规划已整体折进 3.9 系列，随 **3.9.7** 交付，不再单独发 3.10 / 3.10.x；下表中 3.10 / 3.10.x 条目保留作历史追溯。
+> 下文 §7–§8 保留原始查询与推演设计，新文档承接而非删除这些能力；§8 推演部分现已实现。
 
 ---
 
@@ -147,10 +148,10 @@
 | 版本 | 主题 | 解决的问题 | 依赖 | 状态 |
 |---|---|---|---|---|
 | 3.8 | 存储与增量 | §2 第 1、4、7、8、10 条 | 3.7 收口 | 已发布（`ContextPocket-3.8`，2026-12-11） |
-| 3.9 | 精准记忆供给与可信关联（[施工版](PLAN-3.9.md)） | Xi 读写路径、Quan / Yuan 大型图快速精准检索、Token / 任务效率、沉淀与文件关系、Yuan 全功能继承与跨口袋关系漂移 | 3.8 全部验收 | M0–M5 已实现（3.9.6，`develop`），待定版 tag / Release；未达标项见 `docs/BENCH-3.9.md` |
-| 3.10 | 记忆演化与可解释任务推演（[施工版](PLAN-3.10.md)） | 记忆生命周期、反馈闭环、方案影响不可见、证据强度不可计算 | 3.9 全部验收 | 设计草案，待 3.9 |
-| 3.10.x | 最小核与反事实解释 | 违反原因不可定位、判定变化不可解释 | 3.10 + `docs/INVARIANTS.md` | 内部里程碑 |
-| 3.11 | 扩展与代码级节点 | 节点类型写死，代码因果只到文件级 | 3.10 全部验收 | 待 3.10 |
+| 3.9 | 精准记忆供给与可信关联（[施工版](PLAN-3.9.md)） | Xi 读写路径、Quan / Yuan 大型图快速精准检索、Token / 任务效率、沉淀与文件关系、Yuan 全功能继承与跨口袋关系漂移 | 3.8 全部验收 | M0–M5 与原 3.10 规划全部实现（3.9.7，`develop`），待定版 tag / Release；未达标项见 `docs/BENCH-3.9.md` |
+| 原 3.10（已并入 3.9.7） | 记忆演化与可解释任务推演（[施工版](PLAN-3.10.md)） | 记忆生命周期、反馈闭环、方案影响不可见、证据强度不可计算 | 3.9 全部验收 | 已并入 3.9.7；代码、真实任务反馈闭环与门禁完成（2026-12-19，`develop`），不再单独发版 |
+| 原 3.10.x（已并入 3.9.7） | 最小核与反事实解释 | 违反原因不可定位、判定变化不可解释 | 原 3.10 + `docs/INVARIANTS.md` | 已随 3.9.7 交付 |
+| 3.11 | 扩展与代码级节点 | 节点类型写死，代码因果只到文件级 | 3.9.7（含原 3.10）全部验收 | 待 3.9.7 定版 |
 | 3.12 | 跨工作区证明包 | 结论无法交给别人验证 | 3.11 + 两个工作区 + 外部团队 | 候选，未排期 |
 | 4.x | 任务运行时与 CI 门禁 | 契约和不变量不能阻断合并 | 3.12 或按需 | 无时间承诺 |
 | 5.0 | 交换协议 | 第三方无法交换和验证上下文 | 4.x | 无时间承诺 |
@@ -168,7 +169,7 @@
 **排期规则**：
 
 - 前一个版本的技术门禁全部通过，才启动下一个版本。三个版本分别判断。
-- 3.10.x 是 3.10 的内部里程碑，不单独发版。
+- 原 3.10.x 已并入 3.9.7，作为其内部里程碑，不单独发版。
 - 3.12 未排期。满足前置条件后才进入版本列车。
 - 4.x 和 5.0 没有时间承诺。
 - npm 发布继续搁置，除非维护者重新明确授权。
@@ -180,9 +181,9 @@
 | 版本 | Xi | Quan | Yuan |
 |---|---|---|---|
 | 3.8 | 零写盘测试、字节稳定 JSON、无状态对照真值、`--as-of`、预算上报 | 规范化、增量投影、Merkle、receipt v2、缓存栅栏、共享图原语 | 继承内核；收编工作区图；修缓存栅栏；统一版本标识与词汇映射 |
-| 3.9 | Fast Lane：追加、最近 / 精确 / 流式读取与单跳邻接 JSON；11 命令 / 11 工具、零派生写盘不变 | Query IR、8 查询、Precision Graph Retrieval、Context Capsule、Distill Candidate、文件关系契约、MemoryBench / RetrievalBench / TaskBench | **包含 Quan 全量能力**；复用同一检索内核，增加 workspace-retrieval、Relation Ledger、稳定端点、Pin Policy、跨口袋查询与分域预算；禁止自动重绑 |
-| 3.10 | 不做推演，继续作为无状态对照真值 | 生命周期、belief/v1、Overlay、Capsule Diff、Task Outcome、维护提案、重复与漂移检查 | 包含 Quan 全量能力；分域传播、工作区 Overlay、分口袋结果反馈；跨口袋不传播证据强度 |
-| 3.10.x | 不做 | 最小核、why-not | 继承 |
+| 3.9 | Fast Lane：追加、最近 / 精确 / 流式读取与单跳邻接 JSON；11 命令 / 11 工具、零派生写盘不变 | Query IR、8 查询、Precision Graph Retrieval、Context Capsule、Distill Candidate、文件关系契约、MemoryBench / RetrievalBench / TaskBench；3.9.7 并入原 3.10 的生命周期、belief/v1、Overlay、Capsule Diff、Task Outcome、维护提案、重复与漂移检查、不变量/最小核 | **包含 Quan 全量能力**；复用同一检索内核，增加 workspace-retrieval、Relation Ledger、稳定端点、Pin Policy、跨口袋查询与分域预算；禁止自动重绑；3.9.7 并入分域传播、工作区 Overlay 与分口袋结果反馈 |
+| 原 3.10（并入 3.9.7） | 不做推演，继续作为无状态对照真值 | 生命周期、belief/v1、Overlay、Capsule Diff、Task Outcome、维护提案、重复与漂移检查（已并入 3.9.7） | 包含 Quan 全量能力；分域传播、工作区 Overlay、分口袋结果反馈；跨口袋不传播证据强度（已并入 3.9.7） |
+| 原 3.10.x（并入 3.9.7） | 不做 | 最小核、why-not（已并入 3.9.7） | 继承 |
 | 3.11 | 不做 provider；基线不漂移 | provider、符号节点、测试证据摄入、test-select、并行投影、副本治理 | 工作区级 provider、workspace test-select、内核依赖边界 |
 | 3.12 | 不做 | 证明包导出与验证 | 跨工作区证明包交换 |
 
@@ -196,8 +197,8 @@
 |---|---|---|---|
 | 3.8 | +300 | +3,000 | +800 |
 | 3.9 | +200 | +2,000 | +900 |
-| 3.10 | 0 | +2,500 | +600 |
-| 3.10.x | 0 | +1,500 | 0 |
+| 原 3.10（并入 3.9.7） | 0 | +2,500 | +600 |
+| 原 3.10.x（并入 3.9.7） | 0 | +1,500 | 0 |
 | 3.11 | +100 | +3,000 | +800 |
 
 测试与夹具占新增代码 ≥30%。Xi 的预算只用于测试与输出字段，不用于新能力。
@@ -211,12 +212,12 @@
 - 3.8 Yuan：删除 `workspace-graph.js` 里自己从 Markdown 派生的路径（`parsePocketAll` + `deriveLinks`），改为消费单口袋 node-graph/v4 投影。
 - 3.9 Quan：删除固定动作里重复的遍历、过滤、节点 ID 映射与整图解构，统一走查询执行器和 Precision Graph Retrieval。
 - 3.9 Yuan：删除工作区检索里独立维护的节点解析 / BFS 路径，单口袋取证统一复用 Quan，全量能力由 capability 清单和契约重跑锁定。
-- 3.10 Quan：删除 `copyPocketMarkdown` / `removeDir` 路径。
+- 原 3.10（并入 3.9.7）Quan：删除 `copyPocketMarkdown` / `removeDir` 路径。
 - 3.11 Quan：删除手工维护 `shared/` 与 `lib/` 双份副本的流程，改为生成加校验。
 
 ### 5.3 兼容矩阵
 
-| 对象 | 3.8 | 3.9 | 3.10 | 3.11 |
+| 对象 | 3.8 | 3.9（含 3.9.7） | 原 3.10（并入 3.9.7） | 3.11 |
 |---|---|---|---|---|
 | 数据格式 | v2 Markdown | v2 | v2 | v2 |
 | 单口袋节点 schema | v4（3.8 已实现：occurredAt / span / basis） | v4 | v4 | v4（3.11 新类型另行评估 v5） |
@@ -871,11 +872,10 @@ Xi 不引入任何缓存、Merkle、增量、`deps.json`、manifest。二进制 
 
 ---
 
-## 8. 3.10 推演
+## 8. 3.10 推演（原规划，已并入 3.9.7）
 
-> **2026-12-12 当前口径**：本节是原始推演设计，已由 [`PLAN-3.10.md`](PLAN-3.10.md) 承接并扩展为
-> “记忆演化与可解释任务推演”。证据传播、Overlay、漂移、最小核与 `why-not` 均保留；
-> 新增生命周期、Capsule Diff、Task Outcome 与维护提案，实施与验收以施工版为准。
+> **2026-12-19 收口口径**：本节是原始推演设计，已由 [`PLAN-3.10.md`](PLAN-3.10.md) 承接并扩展为
+> “记忆演化与可解释任务推演”，且已整体并入 **3.9.7**；证据传播、Overlay、漂移、最小核与 `why-not` 均已完成实现与验证（见该文档 §12），不再单独发 3.10。
 
 ### 8.1 目标
 
@@ -977,9 +977,9 @@ Xi 不引入任何缓存、Merkle、增量、`deps.json`、manifest。二进制 
 
 不做。理由：推演需要 `evidenceStrength` 与 claim 状态，Xi 的数据模型里不存在这两样，加进去等于把 Xi 变成第二个 Quan。这一条在 3.11 之前不重新评估。
 
-### 8.5 3.10.x：最小核与反事实解释（内部里程碑，仅 Quan，Yuan 继承）
+### 8.5 原 3.10.x（已并入 3.9.7）：最小核与反事实解释（内部里程碑，仅 Quan，Yuan 继承）
 
-先写 `docs/INVARIANTS.md`，定义语义。文档完成后再实现。
+已先写 `docs/INVARIANTS.md` 定义语义再实现，保留原规划口径：
 
 **不变量模式**：
 
@@ -1032,7 +1032,7 @@ invariant <name> {
 - [ ] overlay 的 `apply` 幂等、`compose` 结合、`diff` 可逆（属性测试）。
 - [ ] 六个变异算子各有测试；`setField` 对白名单外字段被拒绝。
 - [ ] 重复检测在相同输入下提案集合与顺序相同。
-- [ ] 3.10.x：每个违反给出一个确定性核与见证；预算耗尽有部分核声明。
+- [x] 3.9.7（原 3.10.x）：每个违反给出一个确定性核与见证；预算耗尽有部分核声明。
 - [ ] `why-not` 的最小集删除后判定确实翻转（测试锁）。
 
 **Yuan**
@@ -1299,7 +1299,7 @@ Yuan 内部的多口袋能力已经在 3.8 到 3.11 完成。3.12 指的是**跨
 ```text
 交付：CLI / MCP / .ctxpack.md / proof packet / JSON
 契约：Context Contract / GO-ASK-STOP / receipt v1/v2
-推演：belief / overlay / dedupe / impact /（3.10.x）MUC / why-not
+推演：belief / overlay / dedupe / impact /（3.9.7 并入）MUC / why-not
 查询：JSON IR / 命名查询 / 执行器 / 预算
 存储：CAS 节点记录 / 邻接与列存 / deps / Merkle 树
 派生：links 图 / Memory IR / node-graph v4 / workspace-graph v4 / providers
@@ -1343,7 +1343,7 @@ ContextPocket/
 
 ### 13.1 Quan
 
-| 场景 | 规模 | 现在 | 3.8（必须） | 3.8（扩展） | 3.9 / 3.10 |
+| 场景 | 规模 | 现在 | 3.8（必须） | 3.8（扩展） | 3.9.7（含原 3.10） |
 |---|---|---|---|---|---|
 | 冷重建 | 1k 节点 | 全量 | ≤ 300ms | — | ≤ 300ms |
 | 冷重建 | 10k 节点 | 全量 | 记录基准 | ≤ 1.5s | ≤ 1.5s |
@@ -1353,7 +1353,7 @@ ContextPocket/
 | 单文件增量 | 10k | 全量 | 记录基准 | ≤ 5% | ≤ 3% |
 | 三跳查询 | 1k | 不可用 | — | — | ≤ 50ms |
 | 传播（全图） | 1k | 不可用 | — | — | ≤ 200ms |
-| 最小核抽取 | 1k | 不可用 | — | — | ≤ 1s（3.10.x） |
+| 最小核抽取 | 1k | 不可用 | — | — | ≤ 1s（3.9.7） |
 | 内存峰值 | 10k | 无上界 | 记录 | ≤ 200MB | ≤ 200MB |
 
 **2026-12-06 场景变更：「单文件增量」→「单块增量」（已拍板，`docs/DECISIONS-3.8.md` §9.2 第 1 条）**
@@ -1413,7 +1413,7 @@ missing 现场派生 186.5ms；812 节点，455.4ms、38.1ms、402.8ms。fresh �
 
 ### 13.2 Yuan
 
-| 场景 | 规模 | 现在 | 3.8 | 3.9 / 3.10 |
+| 场景 | 规模 | 现在 | 3.8 | 3.9.7（含原 3.10） |
 |---|---|---|---|---|
 | 工作区图冷重建 | 3 口袋 / 1k 节点 | 按签名增量 | ≤ 400ms | ≤ 400ms |
 | 工作区图冷重建 | 10 口袋 / 5k 节点 | 按签名增量 | 记录基准 | ≤ 2s |
@@ -1509,7 +1509,7 @@ missing 现场派生 186.5ms；812 节点，455.4ms、38.1ms、402.8ms。fresh �
 |---|---|---|
 | 3.6 | 可信上下文 + 节点图与时间（Node Graph v1/v2） | 2026-12-04 发布 GitHub Releases；npm 未发布 |
 | 3.7 | 影响分析与项目规则（Node Graph v3） | 实现与检查完成；567 项测试通过；GitHub Release 修订中；三个真实方案 gate 由维护者豁免，仍记为未满足 |
-| 原 4.0 | 因果推演与治理 | 已并入 3.7；推演部分由 3.10 继续 |
+| 原 4.0 | 因果推演与治理 | 已并入 3.7；推演部分已并入 3.9.7 |
 
 3.7 遗留问题：当前仓库 Pocket 没有 claim-bearing memory，`preflight` 返回 `ASK / MISSING_EVIDENCE`。3.8 不改变这个判定。
 
@@ -1548,9 +1548,9 @@ missing 现场派生 186.5ms；812 节点，455.4ms、38.1ms、402.8ms。fresh �
 | 3.9 | Quan | `graph deps-of / evidence-for / claims-by-file / tests-for-claim / active-at / conflicts / orphans / path`；`graph query --ir <file>` | action，不新增工具名 |
 | 3.9 | Yuan | 上述五个的 `--workspace` 形式；`graph link --type same-claim｜supersedes-across｜refutes-across` | action + flag |
 | 3.9 | Xi | `graph --from <node>` | flag |
-| 3.10 | Quan | `graph belief`、`graph dedupe`、`graph drift`；`scenario --mutate <file>`（可重复） | action + flag |
-| 3.10 | Yuan | `scenario --workspace`；`audit --drift`、`audit --conflicts` | flag |
-| 3.10.x | Quan | `graph check --core`、`graph why-not` | action |
+| 3.9.7（原 3.10） | Quan | `graph belief`、`graph dedupe`、`graph drift`、`graph what-changed`；`scenario --mutate <file>`（可重复） | action + flag |
+| 3.9.7（原 3.10） | Yuan | `scenario --workspace`；`audit --drift`、`audit --conflicts` | flag |
+| 3.9.7（原 3.10.x） | Quan | `graph check --core`、`graph why-not` | action |
 | 3.11 | Quan | `graph symbol`、`graph test-select`；`providers/` 目录 | action + 目录约定 |
 | 3.11 | Yuan | `graph test-select --workspace`；`providers/` 下的工作区级 provider | flag + 目录约定 |
 | 3.12（候选） | Quan / Yuan | `graph merge`、`proof export/verify`、`graph federate` | 新命令组，对称新增 MCP 工具 |

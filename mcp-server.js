@@ -558,10 +558,24 @@ const TOOLS = [
           type: 'string',
           enum: ['view', 'rebuild', 'verify', 'show', 'path', 'impact', 'timeline', 'diff', 'lint', 'stats', 'merkle',
             'relations',
-            'deps-of', 'evidence-for', 'claims-by-file', 'tests-for-claim', 'active-at', 'conflicts', 'orphans'],
-          description: 'Legacy view/rebuild/verify and graph v2 show/path/impact/timeline/diff/lint queries; relations derives 3.9 relation-source/v1 file relations (affects/tests/depends-on, weak basis only proposed); deps-of/evidence-for/claims-by-file/tests-for-claim/active-at/conflicts/orphans run the 3.9 Query IR named queries (full-scan-reference truth path); all query actions share the CLI layer.',
+            'deps-of', 'evidence-for', 'claims-by-file', 'tests-for-claim', 'active-at', 'conflicts', 'orphans',
+            'belief', 'drift', 'dedupe', 'check', 'why-not', 'what-changed'],
+          description: 'Legacy view/rebuild/verify and graph v2 show/path/impact/timeline/diff/lint queries; relations derives 3.9 relation-source/v1 file relations (affects/tests/depends-on, weak basis only proposed); deps-of/evidence-for/claims-by-file/tests-for-claim/active-at/conflicts/orphans run the 3.9 Query IR named queries (full-scan-reference truth path); 3.10 adds belief (propagated evidence strength, belief/v1), drift (read-only lifecycle drift, memory-lifecycle/v1), dedupe (deterministic merge/downgrade/conflict proposals), check (invariant check with optional minimal core), why-not (minimal removal set for a target verdict), what-changed (attribute differences between two capsules, lifecycle views or contract documents).',
           default: 'view',
         },
+        whatChangedBefore: { type: 'object', description: 'what-changed only — first document (capsule / memory-lifecycle / contract)' },
+        whatChangedAfter: { type: 'object', description: 'what-changed only — second document' },
+        whatChangedBeforePath: { type: 'string', description: 'what-changed only — path to the first JSON document' },
+        whatChangedAfterPath: { type: 'string', description: 'what-changed only — path to the second JSON document' },
+        relations: { type: 'array', description: 'drift only — explicit relation entries [{status:"stale"|"retracted", from, to, reason}] to flag relation-stale drift' },
+        maxIndependent: { type: 'number', description: 'belief only — cap on node-disjoint supporting paths (default 3)' },
+        baseline: { type: 'object', description: 'drift only — explicit baseline (sourceHashes / view / capsule) to compare against' },
+        baselinePath: { type: 'string', description: 'drift only — path to a baseline JSON file' },
+        invariants: { type: 'array', description: 'check only — inline invariants array [{id, formula}] (default: built-in DEFAULT_INVARIANTS)' },
+        invariantsPath: { type: 'string', description: 'check only — path to a JSON invariants file' },
+        core: { type: 'boolean', description: 'check only — compute a minimal counterexample core for violated invariants (CLI: --core)', default: false },
+        claim: { type: 'string', description: 'why-not only — claim id or selector' },
+        targetVerdict: { type: 'string', description: 'why-not only — desired derived verdict (e.g. supported, unsupported, disputed)' },
         relationType: {
           type: 'string',
           enum: ['documents', 'tests', 'configures', 'generated-from', 'depends-on', 'affects', 'owns'],
@@ -650,6 +664,18 @@ const TOOLS = [
         depth: { type: 'number', default: 3 },
         maxNodes: { type: 'number', default: 100 },
         maxVisited: { type: 'number', default: 1000 },
+        overlay: {
+          type: 'object',
+          description: '3.10 Overlay mode (scenario-overlay/v1): mutations over the baseline graph; returns capsule-diff/v1 + belief delta per overlay, read-only and hypothetical',
+        },
+        overlays: {
+          type: 'array',
+          description: '3.10 Overlay mode — multiple overlay objects, each evaluated as a branch',
+        },
+        overlayPath: {
+          type: 'string',
+          description: '3.10 Overlay mode — path to an overlay JSON file (or array of overlays)',
+        },
       },
     },
   },
@@ -671,6 +697,22 @@ const TOOLS = [
         now: {
           type: 'string',
           description: 'Fixed createdAt for reproducible proposals',
+        },
+        outcome: {
+          type: 'object',
+          description: '3.10 Task Outcome (task-outcome/v1) — produces task feedback + a maintenance proposal; never writes memory',
+        },
+        outcomePath: {
+          type: 'string',
+          description: 'Path to a task-outcome JSON file',
+        },
+        capsule: {
+          type: 'object',
+          description: 'The context capsule (context-capsule/v1) the task was served with (required with outcome)',
+        },
+        capsulePath: {
+          type: 'string',
+          description: 'Path to a capsule JSON file',
         },
       },
     },
@@ -2406,8 +2448,96 @@ function toolPolicy(args) {
   };
 }
 
+function runOverlayScenario(pocketDir, task, overlays) {
+  const libDir = path.join(__dirname, 'lib');
+  const overlayMod = require(path.join(libDir, 'scenario-overlay'));
+  const capsuleDiff = require(path.join(libDir, 'capsule-diff'));
+  const capsuleMod = require(path.join(libDir, 'context-capsule'));
+  const beliefMod = require(path.join(libDir, 'belief'));
+  const snapshot = require(path.join(libDir, 'memory-snapshot')).createSnapshot(pocketDir);
+  const provider = (dir, query, opts) => buildContextPack(dir, query, opts);
+  const baseCapsule = capsuleMod.buildCapsule(pocketDir, task, { snapshot, backgroundProvider: provider });
+  const baseBelief = beliefMod.computeBelief(snapshot.nodeGraph);
+  const before = new Map();
+  for (const claim of baseBelief.claims || []) before.set(claim.id, claim);
+  const branches = [];
+  for (let index = 0; index < overlays.length; index++) {
+    const overlay = overlayMod.normalizeOverlayDocument(overlays[index]);
+    const errors = overlayMod.validateOverlay(overlay);
+    if (errors.length > 0) {
+      return { ok: false, action: 'scenario-overlay', code: errors[0].code, error: errors.map((entry) => entry.code + ': ' + entry.message).join('; ') };
+    }
+    const compiled = capsuleDiff.compileCapsuleForOverlay(pocketDir, task, overlay, { snapshot, backgroundProvider: provider });
+    const diff = capsuleDiff.diffCapsules(baseCapsule, compiled.capsule, { overlay, graph: snapshot.nodeGraph });
+    const candidateBelief = beliefMod.computeBelief(compiled.graph);
+    const changes = [];
+    for (const claim of candidateBelief.claims || []) {
+      const prev = before.get(claim.id);
+      if (!prev || prev.derivedStatus !== claim.derivedStatus || prev.bestPathStrength !== claim.bestPathStrength || prev.independentSupportCount !== claim.independentSupportCount) {
+        changes.push({
+          id: claim.id, label: claim.label,
+          before: prev ? prev.derivedStatus : null, after: claim.derivedStatus,
+          beforeStrength: prev ? prev.bestPathStrength : null, afterStrength: claim.bestPathStrength,
+        });
+      }
+    }
+    branches.push({
+      id: overlay.id || ('overlay-' + (index + 1)),
+      overlay,
+      capsule: compiled.capsule,
+      diff,
+      beliefDelta: { baseCounts: baseBelief.counts || null, candidateCounts: candidateBelief.counts || null, changes },
+    });
+  }
+  return {
+    ok: true,
+    action: 'scenario-overlay',
+    schema: 'scenario-overlay-result/v1',
+    hypothetical: true,
+    readOnly: true,
+    task,
+    base: {
+      sourceSnapshotHash: baseCapsule.snapshot && baseCapsule.snapshot.sourceSnapshotHash || null,
+      complete: !!baseCapsule.complete,
+      counts: {
+        hardConstraints: (baseCapsule.hardConstraints || []).length,
+        directEvidence: (baseCapsule.directEvidence || []).length,
+        decisions: (baseCapsule.decisions || []).length,
+        testsAndFiles: (baseCapsule.testsAndFiles || []).length,
+        conflicts: (baseCapsule.conflicts || []).length,
+        gaps: (baseCapsule.gaps || []).length,
+      },
+    },
+    branches,
+  };
+}
+
 function toolScenario(args) {
   const pocketDir = getPocketDir();
+  const overlays = [];
+  if (Array.isArray(args.overlays)) overlays.push(...args.overlays);
+  if (args.overlay && typeof args.overlay === 'object') overlays.push(args.overlay);
+  if (args.overlayPath) {
+    try {
+      const raw = JSON.parse(fs.readFileSync(path.resolve(String(args.overlayPath)), 'utf8'));
+      if (Array.isArray(raw)) overlays.push(...raw); else overlays.push(raw);
+    } catch (error) {
+      return { content: [{ type: 'text', text: JSON.stringify({ ok: false, action: 'scenario-overlay', code: 'INVALID_OVERLAY_FILE', error: error.message }, null, 2) }], isError: true };
+    }
+  }
+  if (!args.scenario && !args.scenarioPath && overlays.length > 0) {
+    const task = args.task !== undefined && args.task !== null ? String(args.task) : '';
+    if (!task.trim()) {
+      return { content: [{ type: 'text', text: JSON.stringify({ ok: false, action: 'scenario-overlay', code: 'USAGE', error: 'task is required with overlay' }, null, 2) }], isError: true };
+    }
+    let payload;
+    try {
+      payload = runOverlayScenario(pocketDir, task, overlays);
+    } catch (error) {
+      payload = { ok: false, action: 'scenario-overlay', code: error.code || 'OVERLAY_ERROR', error: error.message };
+    }
+    return { content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }], isError: payload.ok === false };
+  }
   const source = args.scenario || args.scenarioPath;
   if (!source) {
     return { content: [{ type: 'text', text: '❌ Error: pass scenario (object) or scenarioPath (file).' }], isError: true };
@@ -2423,6 +2553,51 @@ function toolScenario(args) {
 
 function toolMemoryDiagnostics(args) {
   const pocketDir = getPocketDir();
+  if (args.outcome || args.outcomePath) {
+    let payload;
+    try {
+      const libDir = path.join(__dirname, 'lib');
+      const outcomeMod = require(path.join(libDir, 'task-outcome'));
+      const outcomeDoc = args.outcome || JSON.parse(fs.readFileSync(path.resolve(String(args.outcomePath)), 'utf8'));
+      const errors = outcomeMod.validateOutcome(outcomeDoc);
+      if (errors.length > 0) {
+        payload = { ok: false, action: 'outcome', code: errors[0].code, errors, error: errors.map((entry) => entry.code + ': ' + entry.message).join('; ') };
+      } else {
+        const capsuleDoc = args.capsule || (args.capsulePath ? JSON.parse(fs.readFileSync(path.resolve(String(args.capsulePath)), 'utf8')) : null);
+        if (!capsuleDoc || typeof capsuleDoc !== 'object' || Array.isArray(capsuleDoc)) {
+          payload = { ok: false, action: 'outcome', code: 'USAGE', error: 'capsule object or capsulePath is required with outcome' };
+        } else {
+          const feedback = outcomeMod.analyzeOutcome(outcomeDoc, { capsule: capsuleDoc, projectRoot: path.dirname(path.resolve(pocketDir)) });
+          const { snapshotId } = require(path.join(libDir, 'memory-snapshot')).snapshotIdentity(pocketDir);
+          const proposal = outcomeMod.generateProposal(outcomeDoc, feedback, { snapshotId });
+          payload = { ok: true, action: 'outcome', writePolicy: 'propose-only', feedback, proposal };
+          if (args.propose) {
+            try {
+              const converted = outcomeMod.proposalToChangeSet(pocketDir, proposal);
+              payload.converted = converted.ok;
+              if (converted.ok) {
+                payload.changeSet = converted.changeSet;
+                payload.applied = converted.applied;
+                payload.skipped = converted.skipped;
+                if (args.out) {
+                  fs.writeFileSync(path.resolve(String(args.out)), JSON.stringify(converted.changeSet, null, 2) + '\n', 'utf-8');
+                  payload.out = path.resolve(String(args.out));
+                }
+              } else {
+                payload.conversionCode = converted.code;
+                payload.skipped = converted.skipped || [];
+              }
+            } catch (error) {
+              payload.convertError = { code: error.code || 'CHANGESET_FAILED', message: error.message };
+            }
+          }
+        }
+      }
+    } catch (error) {
+      payload = { ok: false, action: 'outcome', code: error.code || 'OUTCOME_FAILED', error: error.message };
+    }
+    return { content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }], isError: payload.ok === false };
+  }
   const result = args.propose
     ? memoryDiagnostics.propose(pocketDir, { now: args.now })
     : memoryDiagnostics.scan(pocketDir);
@@ -2487,6 +2662,56 @@ function toolGraph(args) {
     else if (action === 'diff') query = graphQuery.diffContract(args.contractA, args.contractB);
     else query = graphQuery.lint(pocketDir, { graph });
     return { content: [{ type: 'text', text: JSON.stringify(query, null, 2) }], isError: query.ok === false };
+  }
+  if (['belief', 'drift', 'dedupe', 'check', 'why-not', 'what-changed'].includes(action)) {
+    let payload;
+    try {
+      const libDir = path.join(__dirname, 'lib');
+      const loadGraph = () => require(path.join(libDir, 'graph-store-bridge')).loadGraph(pocketDir).graph;
+      if (action === 'what-changed') {
+        let before = args.whatChangedBefore || args.before;
+        let after = args.whatChangedAfter || args.after;
+        if (!before && args.whatChangedBeforePath) before = JSON.parse(fs.readFileSync(path.resolve(String(args.whatChangedBeforePath)), 'utf8'));
+        if (!after && args.whatChangedAfterPath) after = JSON.parse(fs.readFileSync(path.resolve(String(args.whatChangedAfterPath)), 'utf8'));
+        if (!before || !after) { const e = new Error('what-changed needs before/after documents or beforePath/afterPath'); e.code = 'USAGE'; throw e; }
+        payload = Object.assign({ ok: true, action }, require(path.join(libDir, 'capsule-diff')).whatChanged(before, after));
+      } else if (action === 'belief') {
+        const options = { graph: loadGraph() };
+        if (args.maxIndependent !== undefined) options.maxIndependent = args.maxIndependent;
+        payload = Object.assign({ ok: true, action }, require(path.join(libDir, 'belief')).beliefForPocket(pocketDir, options));
+      } else if (action === 'drift') {
+        const options = {};
+        if (args.asOf !== undefined) options.asOf = args.asOf;
+        let baseline = args.baseline;
+        if (!baseline && args.baselinePath) baseline = JSON.parse(fs.readFileSync(path.resolve(String(args.baselinePath)), 'utf8'));
+        if (baseline) options.baseline = baseline;
+        if (Array.isArray(args.relations)) options.relations = args.relations;
+        payload = Object.assign({ ok: true, action }, require(path.join(libDir, 'memory-lifecycle')).buildLifecycleView(pocketDir, options));
+      } else if (action === 'dedupe') {
+        payload = Object.assign({ ok: true, action }, require(path.join(libDir, 'dedupe')).dedupeForPocket(pocketDir, { graph: loadGraph() }));
+      } else if (action === 'check') {
+        const invariantCheck = require(path.join(libDir, 'invariant-check'));
+        let invariants = invariantCheck.DEFAULT_INVARIANTS;
+        if (Array.isArray(args.invariants)) invariants = args.invariants;
+        else if (args.invariantsPath) {
+          const doc = JSON.parse(fs.readFileSync(path.resolve(String(args.invariantsPath)), 'utf8'));
+          invariants = Array.isArray(doc) ? doc : (doc && doc.invariants);
+          if (!Array.isArray(invariants)) { const e = new Error('invariants file must be an array or { invariants: [...] }'); e.code = 'INVALID_INVARIANTS_FILE'; throw e; }
+        }
+        const options = { withCore: args.core === true };
+        if (args.maxNodes !== undefined) options.maxNodes = args.maxNodes;
+        const outcome = invariantCheck.checkInvariants(loadGraph(), invariants, options);
+        payload = Object.assign({ ok: outcome.satisfied, action, source: args.invariantsPath ? path.resolve(String(args.invariantsPath)) : (Array.isArray(args.invariants) ? 'inline' : 'default') }, outcome);
+      } else {
+        const selector = args.claim || args.nodeId || args.target;
+        const targetVerdict = args.targetVerdict || args.verdict;
+        if (!selector || !targetVerdict) { const e = new Error('why-not needs claim (selector) and targetVerdict'); e.code = 'USAGE'; throw e; }
+        payload = Object.assign({ ok: true, action }, require(path.join(libDir, 'invariant-check')).whyNot(loadGraph(), String(selector), String(targetVerdict)));
+      }
+    } catch (error) {
+      payload = { ok: false, action, code: error.code || 'GRAPH_310_FAILED', error: error.message };
+    }
+    return { content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }], isError: payload.ok === false };
   }
   if (action === 'relations') {
     const filters = {};

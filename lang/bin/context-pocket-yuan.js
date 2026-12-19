@@ -823,6 +823,265 @@ function cmdRecap(options) {
   process.stdout.write('\n' + result.content + '\n');
 }
 
+// 3.10：工作区级 Scenario Overlay（分域传播：每个口袋独立编译、叠加、diff，互不传播）
+function overlaySpecsFrom(value, fallbackId) {
+  if (value === undefined || value === null) return [{ id: fallbackId, mutations: [] }];
+  if (Array.isArray(value)) {
+    if (value.length === 0) return [{ id: fallbackId, mutations: [] }];
+    if (value.every((entry) => entry && typeof entry === 'object' && typeof entry.op === 'string')) {
+      return [{ id: fallbackId, mutations: value }];
+    }
+    return value.map((entry, index) => {
+      const spec = overlaySpecsFrom(entry, fallbackId + '-' + (index + 1));
+      if (spec.length !== 1) throw new Error('workspace overlay pocket entry must be an overlay object or mutation array');
+      return spec[0];
+    });
+  }
+  if (typeof value === 'object') {
+    if (Array.isArray(value.mutations)) return [value];
+    if (typeof value.op === 'string') return [{ id: value.id || fallbackId, mutations: [value] }];
+  }
+  throw new Error('workspace overlay pocket entry must be an overlay object or mutation array');
+}
+
+function parseEndpointSpec(raw, pocketNames) {
+  const text = String(raw === undefined || raw === null ? '' : raw).trim();
+  if (!text) throw new Error('workspace overlay relation endpoints must be non-empty strings');
+  const colon = text.indexOf(':');
+  if (colon > 0 && pocketNames.has(text.slice(0, colon))) {
+    return { pocket: text.slice(0, colon), nodeId: text.slice(colon + 1) };
+  }
+  return { pocket: null, nodeId: text };
+}
+
+/**
+ * scenario --task "..." --mutate <overlay.json> [--mutate ...] [--json]（Yuan 工作区）
+ * - 普通 overlay：对每个口袋分别原样施加（分域，互不传播）；
+ * - workspace-overlay/v1：{ pockets: { api: overlay|overlay[]|mutations, web: ... }, relations: [{from,to,status}] }
+ *   可对不同口袋施加不同变异，并以 stale/retracted 模拟跨口袋关系（只读，不写关系源/账本）。
+ */
+function cmdScenarioWorkspace(options) {
+  const root = workspaceRootFor(options);
+  const task = options.task;
+  if (!task || task === true) { fail(options, 'scenario needs --task "..."'); return; }
+  const mutations = Array.isArray(options.mutate)
+    ? options.mutate
+    : (options.mutate && options.mutate !== true ? [String(options.mutate)] : []);
+  if (mutations.length === 0) { fail(options, 'scenario needs --mutate <overlay.json>'); return; }
+  let listed = listPockets(root).pockets.filter((pocket) => pocket.ok);
+  if (options.pockets) {
+    const wanted = new Set(String(options.pockets).split(',').map((name) => name.trim()).filter(Boolean));
+    listed = listed.filter((pocket) => wanted.has(pocket.name));
+  }
+  const pocketNames = new Set(listed.map((pocket) => pocket.name));
+  const parsedFiles = [];
+  for (const file of mutations) {
+    let doc;
+    try {
+      doc = JSON.parse(fs.readFileSync(path.resolve(String(file)), 'utf8'));
+    } catch (error) {
+      fail(options, 'cannot read overlay ' + file + ': ' + error.message);
+      return;
+    }
+    parsedFiles.push({ file, doc });
+  }
+  let workspaceRelations = [];
+  const perPocketOverlays = new Map(listed.map((pocket) => [pocket.name, []]));
+  for (const { file, doc } of parsedFiles) {
+    const workspaceDoc = doc && typeof doc === 'object' && !Array.isArray(doc) &&
+      (doc.schema === 'workspace-overlay/v1' || (doc.pockets && typeof doc.pockets === 'object' && !Array.isArray(doc.pockets)));
+    if (!workspaceDoc) {
+      for (const pocket of listed) perPocketOverlays.get(pocket.name).push({ kind: 'file', file: path.resolve(String(file)) });
+      continue;
+    }
+    if (doc.relations !== undefined) {
+      if (!Array.isArray(doc.relations)) { fail(options, 'workspace overlay relations must be an array'); return; }
+      try {
+        for (const relation of doc.relations) {
+          if (!relation || typeof relation !== 'object' || (relation.status !== 'stale' && relation.status !== 'retracted')) {
+            throw new Error('every workspace relation must be {from,to,status:"stale"|"retracted"}');
+          }
+          workspaceRelations.push({
+            id: relation.id || null,
+            from: parseEndpointSpec(relation.from, pocketNames),
+            to: parseEndpointSpec(relation.to, pocketNames),
+            status: relation.status,
+            reason: relation.reason || null,
+          });
+        }
+      } catch (error) {
+        fail(options, 'INVALID_WORKSPACE_OVERLAY: ' + error.message);
+        return;
+      }
+    }
+    const pocketsDoc = doc.pockets && typeof doc.pockets === 'object' && !Array.isArray(doc.pockets) ? doc.pockets : {};
+    for (const pocket of listed) {
+      let specs;
+      try {
+        if (Object.prototype.hasOwnProperty.call(pocketsDoc, pocket.name)) {
+          specs = overlaySpecsFrom(pocketsDoc[pocket.name], 'ws-' + pocket.name);
+        } else if (Object.prototype.hasOwnProperty.call(doc, 'default')) {
+          specs = overlaySpecsFrom(doc.default, 'ws-default');
+        } else {
+          specs = [{ id: 'baseline', mutations: [] }];
+        }
+      } catch (error) {
+        fail(options, 'INVALID_WORKSPACE_OVERLAY: ' + pocket.name + ': ' + error.message);
+        return;
+      }
+      for (const spec of specs) perPocketOverlays.get(pocket.name).push({ kind: 'inline', spec });
+    }
+  }
+  const childProcess = require('child_process');
+  const os = require('os');
+  const cli = path.join(__dirname, 'quan-pocket.js');
+  const snapshotMod = require('../lib/memory-snapshot');
+  const merkle = require('../lib/merkle');
+  const lifecycle = require('../lib/memory-lifecycle');
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-yuan-ws-'));
+  const fingerprintOf = (pocketDir) => {
+    const snapshot = snapshotMod.createSnapshot(pocketDir);
+    return {
+      graphRoot: merkle.graphRootOf(snapshot.nodeGraph).root,
+      snapshotId: snapshot.snapshotId || (snapshot.identity && snapshot.identity.snapshotId) || null,
+    };
+  };
+  let results;
+  try {
+    results = listed.map((pocket) => {
+      const before = fingerprintOf(pocket.pocketDir);
+      const entries = perPocketOverlays.get(pocket.name) || [];
+      const overlayFiles = [];
+      for (let i = 0; i < entries.length; i++) {
+        const entry = entries[i];
+        if (entry.kind === 'file') {
+          overlayFiles.push(entry.file);
+        } else {
+          const tempFile = path.join(tempDir, pocket.name + '-' + i + '.json');
+          fs.writeFileSync(tempFile, JSON.stringify(Object.assign({ schema: 'scenario-overlay/v1' }, entry.spec)), 'utf8');
+          overlayFiles.push(tempFile);
+        }
+      }
+      if (overlayFiles.length === 0) {
+        const tempFile = path.join(tempDir, pocket.name + '-baseline.json');
+        fs.writeFileSync(tempFile, JSON.stringify({ schema: 'scenario-overlay/v1', id: 'baseline', mutations: [] }), 'utf8');
+        overlayFiles.push(tempFile);
+      }
+      const args = [cli, 'scenario', '--task', String(task), '--json'];
+      for (const file of overlayFiles) args.push('--mutate', file);
+      args.push('--dir', pocket.projectRoot);
+      const spawned = childProcess.spawnSync(process.execPath, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+      let parsed = null;
+      const stdout = String(spawned.stdout || '').trim();
+      if (stdout) {
+        try { parsed = JSON.parse(stdout.split('\n').pop()); } catch (_) { parsed = null; }
+      }
+      if (!parsed) parsed = { ok: false, action: 'scenario-overlay', error: String(spawned.stderr || stdout || 'no output').trim() };
+      const after = fingerprintOf(pocket.pocketDir);
+      const localRelations = [];
+      for (const relation of workspaceRelations) {
+        const fromLocal = relation.from.pocket === pocket.name ? relation.from.nodeId : (relation.from.pocket === null ? relation.from.nodeId : null);
+        const toLocal = relation.to.pocket === pocket.name ? relation.to.nodeId : (relation.to.pocket === null ? relation.to.nodeId : null);
+        if (!fromLocal && !toLocal) continue;
+        const fromLabel = (relation.from.pocket ? relation.from.pocket + ':' : '') + relation.from.nodeId;
+        const toLabel = (relation.to.pocket ? relation.to.pocket + ':' : '') + relation.to.nodeId;
+        localRelations.push({
+          status: relation.status,
+          from: fromLocal,
+          to: toLocal,
+          reason: (relation.id ? relation.id + ' ' : '') + fromLabel + ' ↔ ' + toLabel + ' simulated ' + relation.status +
+            (relation.reason ? ' · ' + relation.reason : ''),
+        });
+      }
+      let relationDrift = [];
+      let relationDriftError = null;
+      if (localRelations.length > 0) {
+        try {
+          const view = lifecycle.buildLifecycleView(pocket.pocketDir, { relations: localRelations });
+          relationDrift = (view.items || [])
+            .filter((item) => (item.drift || []).some((entry) => entry.code === 'relation-stale'))
+            .map((item) => ({
+              id: item.id,
+              label: item.label,
+              status: item.status,
+              drift: (item.drift || []).filter((entry) => entry.code === 'relation-stale'),
+            }));
+        } catch (error) {
+          relationDriftError = error.message;
+        }
+      }
+      return {
+        pocket: pocket.name,
+        ok: parsed.ok === true,
+        result: parsed,
+        realGraph: {
+          rootBefore: before.graphRoot,
+          rootAfter: after.graphRoot,
+          snapshotBefore: before.snapshotId,
+          snapshotAfter: after.snapshotId,
+          unchanged: before.graphRoot === after.graphRoot && before.snapshotId === after.snapshotId,
+        },
+        relationEffects: {
+          simulated: localRelations.length,
+          drifted: relationDrift,
+          ...(relationDriftError ? { error: relationDriftError } : {}),
+        },
+      };
+    });
+  } finally {
+    try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch (_) { /* best-effort temp cleanup */ }
+  }
+  const ok = results.every((entry) => entry.ok && entry.realGraph.unchanged);
+  const simulatedRelations = workspaceRelations.map((relation) => ({
+    id: relation.id,
+    from: (relation.from.pocket ? relation.from.pocket + ':' : '') + relation.from.nodeId,
+    to: (relation.to.pocket ? relation.to.pocket + ':' : '') + relation.to.nodeId,
+    status: relation.status,
+    reason: relation.reason,
+  }));
+  const payload = {
+    ok,
+    action: 'scenario-workspace',
+    schema: 'workspace-scenario-overlay/v1',
+    hypothetical: true,
+    readOnly: true,
+    domainIsolated: true,
+    note: 'Each pocket is compiled, overlaid and diffed independently (分域传播); per-pocket overlays and simulated stale/retracted cross-pocket relations never propagate evidence strength and write nothing.',
+    task: String(task),
+    relations: simulatedRelations,
+    pockets: results,
+  };
+  if (options.json) { emitJson(payload, ok ? 0 : 1); return; }
+  process.stdout.write('\n  ContextPocket Yuan · Scenario Overlay (workspace · hypothetical · read-only)\n');
+  process.stdout.write('  task: ' + payload.task + '\n\n');
+  for (const relation of simulatedRelations) {
+    process.stdout.write('  relation (simulated ' + relation.status + '): ' + relation.from + ' ↔ ' + relation.to + '\n');
+  }
+  if (simulatedRelations.length > 0) process.stdout.write('\n');
+  for (const entry of results) {
+    process.stdout.write('  ▸ ' + entry.pocket + (entry.ok ? '' : ' · FAILED') +
+      ' · graph root unchanged ' + entry.realGraph.unchanged + '\n');
+    if (!entry.ok) {
+      process.stdout.write('    ' + (entry.result.error || 'unknown error') + '\n\n');
+      continue;
+    }
+    for (const branch of entry.result.branches || []) {
+      const diff = branch.diff;
+      const beliefChanges = (branch.beliefDelta && branch.beliefDelta.changes) || [];
+      process.stdout.write('    ' + branch.id + ' · capsule-diff +' + diff.added.length + ' −' + diff.removed.length +
+        ' ~' + diff.changed.length + ' · hidden constraints ' + diff.constraintChanges.hidden +
+        ' · belief changes ' + beliefChanges.length + '\n');
+    }
+    if (entry.relationEffects && entry.relationEffects.simulated > 0) {
+      process.stdout.write('    relation-stale drifts: ' + entry.relationEffects.drifted.length + '\n');
+      for (const item of entry.relationEffects.drifted) {
+        process.stdout.write('      ' + item.id + ' ' + (item.label || '') + '\n');
+      }
+    }
+    process.stdout.write('\n');
+  }
+}
+
 function cmdAudit(options) {
   const root = workspaceRootFor(options);
   const result = auditWorkspace(root, {
@@ -831,6 +1090,9 @@ function cmdAudit(options) {
     fromDate: options.from,
     toDate: options.to,
     pockets: options.pockets,
+    drift: !!options.drift,
+    conflicts: !!options.conflicts,
+    asOf: options['as-of'],
   });
   if (options.json) { emitJson(result, result.ok ? 0 : 1); return; }
   process.stdout.write('\n' + result.content + '\n');
@@ -1124,6 +1386,7 @@ function main() {
     if (command === 'context') { cmdContext(options); return; }
     if (command === 'recap') { cmdRecap(options); return; }
     if (command === 'audit') { cmdAudit(options); return; }
+    if (command === 'scenario') { cmdScenarioWorkspace(options); return; }
     if (command === 'review') { cmdReview(options); return; }
     if (command === 'decay') { cmdDecay(options); return; }
     if (command === 'forget') { cmdForget(options); return; }

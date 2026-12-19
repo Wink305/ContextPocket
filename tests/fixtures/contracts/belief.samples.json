@@ -1,0 +1,531 @@
+{
+  "valid": [
+    {
+      "name": "derived belief view",
+      "doc": {
+        "schema": "belief/v1",
+        "derived": true,
+        "derivedBy": "belief/v1",
+        "readOnly": true,
+        "rounds": 2,
+        "converged": true,
+        "capped": false,
+        "perRound": [
+          {
+            "changed": 4
+          },
+          {
+            "changed": 0
+          }
+        ],
+        "maxIndependent": 3,
+        "counts": {
+          "claims": 4,
+          "verified": 0,
+          "strong": 3,
+          "weak": 1,
+          "inferred": 0,
+          "disputed": 0,
+          "refuted": 0,
+          "unsupported": 0
+        },
+        "claims": [
+          {
+            "id": "claim:1b21a8230e90e955177b",
+            "label": "要不要一起改 src/b.ts",
+            "declaredStatus": "uncertain",
+            "declaredStrength": "weak",
+            "derived": true,
+            "derivedBy": "belief/v1",
+            "derivedStatus": "weak",
+            "bestPathStrength": "weak",
+            "independentSupportCount": 2,
+            "bestRefuteStrength": null,
+            "disputedNote": null,
+            "trace": [
+              {
+                "from": "event:T3",
+                "to": "claim:1b21a8230e90e955177b",
+                "edge": "supports",
+                "strength": "weak"
+              }
+            ]
+          },
+          {
+            "id": "claim:76fd94b5598c3eb6c662",
+            "label": "倒排，零依赖",
+            "declaredStatus": "superseded",
+            "declaredStrength": "inferred",
+            "derived": true,
+            "derivedBy": "belief/v1",
+            "derivedStatus": "strong",
+            "bestPathStrength": "strong",
+            "independentSupportCount": 1,
+            "bestRefuteStrength": null,
+            "disputedNote": null,
+            "trace": [
+              {
+                "from": "evidence:file:decisions.md",
+                "to": "claim:76fd94b5598c3eb6c662",
+                "edge": "supports",
+                "strength": "strong"
+              }
+            ]
+          },
+          {
+            "id": "claim:964e0fb07a8611024be1",
+            "label": "用倒排索引",
+            "declaredStatus": "corrected",
+            "declaredStrength": "inferred",
+            "derived": true,
+            "derivedBy": "belief/v1",
+            "derivedStatus": "strong",
+            "bestPathStrength": "strong",
+            "independentSupportCount": 1,
+            "bestRefuteStrength": null,
+            "disputedNote": null,
+            "trace": [
+              {
+                "from": "evidence:file:log.md",
+                "to": "claim:964e0fb07a8611024be1",
+                "edge": "supports",
+                "strength": "strong"
+              }
+            ]
+          },
+          {
+            "id": "claim:b7b2348073d58b2615a8",
+            "label": "图扩展保留倒排",
+            "declaredStatus": "active",
+            "declaredStrength": "strong",
+            "derived": true,
+            "derivedBy": "belief/v1",
+            "derivedStatus": "strong",
+            "bestPathStrength": "strong",
+            "independentSupportCount": 2,
+            "bestRefuteStrength": null,
+            "disputedNote": null,
+            "trace": [
+              {
+                "from": "event:adr:ADR-2",
+                "to": "claim:b7b2348073d58b2615a8",
+                "edge": "supports",
+                "strength": "strong"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "wrong schema",
+      "expect": "SCHEMA",
+      "doc": {
+        "schema": "belief/v0",
+        "derived": true,
+        "derivedBy": "belief/v1",
+        "readOnly": true,
+        "rounds": 2,
+        "converged": true,
+        "capped": false,
+        "perRound": [
+          {
+            "changed": 4
+          },
+          {
+            "changed": 0
+          }
+        ],
+        "maxIndependent": 3,
+        "counts": {
+          "claims": 4,
+          "verified": 0,
+          "strong": 3,
+          "weak": 1,
+          "inferred": 0,
+          "disputed": 0,
+          "refuted": 0,
+          "unsupported": 0
+        },
+        "claims": [
+          {
+            "id": "claim:1b21a8230e90e955177b",
+            "label": "要不要一起改 src/b.ts",
+            "declaredStatus": "uncertain",
+            "declaredStrength": "weak",
+            "derived": true,
+            "derivedBy": "belief/v1",
+            "derivedStatus": "weak",
+            "bestPathStrength": "weak",
+            "independentSupportCount": 2,
+            "bestRefuteStrength": null,
+            "disputedNote": null,
+            "trace": [
+              {
+                "from": "event:T3",
+                "to": "claim:1b21a8230e90e955177b",
+                "edge": "supports",
+                "strength": "weak"
+              }
+            ]
+          },
+          {
+            "id": "claim:76fd94b5598c3eb6c662",
+            "label": "倒排，零依赖",
+            "declaredStatus": "superseded",
+            "declaredStrength": "inferred",
+            "derived": true,
+            "derivedBy": "belief/v1",
+            "derivedStatus": "strong",
+            "bestPathStrength": "strong",
+            "independentSupportCount": 1,
+            "bestRefuteStrength": null,
+            "disputedNote": null,
+            "trace": [
+              {
+                "from": "evidence:file:decisions.md",
+                "to": "claim:76fd94b5598c3eb6c662",
+                "edge": "supports",
+                "strength": "strong"
+              }
+            ]
+          },
+          {
+            "id": "claim:964e0fb07a8611024be1",
+            "label": "用倒排索引",
+            "declaredStatus": "corrected",
+            "declaredStrength": "inferred",
+            "derived": true,
+            "derivedBy": "belief/v1",
+            "derivedStatus": "strong",
+            "bestPathStrength": "strong",
+            "independentSupportCount": 1,
+            "bestRefuteStrength": null,
+            "disputedNote": null,
+            "trace": [
+              {
+                "from": "evidence:file:log.md",
+                "to": "claim:964e0fb07a8611024be1",
+                "edge": "supports",
+                "strength": "strong"
+              }
+            ]
+          },
+          {
+            "id": "claim:b7b2348073d58b2615a8",
+            "label": "图扩展保留倒排",
+            "declaredStatus": "active",
+            "declaredStrength": "strong",
+            "derived": true,
+            "derivedBy": "belief/v1",
+            "derivedStatus": "strong",
+            "bestPathStrength": "strong",
+            "independentSupportCount": 2,
+            "bestRefuteStrength": null,
+            "disputedNote": null,
+            "trace": [
+              {
+                "from": "event:adr:ADR-2",
+                "to": "claim:b7b2348073d58b2615a8",
+                "edge": "supports",
+                "strength": "strong"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "not marked derived",
+      "expect": "DERIVED",
+      "doc": {
+        "schema": "belief/v1",
+        "derived": false,
+        "derivedBy": "belief/v1",
+        "readOnly": true,
+        "rounds": 2,
+        "converged": true,
+        "capped": false,
+        "perRound": [
+          {
+            "changed": 4
+          },
+          {
+            "changed": 0
+          }
+        ],
+        "maxIndependent": 3,
+        "counts": {
+          "claims": 4,
+          "verified": 0,
+          "strong": 3,
+          "weak": 1,
+          "inferred": 0,
+          "disputed": 0,
+          "refuted": 0,
+          "unsupported": 0
+        },
+        "claims": [
+          {
+            "id": "claim:1b21a8230e90e955177b",
+            "label": "要不要一起改 src/b.ts",
+            "declaredStatus": "uncertain",
+            "declaredStrength": "weak",
+            "derived": true,
+            "derivedBy": "belief/v1",
+            "derivedStatus": "weak",
+            "bestPathStrength": "weak",
+            "independentSupportCount": 2,
+            "bestRefuteStrength": null,
+            "disputedNote": null,
+            "trace": [
+              {
+                "from": "event:T3",
+                "to": "claim:1b21a8230e90e955177b",
+                "edge": "supports",
+                "strength": "weak"
+              }
+            ]
+          },
+          {
+            "id": "claim:76fd94b5598c3eb6c662",
+            "label": "倒排，零依赖",
+            "declaredStatus": "superseded",
+            "declaredStrength": "inferred",
+            "derived": true,
+            "derivedBy": "belief/v1",
+            "derivedStatus": "strong",
+            "bestPathStrength": "strong",
+            "independentSupportCount": 1,
+            "bestRefuteStrength": null,
+            "disputedNote": null,
+            "trace": [
+              {
+                "from": "evidence:file:decisions.md",
+                "to": "claim:76fd94b5598c3eb6c662",
+                "edge": "supports",
+                "strength": "strong"
+              }
+            ]
+          },
+          {
+            "id": "claim:964e0fb07a8611024be1",
+            "label": "用倒排索引",
+            "declaredStatus": "corrected",
+            "declaredStrength": "inferred",
+            "derived": true,
+            "derivedBy": "belief/v1",
+            "derivedStatus": "strong",
+            "bestPathStrength": "strong",
+            "independentSupportCount": 1,
+            "bestRefuteStrength": null,
+            "disputedNote": null,
+            "trace": [
+              {
+                "from": "evidence:file:log.md",
+                "to": "claim:964e0fb07a8611024be1",
+                "edge": "supports",
+                "strength": "strong"
+              }
+            ]
+          },
+          {
+            "id": "claim:b7b2348073d58b2615a8",
+            "label": "图扩展保留倒排",
+            "declaredStatus": "active",
+            "declaredStrength": "strong",
+            "derived": true,
+            "derivedBy": "belief/v1",
+            "derivedStatus": "strong",
+            "bestPathStrength": "strong",
+            "independentSupportCount": 2,
+            "bestRefuteStrength": null,
+            "disputedNote": null,
+            "trace": [
+              {
+                "from": "event:adr:ADR-2",
+                "to": "claim:b7b2348073d58b2615a8",
+                "edge": "supports",
+                "strength": "strong"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "missing certificate",
+      "expect": "CERTIFICATE",
+      "doc": {
+        "schema": "belief/v1",
+        "derived": true,
+        "derivedBy": "belief/v1",
+        "readOnly": true,
+        "converged": true,
+        "capped": false,
+        "perRound": [
+          {
+            "changed": 4
+          },
+          {
+            "changed": 0
+          }
+        ],
+        "maxIndependent": 3,
+        "counts": {
+          "claims": 4,
+          "verified": 0,
+          "strong": 3,
+          "weak": 1,
+          "inferred": 0,
+          "disputed": 0,
+          "refuted": 0,
+          "unsupported": 0
+        },
+        "claims": [
+          {
+            "id": "claim:1b21a8230e90e955177b",
+            "label": "要不要一起改 src/b.ts",
+            "declaredStatus": "uncertain",
+            "declaredStrength": "weak",
+            "derived": true,
+            "derivedBy": "belief/v1",
+            "derivedStatus": "weak",
+            "bestPathStrength": "weak",
+            "independentSupportCount": 2,
+            "bestRefuteStrength": null,
+            "disputedNote": null,
+            "trace": [
+              {
+                "from": "event:T3",
+                "to": "claim:1b21a8230e90e955177b",
+                "edge": "supports",
+                "strength": "weak"
+              }
+            ]
+          },
+          {
+            "id": "claim:76fd94b5598c3eb6c662",
+            "label": "倒排，零依赖",
+            "declaredStatus": "superseded",
+            "declaredStrength": "inferred",
+            "derived": true,
+            "derivedBy": "belief/v1",
+            "derivedStatus": "strong",
+            "bestPathStrength": "strong",
+            "independentSupportCount": 1,
+            "bestRefuteStrength": null,
+            "disputedNote": null,
+            "trace": [
+              {
+                "from": "evidence:file:decisions.md",
+                "to": "claim:76fd94b5598c3eb6c662",
+                "edge": "supports",
+                "strength": "strong"
+              }
+            ]
+          },
+          {
+            "id": "claim:964e0fb07a8611024be1",
+            "label": "用倒排索引",
+            "declaredStatus": "corrected",
+            "declaredStrength": "inferred",
+            "derived": true,
+            "derivedBy": "belief/v1",
+            "derivedStatus": "strong",
+            "bestPathStrength": "strong",
+            "independentSupportCount": 1,
+            "bestRefuteStrength": null,
+            "disputedNote": null,
+            "trace": [
+              {
+                "from": "evidence:file:log.md",
+                "to": "claim:964e0fb07a8611024be1",
+                "edge": "supports",
+                "strength": "strong"
+              }
+            ]
+          },
+          {
+            "id": "claim:b7b2348073d58b2615a8",
+            "label": "图扩展保留倒排",
+            "declaredStatus": "active",
+            "declaredStrength": "strong",
+            "derived": true,
+            "derivedBy": "belief/v1",
+            "derivedStatus": "strong",
+            "bestPathStrength": "strong",
+            "independentSupportCount": 2,
+            "bestRefuteStrength": null,
+            "disputedNote": null,
+            "trace": [
+              {
+                "from": "event:adr:ADR-2",
+                "to": "claim:b7b2348073d58b2615a8",
+                "edge": "supports",
+                "strength": "strong"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "claim missing derived flag",
+      "expect": "CLAIM_DERIVED",
+      "doc": {
+        "schema": "belief/v1",
+        "derived": true,
+        "derivedBy": "belief/v1",
+        "readOnly": true,
+        "rounds": 2,
+        "converged": true,
+        "capped": false,
+        "perRound": [
+          {
+            "changed": 4
+          },
+          {
+            "changed": 0
+          }
+        ],
+        "maxIndependent": 3,
+        "counts": {
+          "claims": 4,
+          "verified": 0,
+          "strong": 3,
+          "weak": 1,
+          "inferred": 0,
+          "disputed": 0,
+          "refuted": 0,
+          "unsupported": 0
+        },
+        "claims": [
+          {
+            "id": "claim:1b21a8230e90e955177b",
+            "label": "要不要一起改 src/b.ts",
+            "declaredStatus": "uncertain",
+            "declaredStrength": "weak",
+            "derived": false,
+            "derivedBy": "belief/v1",
+            "derivedStatus": "weak",
+            "bestPathStrength": "weak",
+            "independentSupportCount": 2,
+            "bestRefuteStrength": null,
+            "disputedNote": null,
+            "trace": [
+              {
+                "from": "event:T3",
+                "to": "claim:1b21a8230e90e955177b",
+                "edge": "supports",
+                "strength": "weak"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -275,6 +275,14 @@ const COMMAND_HELP = {
     --from <date>       First date (YYYY-MM-DD)
     --to <date>         Last date (YYYY-MM-DD)
     --pockets <a,b>     Only these pocket names
+    --drift             3.10 read-only lifecycle drift per pocket (memory-lifecycle/v1):
+                        time-expired / explicitly-superseded / source-changed /
+                        source-missing / relation-stale / conflict-unresolved
+    --conflicts         3.10 per-pocket belief conflicts (belief/v1): claims whose
+                        support is contradicted by refutation; each pocket is
+                        derived independently (domain-isolated), cross-pocket
+                        edges are only counted, never propagated
+    --as-of <time>      With --drift: cutoff time
     --dir <path>        Workspace root
     --json              One JSON line on stdout
 `,

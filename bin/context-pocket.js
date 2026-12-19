@@ -125,6 +125,8 @@ const VALUE_OPTIONS = new Set([
   'base-snapshot', 'author', 'plan-id', 'base-snapshot-hash', 'scenario', 'now',
   'since', 'status', 'summary', 'supersedes', 't', 't-a', 't-b', 't-id', 'tags', 'task', 'text', 'title', 'to', 'truncate', 'type', 'uncertain',
   'until', 'user', 'value', 'when', 'gitignore', 'out', 'hard-budget-ratio',
+  'mutate', 'outcome', 'capsule-file', 'baseline', 'max-independent', 'max-paths',
+  'before', 'after', 'relations',
 ]);
 
 // 纯开关型选项：绝不吞掉后面的裸词（旧实现会把 `--quiet rebuild` 里的
@@ -132,7 +134,7 @@ const VALUE_OPTIONS = new Set([
 const BOOL_OPTIONS = new Set([
   'apply-refs', 'apply', 'auto', 'auto-suggest', 'candidates', 'diff', 'drift', 'dry-run', 'force', 'full', 'help', 'h', 'include-archive', 'interactive', 'json', 'list', 'list-only', 'no-conflict-check', 'no-hub', 'no-index', 'semantic',
   'no-diff', 'quiet', 'read', 'rebuild', 'trust', 'check', 'audit', 'verify', 'version', 'v', 'with-context', 'contract', 'capsule',
-  'explain', 'propose', 'strict', 'init',
+  'explain', 'propose', 'strict', 'init', 'core', 'workspace',
 ]);
 
 // 真实存在的两段式命令。只有落在这些组合里的第二个词才当子命令，
@@ -148,7 +150,8 @@ const SUBCOMMANDS_BY_COMMAND = {
   'code-map': ['update'],
   codemap: ['update'],
   graph: ['rebuild', 'verify', 'show', 'path', 'impact', 'timeline', 'diff', 'lint', 'stats', 'merkle',
-    'deps-of', 'evidence-for', 'claims-by-file', 'tests-for-claim', 'active-at', 'conflicts', 'orphans', 'relations'],
+    'deps-of', 'evidence-for', 'claims-by-file', 'tests-for-claim', 'active-at', 'conflicts', 'orphans', 'relations',
+    'belief', 'drift', 'dedupe', 'check', 'why-not', 'what-changed'],
   intent: ['open', 'list', 'close'],
   contract: ['verify'],
 };
@@ -208,7 +211,13 @@ function parseArgs(argv) {
         // 已知值型选项：值本身以 "-" 开头也照收（`--gist -weird`），
         // 只有下一个 token 是"认识的其他选项"时才当作缺省
         if (next !== undefined && !isKnownOption(next)) {
-          result.options[key] = next;
+          // --mutate 可重复（多个 Overlay 文件），其余值型选项保持"后者覆盖"
+          if (key === 'mutate' && result.options[key] !== undefined) {
+            const prev = result.options[key];
+            result.options[key] = Array.isArray(prev) ? prev.concat([next]) : [prev, next];
+          } else {
+            result.options[key] = next;
+          }
           i++;
         } else {
           result.options[key] = true;
@@ -1758,6 +1767,171 @@ function cmdGraph(options, sub, positional) {
     return;
   }
 
+  // ---- graph 3.10：生命周期漂移 / 证据传播 / 去重提案 / 不变量与最小核 / why-not ----
+  if (sub === 'belief') {
+    const loadingGraph = require('../lib/graph-store-bridge').loadGraph(pocketDir).graph;
+    const beliefOptions = { graph: loadingGraph };
+    if (options['max-independent'] !== undefined && options['max-independent'] !== true) {
+      beliefOptions.maxIndependent = intOption(options['max-independent'], 3);
+    }
+    const result = Object.assign({ ok: true, action: 'belief' }, require('../lib/belief').beliefForPocket(pocketDir, beliefOptions));
+    if (options.json) emitJson(result, 0);
+    console.log(JSON.stringify(result, null, 2));
+    return;
+  }
+
+  if (sub === 'what-changed') {
+    const failWC = (code, message) => {
+      if (options.json) emitJson({ ok: false, action: 'what-changed', code, error: message }, 1);
+      console.error(colorize('\n  ❌ Error:', 'red') + ' ' + message + '\n');
+      process.exit(1);
+    };
+    if (!options.before || options.before === true || !options.after || options.after === true) {
+      failWC('USAGE', 'graph what-changed needs --before <file.json> and --after <file.json>');
+    }
+    const readDoc = (file, label) => {
+      try {
+        const doc = JSON.parse(fs.readFileSync(path.resolve(String(file)), 'utf8'));
+        if (!doc || typeof doc !== 'object' || Array.isArray(doc)) failWC('INVALID_' + label + '_FILE', label.toLowerCase() + ' must be a JSON object');
+        return doc;
+      } catch (error) {
+        if (error && error.code && String(error.code).startsWith('INVALID_')) throw error;
+        failWC('INVALID_' + label + '_FILE', 'cannot read ' + label.toLowerCase() + ' ' + file + ': ' + error.message);
+      }
+    };
+    const beforeDoc = readDoc(options.before, 'BEFORE');
+    const afterDoc = readDoc(options.after, 'AFTER');
+    try {
+      const result = require('../lib/capsule-diff').whatChanged(beforeDoc, afterDoc);
+      const payload = Object.assign({ ok: true, action: 'what-changed' }, result);
+      if (options.json) emitJson(payload, 0);
+      console.log(JSON.stringify(payload, null, 2));
+    } catch (error) {
+      failWC(error.code || 'WHAT_CHANGED_FAILED', error.message);
+    }
+    return;
+  }
+
+  if (sub === 'drift') {
+    const driftOptions = {};
+    if (options['as-of'] !== undefined && options['as-of'] !== true) driftOptions.asOf = String(options['as-of']);
+    if (options.relations !== undefined && options.relations !== true) {
+      let relationDoc;
+      try {
+        relationDoc = JSON.parse(fs.readFileSync(path.resolve(String(options.relations)), 'utf8'));
+      } catch (error) {
+        const payload = { ok: false, action: 'drift', code: 'INVALID_RELATIONS_FILE', error: error.message };
+        if (options.json) emitJson(payload, 1);
+        console.error(colorize('\n  ❌ Error:', 'red') + ' ' + error.message + '\n');
+        process.exit(1);
+      }
+      const rawEntries = Array.isArray(relationDoc) ? relationDoc
+        : (relationDoc && Array.isArray(relationDoc.entries) ? relationDoc.entries
+          : (relationDoc && Array.isArray(relationDoc.relations) ? relationDoc.relations : null));
+      if (!rawEntries) {
+        const payload = { ok: false, action: 'drift', code: 'INVALID_RELATIONS_FILE', error: 'expected an array, { entries: [...] } or { relations: [...] }' };
+        if (options.json) emitJson(payload, 1);
+        console.error(colorize('\n  ❌ Error:', 'red') + ' INVALID_RELATIONS_FILE\n');
+        process.exit(1);
+      }
+      driftOptions.relations = rawEntries.map((entry) => {
+        if (!entry || typeof entry !== 'object') return entry;
+        if (entry.stableEndpoints && typeof entry.stableEndpoints === 'object') {
+          return {
+            status: entry.status || entry.sourceStatus || null,
+            from: entry.stableEndpoints.from && entry.stableEndpoints.from.nodeId ? entry.stableEndpoints.from.nodeId : null,
+            to: entry.stableEndpoints.to && entry.stableEndpoints.to.nodeId ? entry.stableEndpoints.to.nodeId : null,
+            reason: entry.staleReason || null,
+          };
+        }
+        const endpoint = (value) => (value && typeof value === 'object' ? (value.nodeId || value.id || null) : value);
+        return {
+          status: entry.status || null,
+          from: endpoint(entry.from),
+          to: endpoint(entry.to),
+          reason: entry.reason || entry.staleReason || null,
+        };
+      });
+    }
+    if (options.baseline !== undefined && options.baseline !== true) {
+      let baselineDoc;
+      try {
+        baselineDoc = JSON.parse(fs.readFileSync(path.resolve(String(options.baseline)), 'utf8'));
+      } catch (error) {
+        const payload = { ok: false, action: 'drift', code: 'INVALID_BASELINE_FILE', error: error.message };
+        if (options.json) emitJson(payload, 1);
+        console.error(colorize('\n  ❌ Error:', 'red') + ' ' + error.message + '\n');
+        process.exit(1);
+      }
+      driftOptions.baseline = baselineDoc;
+    }
+    const result = Object.assign({ ok: true, action: 'drift' }, require('../lib/memory-lifecycle').buildLifecycleView(pocketDir, driftOptions));
+    if (options.json) emitJson(result, 0);
+    console.log(JSON.stringify(result, null, 2));
+    return;
+  }
+
+  if (sub === 'dedupe') {
+    const loadingGraph = require('../lib/graph-store-bridge').loadGraph(pocketDir).graph;
+    const result = Object.assign({ ok: true, action: 'dedupe' }, require('../lib/dedupe').dedupeForPocket(pocketDir, { graph: loadingGraph }));
+    if (options.json) emitJson(result, 0);
+    console.log(JSON.stringify(result, null, 2));
+    return;
+  }
+
+  if (sub === 'check') {
+    const invariantCheck = require('../lib/invariant-check');
+    const failCheck = (code, message) => {
+      if (options.json) emitJson({ ok: false, action: 'check', code, error: message }, 1);
+      console.error(colorize('\n  ❌ Error:', 'red') + ' ' + message + '\n');
+      process.exit(1);
+    };
+    let invariants = invariantCheck.DEFAULT_INVARIANTS;
+    let source = 'default';
+    if (options.file !== undefined && options.file !== true) {
+      try {
+        const doc = JSON.parse(fs.readFileSync(path.resolve(String(options.file)), 'utf8'));
+        invariants = Array.isArray(doc) ? doc : (doc && Array.isArray(doc.invariants) ? doc.invariants : null);
+        source = path.resolve(String(options.file));
+      } catch (error) {
+        failCheck('INVALID_INVARIANTS_FILE', error.message);
+      }
+      if (!invariants) failCheck('INVALID_INVARIANTS_FILE', 'expected an array or { invariants: [...] }');
+    }
+    const loadingGraph = require('../lib/graph-store-bridge').loadGraph(pocketDir).graph;
+    const checkOptions = { withCore: Boolean(options.core) };
+    if (options['max-nodes'] !== undefined && options['max-nodes'] !== true) checkOptions.maxNodes = intOption(options['max-nodes'], 5000);
+    const result = invariantCheck.checkInvariants(loadingGraph, invariants, checkOptions);
+    const payload = Object.assign({ ok: result.satisfied, action: 'check', source }, result);
+    if (options.json) emitJson(payload, result.satisfied ? 0 : 1);
+    console.log(JSON.stringify(payload, null, 2));
+    return;
+  }
+
+  if (sub === 'why-not') {
+    const claimSelector = positional[0];
+    const targetVerdict = positional[1];
+    if (!claimSelector || !targetVerdict) {
+      const message = 'usage: graph why-not <claim-id|selector> <targetVerdict>';
+      if (options.json) emitJson({ ok: false, action: 'why-not', code: 'USAGE', error: message }, 1);
+      console.error(colorize('\n  ❌ Error:', 'red') + ' ' + message + '\n');
+      process.exit(1);
+    }
+    const loadingGraph = require('../lib/graph-store-bridge').loadGraph(pocketDir).graph;
+    try {
+      const result = require('../lib/invariant-check').whyNot(loadingGraph, String(claimSelector), String(targetVerdict));
+      const payload = Object.assign({ ok: true, action: 'why-not' }, result);
+      if (options.json) emitJson(payload, 0);
+      console.log(JSON.stringify(payload, null, 2));
+    } catch (error) {
+      const code = error.code || 'WHY_NOT_FAILED';
+      if (options.json) emitJson({ ok: false, action: 'why-not', code, error: error.message }, 1);
+      console.error(colorize('\n  ❌ Error:', 'red') + ' ' + error.message + '\n');
+      process.exit(1);
+    }
+    return;
+  }
+
   // ---- graph 七查询：Query IR 命名查询只读子动作（3.9 M2）----
   // 与 MCP context_pocket_graph 的同名 action 共用 graphQuery.runNamedQuery，
   // 结果恒为 full-scan-reference 真值；参数/预算沿用既有 --max-nodes/--limit 形状。
@@ -2256,8 +2430,161 @@ function cmdPolicy(options, positional) {
 // Command: scenario (isolated contract comparison)
 // ============================================================
 
+function summarizeBeliefDelta(baseBelief, candidateBelief) {
+  const before = new Map();
+  for (const claim of baseBelief.claims || []) before.set(claim.id, claim);
+  const changes = [];
+  for (const claim of candidateBelief.claims || []) {
+    const prev = before.get(claim.id);
+    if (!prev || prev.derivedStatus !== claim.derivedStatus ||
+        prev.bestPathStrength !== claim.bestPathStrength ||
+        prev.independentSupportCount !== claim.independentSupportCount) {
+      changes.push({
+        id: claim.id,
+        label: claim.label,
+        before: prev ? prev.derivedStatus : null,
+        after: claim.derivedStatus,
+        beforeStrength: prev ? prev.bestPathStrength : null,
+        afterStrength: claim.bestPathStrength,
+        beforeIndependent: prev ? prev.independentSupportCount : 0,
+        afterIndependent: claim.independentSupportCount,
+      });
+    }
+  }
+  return {
+    baseCounts: baseBelief.counts || null,
+    candidateCounts: candidateBelief.counts || null,
+    changes,
+  };
+}
+
+/**
+ * scenario --task "..." --mutate <overlay.json> [--mutate ...] [--json]（3.10 M2）
+ * 纯只读：在基线快照 + Overlay 图上编译候选 Capsule，与基线 Capsule 做 capsule-diff/v1；
+ * 不复制 Pocket、不写盘、不触碰真实图与 Git。
+ */
+function runScenarioOverlay(pocketDir, options, positional) {
+  const failOverlay = (message, code) => {
+    if (options.json) emitJson({ ok: false, action: 'scenario-overlay', code: code || 'OVERLAY_ERROR', error: message }, 1);
+    console.error(colorize('\n  ❌ Error:', 'red') + ' ' + message + '\n');
+    process.exit(1);
+  };
+  const task = options.task !== undefined && options.task !== true ? String(options.task) : (positional && positional[0] ? String(positional[0]) : '');
+  if (!task.trim()) {
+    failOverlay('--task "..." is required with --mutate (or pass the task as the first positional)', 'USAGE');
+  }
+  const overlayMod = require('../lib/scenario-overlay');
+  const capsuleDiff = require('../lib/capsule-diff');
+  const capsuleMod = require('../lib/context-capsule');
+  const beliefMod = require('../lib/belief');
+  const snapshot = require('../lib/memory-snapshot').createSnapshot(pocketDir);
+  const provider = (dir, query, opts) => buildContextPack(dir, query, opts);
+
+  let baseCapsule;
+  try {
+    baseCapsule = capsuleMod.buildCapsule(pocketDir, task, { snapshot, backgroundProvider: provider });
+  } catch (error) {
+    failOverlay(error.message, error.code || 'CAPSULE_ERROR');
+  }
+  const baseBelief = beliefMod.computeBelief(snapshot.nodeGraph);
+
+  const files = Array.isArray(options.mutate) ? options.mutate : [options.mutate];
+  const branches = [];
+  for (let index = 0; index < files.length; index++) {
+    const rawPath = String(files[index]);
+    let raw;
+    try {
+      raw = JSON.parse(fs.readFileSync(path.resolve(rawPath), 'utf8'));
+    } catch (error) {
+      failOverlay('cannot read overlay ' + rawPath + ': ' + error.message, 'INVALID_OVERLAY_FILE');
+    }
+    const overlay = overlayMod.normalizeOverlayDocument(raw);
+    const errors = overlayMod.validateOverlay(overlay);
+    if (errors.length > 0) {
+      const detail = errors.map((entry) => entry.code + ': ' + entry.message).join('; ');
+      failOverlay(detail, errors[0].code);
+    }
+    let compiled;
+    try {
+      compiled = capsuleDiff.compileCapsuleForOverlay(pocketDir, task, overlay, { snapshot, backgroundProvider: provider });
+    } catch (error) {
+      failOverlay(error.message, error.code || 'OVERLAY_APPLY_FAILED');
+    }
+    let diff;
+    try {
+      diff = capsuleDiff.diffCapsules(baseCapsule, compiled.capsule, { overlay, graph: snapshot.nodeGraph });
+    } catch (error) {
+      failOverlay(error.message, error.code || 'CAPSULE_DIFF_FAILED');
+    }
+    const candidateBelief = beliefMod.computeBelief(compiled.graph);
+    branches.push({
+      id: overlay.id || ('overlay-' + (index + 1)),
+      file: path.basename(rawPath),
+      overlay,
+      capsule: compiled.capsule,
+      diff,
+      beliefDelta: summarizeBeliefDelta(baseBelief, candidateBelief),
+    });
+  }
+
+  const result = {
+    ok: true,
+    action: 'scenario-overlay',
+    schema: 'scenario-overlay-result/v1',
+    hypothetical: true,
+    readOnly: true,
+    task,
+    base: {
+      sourceSnapshotHash: baseCapsule.snapshot && baseCapsule.snapshot.sourceSnapshotHash || null,
+      complete: !!baseCapsule.complete,
+      counts: {
+        hardConstraints: (baseCapsule.hardConstraints || []).length,
+        directEvidence: (baseCapsule.directEvidence || []).length,
+        decisions: (baseCapsule.decisions || []).length,
+        testsAndFiles: (baseCapsule.testsAndFiles || []).length,
+        conflicts: (baseCapsule.conflicts || []).length,
+        gaps: (baseCapsule.gaps || []).length,
+      },
+    },
+    branches,
+  };
+
+  if (options.json) emitJson(result, 0);
+
+  console.log('');
+  console.log(colorize('  ContextPocket · Scenario Overlay (hypothetical · read-only)', 'bold'));
+  console.log(`  task: ${task}`);
+  console.log(colorize('  hypothetical — overlays never touch main memory, caches or Git', 'dim'));
+  console.log('');
+  for (const branch of branches) {
+    const diff = branch.diff;
+    console.log(`  ▸ ${branch.id} · ${branch.file}`);
+    console.log(`    capsule-diff: +${diff.added.length} −${diff.removed.length} ~${diff.changed.length}` +
+      ` · constraints +${diff.constraintChanges.added.length} −${diff.constraintChanges.removed.length}` +
+      ` ~${diff.constraintChanges.changed.length}` +
+      (diff.constraintChanges.hidden ? colorize(` · hidden ${diff.constraintChanges.hidden}`, 'yellow') : '') +
+      (diff.partial ? colorize(' · partial', 'yellow') : ''));
+    console.log(colorize(`    causedBy ${diff.causedBy.length} · unexplained ${diff.unexplained.length}` +
+      ` · coverage complete ${diff.coverageDelta.complete.before} → ${diff.coverageDelta.complete.after}`, 'dim'));
+    for (const item of diff.added) console.log(colorize(`      + [${item.block}] ${String(item.text || '').slice(0, 100)}`, 'yellow'));
+    for (const item of diff.removed) console.log(colorize(`      - [${item.block}] ${String(item.text || '').slice(0, 100)}`, 'green'));
+    for (const item of diff.changed) console.log(colorize(`      ~ [${item.block}] ${String(item.text || '').slice(0, 100)}`, 'cyan'));
+    for (const change of branch.beliefDelta.changes) {
+      console.log(colorize(`      belief ${change.id}: ${change.before || '(new)'} → ${change.after}` +
+        ` · strength ${change.beforeStrength || '-'} → ${change.afterStrength}`, 'dim'));
+    }
+    console.log('');
+  }
+  console.log(colorize('  isolation: main pocket unchanged = true · writes Git = false', 'dim'));
+  console.log('');
+}
+
 function cmdScenario(options, positional) {
   const pocketDir = ensurePocket(options);
+  if (options.mutate) {
+    runScenarioOverlay(pocketDir, options, positional);
+    return;
+  }
   const source = positional[0] || options.scenario;
   if (!source) {
     failJson(options, 'a scenario file is required');
@@ -2315,8 +2642,111 @@ function cmdScenario(options, positional) {
 // Command: memory-diagnostics
 // ============================================================
 
+// ---- 3.10 M3：Task Outcome → Task Feedback → Maintenance Proposal（只提议、不写盘） ----
+function runOutcomeImport(pocketDir, options) {
+  const failOutcome = (code, message, extra) => {
+    if (options.json) emitJson(Object.assign({ ok: false, action: 'outcome', code, error: message }, extra || {}), 1);
+    console.error(colorize('\n  ❌ Error:', 'red') + ' ' + message + '\n');
+    process.exit(1);
+  };
+  const outcomeMod = require('../lib/task-outcome');
+  const readJson = (file, label) => {
+    try {
+      return JSON.parse(fs.readFileSync(path.resolve(String(file)), 'utf8'));
+    } catch (error) {
+      failOutcome('INVALID_' + label + '_FILE', 'cannot read ' + label.toLowerCase() + ' ' + file + ': ' + error.message);
+    }
+  };
+
+  const outcomeDoc = readJson(options.outcome, 'OUTCOME');
+  const outcomeErrors = outcomeMod.validateOutcome(outcomeDoc);
+  if (outcomeErrors.length > 0) {
+    failOutcome(outcomeErrors[0].code, outcomeErrors.map((entry) => entry.code + ': ' + entry.message).join('; '), { errors: outcomeErrors });
+  }
+  if (options['capsule-file'] === undefined || options['capsule-file'] === true) {
+    failOutcome('USAGE', '--capsule-file <capsule.json> is required with --outcome');
+  }
+  const capsuleDoc = readJson(options['capsule-file'], 'CAPSULE');
+  if (!capsuleDoc || typeof capsuleDoc !== 'object' || Array.isArray(capsuleDoc)) {
+    failOutcome('INVALID_CAPSULE_FILE', 'capsule JSON must be an object');
+  }
+  const feedback = outcomeMod.analyzeOutcome(outcomeDoc, {
+    capsule: capsuleDoc,
+    projectRoot: path.dirname(path.resolve(pocketDir)),
+  });
+  const { snapshotId } = require('../lib/memory-snapshot').snapshotIdentity(pocketDir);
+  const proposal = outcomeMod.generateProposal(outcomeDoc, feedback, { snapshotId });
+
+  const result = {
+    ok: true,
+    action: 'outcome',
+    writePolicy: 'propose-only',
+    outcome: {
+      capsuleId: outcomeDoc.capsuleId,
+      snapshotId: outcomeDoc.snapshotId,
+      task: outcomeDoc.task,
+      tests: Array.isArray(outcomeDoc.tests) ? outcomeDoc.tests.length : 0,
+    },
+    feedback,
+    proposal,
+  };
+
+  if (options.propose) {
+    let converted;
+    try {
+      converted = outcomeMod.proposalToChangeSet(pocketDir, proposal);
+    } catch (error) {
+      result.convertError = { code: error.code || 'CHANGESET_FAILED', message: error.message };
+      converted = null;
+    }
+    if (converted) {
+      result.converted = converted.ok;
+      if (converted.ok) {
+        result.changeSet = converted.changeSet;
+        result.applied = converted.applied;
+        result.skipped = converted.skipped;
+      } else {
+        result.conversionCode = converted.code;
+        result.conversionMessage = converted.message || null;
+        result.skipped = converted.skipped || [];
+      }
+    }
+    if (options.out && options.out !== true && result.changeSet) {
+      const target = path.resolve(String(options.out));
+      fs.writeFileSync(target, JSON.stringify(result.changeSet, null, 2) + '\n', 'utf-8');
+      result.out = target;
+    }
+  }
+
+  if (options.json) emitJson(result, 0);
+
+  console.log('');
+  console.log(colorize('  ContextPocket · Task Outcome', 'bold'));
+  console.log(`  outcome: task ${result.outcome.task || '(none)'} · capsule ${String(result.outcome.capsuleId || '').slice(0, 24)} · tests ${result.outcome.tests}`);
+  console.log(`  feedback: used ${feedback.usedSources.matched.length} matched ${feedback.usedSources.unmatched.length} unmatched` +
+    ` · unused ${feedback.unusedSources.length} (unused ≠ useless)` +
+    ` · missing evidence ${feedback.missingEvidence.length}`);
+  console.log(`  proposal ${proposal.id} · ${proposal.actions.length} action(s)` +
+    (proposal.actions.length ? ' · requires approval: ' + proposal.actions.map((action) => action.action).join(', ') : ''));
+  if (options.propose) {
+    if (result.changeSet) {
+      console.log(colorize(`  ChangeSet ${result.changeSet.id} · ${result.changeSet.changes.length} change(s) · applied ${result.applied.length} · skipped ${result.skipped.length}`, 'cyan'));
+      console.log(colorize('  Nothing has been written. Apply with review --changeset <file> --apply --approve <ids>.', 'dim'));
+    } else {
+      console.log(colorize(`  no ChangeSet: ${result.conversionCode || (result.convertError && result.convertError.code) || 'not convertible'}`, 'dim'));
+    }
+  } else {
+    console.log(colorize('  Nothing has been written. Re-run with --propose to preview a ChangeSet.', 'dim'));
+  }
+  console.log('');
+}
+
 function cmdMemoryDiagnostics(options) {
   const pocketDir = ensurePocket(options);
+  if (options.outcome) {
+    runOutcomeImport(pocketDir, options);
+    return;
+  }
   const result = options.propose
     ? memoryDiagnostics.propose(pocketDir, { now: options.now })
     : memoryDiagnostics.scan(pocketDir);

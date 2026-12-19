@@ -164,6 +164,36 @@ test('derive-blocks: 认不出的 ADR 标题让 decisions.md 退化，整文件�
   }
 });
 
+test('derive-blocks: knowledge.md 的 k:K1 事件归入 K1 块而不是未归属', () => {
+  const { pocketDir, sources: base } = makeFixture('blocks-knowledge');
+  const knowledge = [
+    '# Knowledge · K1',
+    '',
+    '## K1 · Windows 分支通过 cmd.exe 打开浏览器',
+    '- Topic: index.ts/openDashboard',
+    '- Kind: pitfall',
+    '- Status: active',
+    '- Confidence: observed',
+    '- Sources: T1',
+    '- Updated: 2026-12-02',
+    '',
+    '### Facts',
+    '- Windows 分支通过 `cmd.exe /c start` 打开仪表盘 URL。',
+    '',
+  ].join('\n');
+  fs.writeFileSync(path.join(pocketDir, 'knowledge.md'), knowledge, 'utf8');
+  const sources = Object.assign({}, base, { 'knowledge.md': knowledge });
+  const graph = snapshotModule.createSnapshot(pocketDir).nodeGraph;
+
+  assert.strictEqual(blocks.blocksOf(sources, 'knowledge.md').length, 1);
+  const units = blocks.attribute(sources, graph);
+  blocks.assertComplete(graph, units); // k:K1 曾被拼成 k:k:K1，graph rebuild 直接报未归属
+  const kUnit = units.find((unit) => unit.source === 'knowledge.md' && unit.blockKey === 'K1');
+  const kNode = graph.nodes.find((node) => node.id === 'event:k:K1');
+  assert.ok(kUnit && kNode, '夹具必须派生 knowledge.md 的 K1 单元与 event:k:K1');
+  assert.ok(kUnit.nodeIds.indexOf(kNode.id) !== -1, 'event:k:K1 必须归入 K1 块');
+});
+
 test('derive-blocks: 跨块 Corrects 把被更正块的 Claim 与出边并进更正块单元', () => {
   const overrides = {};
   overrides[12] = { corrects: 11 };

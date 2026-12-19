@@ -1,19 +1,19 @@
-# ContextPocket 3.10 施工规划：记忆演化与可解释任务推演
+# ContextPocket 3.9.7 施工规划（原 3.10）：记忆演化与可解释任务推演
 
-> 状态：设计草案，2026-12-12 修订（初版 2026-12-11）。本文是规划，不表示功能已经实现。
+> 状态：已并入 3.9 系列并完成实现与验证，2026-12-19 收口（初版 2026-12-11，2026-12-12 修订；原 3.10 规划不再单独发版）。§1–§7 代码、契约文档与测试已在 3.9.7 落地；§12 真实脱敏项目任务反馈闭环与 3.9 效率复跑已完成（见 §12 验证记录）；版本号统一为 3.9.7。
 > 前置：3.9 的 Source Anchor、Precision Graph Retrieval、Context Capsule、Distill Candidate、Relation Ledger 与基准体系验收完成；Yuan 已通过 Quan 全功能对齐门禁。
 > 上位约束：Markdown 唯一真相、显式审批、零新增运行时依赖、弱证据不支撑 GO、推导不反写事实、跨口袋不传播证据强度。
-> 原规划承接：证据传播、反事实 Overlay、重复与冲突检测、漂移检查、3.10.x 最小核与 `why-not` 全部保留。
+> 原规划承接：证据传播、反事实 Overlay、重复与冲突检测、漂移检查、原 3.10.x 最小核与 `why-not` 全部保留并已并入 3.9.7。
 
 ## 0. 一句话与版本边界
 
-3.10 要解决的是：
+3.9.7（原 3.10 规划）要解决的是：
 
 > **项目变化以后，记忆如何有依据地演化；一个方案被采用以前，能否先看清它对任务、证据和上下文的影响。**
 
-3.9 让记忆“供得上、供得准、供得省”；3.10 让记忆“变得对、变得可解释、变得可复盘”。
+3.9 让记忆“供得上、供得准、供得省”；3.9.7（原 3.10 规划）让记忆“变得对、变得可解释、变得可复盘”。
 
-| 版本 | 3.10 定位 | 明确不做 |
+| 版本 | 3.9.7（原 3.10）定位 | 明确不做 |
 |---|---|---|
 | Xi | 继续作为无状态、零派生写盘的对照实现 | 不加入证据强度、Claim 状态机或推演 |
 | Quan | 单项目记忆生命周期、任务反馈与反事实推演 | 不自动遗忘、不自动执行测试、不反写推导值 |
@@ -39,12 +39,12 @@ ContextPocket 不把“模型说自己完成了”当作结果。反馈证据按
 ### 1.1 新增版本化契约
 
 - `memory-lifecycle/v1`
-- `belief/v1`（沿用原 3.10 设计）
+- `belief/v1`（沿用原 3.10 设计，已并入 3.9.7）
 - `scenario-overlay/v1`
 - `task-outcome/v1`
 - `capsule-diff/v1`
 - `maintenance-proposal/v1`
-- `invariant-check/v1`（3.10.x）
+- `invariant-check/v1`（原 3.10.x，已并入 3.9.7）
 
 这些是派生、交换或提案契约，不自动改变口袋 `format: v2`。任何需要写入的持久结论仍落到现有 T-block、ADR、知识 Markdown 或显式关系源。
 
@@ -144,7 +144,7 @@ inferred < weak < strong < verified
 - 输出 `rounds / converged / capped / perRound`；
 - 每条派生值带 `derived: true`、`derivedBy: belief/v1` 与 trace；
 - 不写回真实图，不修改证据原值；
-- 不直接参与 GO / ASK / STOP；若要影响契约，必须另立明确版本化决策，不在 3.10 暗中接通。
+- 不直接参与 GO / ASK / STOP；若要影响契约，必须另立明确版本化决策，不在 3.9.7 暗中接通。
 
 ### 3.4 Yuan 分域传播
 
@@ -184,7 +184,7 @@ Overlay = 基线快照 + 有序变异集
 
 ### 4.3 从图差异升级为任务差异
 
-3.10 新增 Capsule 投影比较：
+3.9.7 新增 Capsule 投影比较：
 
 ```text
 同一任务 + 基线快照 + Overlay A / B / C
@@ -263,7 +263,7 @@ Overlay = 基线快照 + 有序变异集
 - `tool-observed`：只有 ContextPocket 在显式批准下亲自观察到的结果才可使用；
 - 模型生成文本本身不是独立验证证据。
 
-3.10 不默认执行测试或任意命令。真实测试证据的 deeper provider / 执行集成仍与 3.11 对齐。
+3.9.7 不默认执行测试或任意命令。真实测试证据的 deeper provider / 执行集成仍与 3.11 对齐。
 
 ### 5.2 反馈分析
 
@@ -318,7 +318,7 @@ Overlay = 基线快照 + 有序变异集
 
 无法归因时明确输出 `unexplained`，不得补一个看似合理的故事。
 
-### 6.3 3.10.x：最小核与不变量
+### 6.3 原 3.10.x（已并入 3.9.7）：最小核与不变量
 
 先完成 `docs/INVARIANTS.md` 再实现，保留原规划：
 
@@ -367,7 +367,7 @@ TaskBench 分列报告：
 
 - 无真实模型或用户执行时，只报告确定性检索与图指标；
 - 模型端到端实验单独标注模型、参数、成本和样本；
-- 同一任务比较 3.9 / 3.10 时使用相同输入、预算口径与外部工具；
+- 同一任务比较 3.9.6 / 3.9.7（原 3.10）时使用相同输入、预算口径与外部工具；
 - 不用模型给自身答案打分后直接宣称准确率；
 - 失败样本进入公开可复现的脱敏回归集；
 - 效率提升不能以降低硬约束覆盖或隐藏遗漏换取。
@@ -399,7 +399,7 @@ TaskBench 分列报告：
 - ChangeSet 审批写回；
 - 不自动执行命令。
 
-### M4：3.10.x 与真实验证
+### M4：3.9.7（原 3.10.x）与真实验证
 
 - 最小核、`why-not`、`what-changed`；
 - 真实脱敏项目前后对照；
@@ -407,7 +407,7 @@ TaskBench 分列报告：
 
 ## 10. P0 / P1 / 内部里程碑
 
-### P0：3.10 发布必须完成
+### P0：3.9.7 发布必须完成（原 3.10 规划）
 
 - 生命周期与漂移分类；
 - belief/v1、独立支持、反驳真值表、收敛证书；
@@ -418,7 +418,7 @@ TaskBench 分列报告：
 - 重复 / 冲突提案；
 - 全部零写盘、图根不变与审批测试。
 
-### P1：按真实瓶颈进入 3.10.x
+### P1：按真实瓶颈进入 3.9.x（原 3.10.x）
 
 - 更高效的独立路径计算；
 - 更多外部 CI 产物适配器；
@@ -456,7 +456,7 @@ TaskBench 分列报告：
 - `why-not` 的最小集不能复现判定翻转；
 - 未解释差异被隐藏，或预算耗尽未标 partial。
 
-## 12. 3.10 完成定义
+## 12. 3.9.7 完成定义（原 3.10 规划）
 
 1. 每条生命周期变化有显式原因，历史没有因“演化”而被抹掉；
 2. 证据传播确定、收敛、可解释，且与真实事实隔离；
@@ -466,4 +466,12 @@ TaskBench 分列报告：
 6. 所有记忆维护都通过提案与审批；
 7. Yuan 信任域隔离有行为级测试；
 8. 至少一个真实脱敏项目完成任务反馈闭环，失败和未达标项同样进入记录；
-9. 3.9 的效率门禁没有因 3.10 新分析而回退。
+9. 3.9 的效率门禁没有因 3.9.7（原 3.10）新分析而回退。
+
+### 2026-12-19 验证记录
+
+- **#8 真实脱敏项目任务反馈闭环**（`node tests/profile-task-feedback.js "C:\Users\13401\Desktop\项目\token-dashboard"`，仅操作 `os.tmpdir()` 脱敏副本）：在真实 2026-12-02 工作记录建的口袋里写入历史知识 `K1`（旧 Windows 分支用 `cmd.exe /c start`），对任务「openDashboard Windows 分支 URL 截断 修复」生成基线 Capsule（1,667 B，`complete=false`，`omissions=1`，如实报告）；显式导入 `task-outcome/v1`（4 个改动文件；typecheck 与手工 HTTP 探测均如实标为 `user-report` / `report-only`；缺失自动化回归；纠正 `K1`）；`memory-diagnostics --outcome --propose` 生成反馈与维护提案，动作含 `keep-open`、`distill(K1)`、`supersede(K1)`、4 个 `add-relation(<改动文件>)`；`proposalToChangeSet` 转出 `change-a3`，经 `review --changeset --apply --approve change-a3` 审批写回后 `K1` 为 `Status: superseded`。非直接可编辑动作全部如实列入 `skipped`（`NO_DIRECT_EDIT`）。
+- **顺带修复的阻塞级缺陷**：`shared/derive-blocks.js` 的 `k:` 锚点定位把 `k:K1` 拼成 `k:k:K1`，导致带 `knowledge.md` 的口袋 `graph rebuild` 报 `E_DERIVE_BLOCKS_INCOMPLETE: 1 node(s), 0 edge(s) unclaimed`；已修为去重前缀并同步 `lib/`、`lang/lib/`，`tests/derive-blocks.js` 新增回归用例。
+- **#9 3.9 效率复跑**：`tests/profile-fastlane.js --sizes 100,500,2000` 三档 parity 均 `OK`；`tests/profile-real-project.js` 真实脱敏项目 26 节点 / 9 边 / 8 File，八命名查询 8/8 `OK`、Yuan `perPocket` `OK`（与 3.9 基线一致）；`lite/tests/run.js metrics` 通过；`tests/profile-task-feedback.js` 闭环耗时约 7.3 s。
+- **2026-12-19 门禁**：`node tests/run.js` 全量 `ALL TESTS PASS`（1160 行）；修 `k:K1` 锚点后受影响 7 套（derive-blocks 8、graph-store 7、graph-store-commands 7、graph-incremental 5、context-contract 22、memory-changeset 3、distill-candidate 6）共 58 项复跑全过；`npm run lint` 352 个 js、`verify-eol` 484 个文本文件、`verify-format`、`smoke`、`sync-core --check`、`sync-yuan-quan --check` 全通过。
+- **边界**：未接真实模型，不宣称任务成功率提升；`user-report` 不代表 ContextPocket 亲自观察；`Capsule` 的 `complete=false` / `omissions=1` 原样保留，不隐藏。

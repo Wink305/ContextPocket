@@ -1,0 +1,229 @@
+{
+  "valid": [
+    {
+      "name": "satisfied check",
+      "doc": {
+        "ok": true,
+        "schema": "invariant-check/v1",
+        "maxDepth": 3,
+        "maxNodes": 5000,
+        "domainSize": 22,
+        "totalNodes": 22,
+        "partial": false,
+        "covered": {
+          "invariantsChecked": 4,
+          "invariantsTotal": 4
+        },
+        "satisfied": true,
+        "violated": [],
+        "results": [
+          {
+            "id": "INV-1",
+            "holds": true,
+            "counterexample": null
+          },
+          {
+            "id": "INV-2",
+            "holds": true,
+            "counterexample": null
+          },
+          {
+            "id": "INV-3",
+            "holds": true,
+            "counterexample": null
+          },
+          {
+            "id": "INV-4",
+            "holds": true,
+            "counterexample": null
+          }
+        ],
+        "readOnly": true
+      }
+    },
+    {
+      "name": "violated check with core",
+      "doc": {
+        "ok": false,
+        "schema": "invariant-check/v1",
+        "maxDepth": 3,
+        "maxNodes": 5000,
+        "domainSize": 3,
+        "totalNodes": 3,
+        "partial": false,
+        "covered": {
+          "invariantsChecked": 4,
+          "invariantsTotal": 4
+        },
+        "satisfied": false,
+        "violated": [
+          "INV-1"
+        ],
+        "results": [
+          {
+            "id": "INV-1",
+            "holds": false,
+            "counterexample": {
+              "x": "claim:c1"
+            },
+            "core": {
+              "nodes": [
+                "claim:c1",
+                "claim:c2",
+                "evidence:e1"
+              ],
+              "edges": [
+                "claim:c2|refutes|claim:c1",
+                "evidence:e1|supports|claim:c1"
+              ]
+            },
+            "coreAttempts": 6
+          },
+          {
+            "id": "INV-2",
+            "holds": true,
+            "counterexample": null
+          },
+          {
+            "id": "INV-3",
+            "holds": true,
+            "counterexample": null
+          },
+          {
+            "id": "INV-4",
+            "holds": true,
+            "counterexample": null
+          }
+        ],
+        "readOnly": true
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "wrong schema",
+      "expect": "SCHEMA",
+      "doc": {
+        "schema": "invariant-check/v0",
+        "maxDepth": 3,
+        "maxNodes": 5000,
+        "domainSize": 22,
+        "totalNodes": 22,
+        "partial": false,
+        "covered": {
+          "invariantsChecked": 4,
+          "invariantsTotal": 4
+        },
+        "satisfied": true,
+        "violated": [],
+        "results": [
+          {
+            "id": "INV-1",
+            "holds": true,
+            "counterexample": null
+          },
+          {
+            "id": "INV-2",
+            "holds": true,
+            "counterexample": null
+          },
+          {
+            "id": "INV-3",
+            "holds": true,
+            "counterexample": null
+          },
+          {
+            "id": "INV-4",
+            "holds": true,
+            "counterexample": null
+          }
+        ],
+        "readOnly": true
+      }
+    },
+    {
+      "name": "write-capable check",
+      "expect": "READ_ONLY_VIOLATION",
+      "doc": {
+        "schema": "invariant-check/v1",
+        "maxDepth": 3,
+        "maxNodes": 5000,
+        "domainSize": 22,
+        "totalNodes": 22,
+        "partial": false,
+        "covered": {
+          "invariantsChecked": 4,
+          "invariantsTotal": 4
+        },
+        "satisfied": true,
+        "violated": [],
+        "results": [
+          {
+            "id": "INV-1",
+            "holds": true,
+            "counterexample": null
+          },
+          {
+            "id": "INV-2",
+            "holds": true,
+            "counterexample": null
+          },
+          {
+            "id": "INV-3",
+            "holds": true,
+            "counterexample": null
+          },
+          {
+            "id": "INV-4",
+            "holds": true,
+            "counterexample": null
+          }
+        ],
+        "readOnly": false
+      }
+    },
+    {
+      "name": "violated list mismatch",
+      "expect": "VIOLATION_MISMATCH",
+      "doc": {
+        "schema": "invariant-check/v1",
+        "maxDepth": 3,
+        "maxNodes": 5000,
+        "domainSize": 22,
+        "totalNodes": 22,
+        "partial": false,
+        "covered": {
+          "invariantsChecked": 4,
+          "invariantsTotal": 4
+        },
+        "satisfied": false,
+        "violated": [
+          "INV-1"
+        ],
+        "results": [
+          {
+            "id": "INV-1",
+            "holds": true,
+            "counterexample": null
+          },
+          {
+            "id": "INV-2",
+            "holds": true,
+            "counterexample": null
+          },
+          {
+            "id": "INV-3",
+            "holds": true,
+            "counterexample": null
+          },
+          {
+            "id": "INV-4",
+            "holds": true,
+            "counterexample": null
+          }
+        ],
+        "readOnly": true
+      }
+    }
+  ]
+}

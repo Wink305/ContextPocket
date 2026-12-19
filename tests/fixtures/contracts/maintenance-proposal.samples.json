@@ -1,0 +1,181 @@
+{
+  "valid": [
+    {
+      "name": "generated proposal",
+      "doc": {
+        "id": "mp:9468198d0510d0a4",
+        "approvalId": "approval:mp:9468198d0510d0a4",
+        "schema": "maintenance-proposal/v1",
+        "baseSnapshotId": "sha256:728d21541129a95ac2a081ac070136cd6639173ad8bbab9551485004fd047324",
+        "capsuleId": "sha256:728d21541129a95ac2a081ac070136cd6639173ad8bbab9551485004fd047324",
+        "task": "倒排索引",
+        "affectedFiles": [
+          "src/a.ts"
+        ],
+        "sources": [],
+        "actions": [
+          {
+            "id": "a1",
+            "action": "keep-open",
+            "target": "为什么多跳会慢",
+            "reason": "missing evidence reported during the task; keep the question open",
+            "sources": [
+              "task-outcome:sha256:728d21541129a95ac2a081ac070136cd6639173ad8bbab9551485004fd047324"
+            ]
+          },
+          {
+            "id": "a2",
+            "action": "supersede",
+            "target": "倒排需要前缀过滤",
+            "reason": "user explicitly corrected this during the task; supersede requires explicit approval",
+            "sources": [
+              "task-outcome:sha256:728d21541129a95ac2a081ac070136cd6639173ad8bbab9551485004fd047324"
+            ]
+          },
+          {
+            "id": "a3",
+            "action": "adjust-capsule-policy",
+            "target": "capsule-policy",
+            "reason": "several capsule items were reported unused; review supply policy (never auto-tune weights)",
+            "sources": [
+              "task-outcome:sha256:728d21541129a95ac2a081ac070136cd6639173ad8bbab9551485004fd047324"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "wrong schema",
+      "expect": "SCHEMA",
+      "doc": {
+        "id": "mp:9468198d0510d0a4",
+        "approvalId": "approval:mp:9468198d0510d0a4",
+        "schema": "maintenance-proposal/v0",
+        "baseSnapshotId": "sha256:728d21541129a95ac2a081ac070136cd6639173ad8bbab9551485004fd047324",
+        "capsuleId": "sha256:728d21541129a95ac2a081ac070136cd6639173ad8bbab9551485004fd047324",
+        "task": "倒排索引",
+        "affectedFiles": [
+          "src/a.ts"
+        ],
+        "sources": [],
+        "actions": [
+          {
+            "id": "a1",
+            "action": "keep-open",
+            "target": "为什么多跳会慢",
+            "reason": "missing evidence reported during the task; keep the question open",
+            "sources": [
+              "task-outcome:sha256:728d21541129a95ac2a081ac070136cd6639173ad8bbab9551485004fd047324"
+            ]
+          },
+          {
+            "id": "a2",
+            "action": "supersede",
+            "target": "倒排需要前缀过滤",
+            "reason": "user explicitly corrected this during the task; supersede requires explicit approval",
+            "sources": [
+              "task-outcome:sha256:728d21541129a95ac2a081ac070136cd6639173ad8bbab9551485004fd047324"
+            ]
+          },
+          {
+            "id": "a3",
+            "action": "adjust-capsule-policy",
+            "target": "capsule-policy",
+            "reason": "several capsule items were reported unused; review supply policy (never auto-tune weights)",
+            "sources": [
+              "task-outcome:sha256:728d21541129a95ac2a081ac070136cd6639173ad8bbab9551485004fd047324"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "missing approvalId",
+      "expect": "MISSING_FIELD",
+      "doc": {
+        "id": "mp:9468198d0510d0a4",
+        "approvalId": "",
+        "schema": "maintenance-proposal/v1",
+        "baseSnapshotId": "sha256:728d21541129a95ac2a081ac070136cd6639173ad8bbab9551485004fd047324",
+        "capsuleId": "sha256:728d21541129a95ac2a081ac070136cd6639173ad8bbab9551485004fd047324",
+        "task": "倒排索引",
+        "affectedFiles": [
+          "src/a.ts"
+        ],
+        "sources": [],
+        "actions": [
+          {
+            "id": "a1",
+            "action": "keep-open",
+            "target": "为什么多跳会慢",
+            "reason": "missing evidence reported during the task; keep the question open",
+            "sources": [
+              "task-outcome:sha256:728d21541129a95ac2a081ac070136cd6639173ad8bbab9551485004fd047324"
+            ]
+          },
+          {
+            "id": "a2",
+            "action": "supersede",
+            "target": "倒排需要前缀过滤",
+            "reason": "user explicitly corrected this during the task; supersede requires explicit approval",
+            "sources": [
+              "task-outcome:sha256:728d21541129a95ac2a081ac070136cd6639173ad8bbab9551485004fd047324"
+            ]
+          },
+          {
+            "id": "a3",
+            "action": "adjust-capsule-policy",
+            "target": "capsule-policy",
+            "reason": "several capsule items were reported unused; review supply policy (never auto-tune weights)",
+            "sources": [
+              "task-outcome:sha256:728d21541129a95ac2a081ac070136cd6639173ad8bbab9551485004fd047324"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "unknown action",
+      "expect": "ACTION",
+      "doc": {
+        "id": "mp:9468198d0510d0a4",
+        "approvalId": "approval:mp:9468198d0510d0a4",
+        "schema": "maintenance-proposal/v1",
+        "baseSnapshotId": "sha256:728d21541129a95ac2a081ac070136cd6639173ad8bbab9551485004fd047324",
+        "capsuleId": "sha256:728d21541129a95ac2a081ac070136cd6639173ad8bbab9551485004fd047324",
+        "task": "倒排索引",
+        "affectedFiles": [
+          "src/a.ts"
+        ],
+        "sources": [],
+        "actions": [
+          {
+            "id": "a1",
+            "action": "rewrite-everything",
+            "target": "K1",
+            "reason": "x"
+          }
+        ]
+      }
+    },
+    {
+      "name": "empty actions",
+      "expect": "ACTIONS",
+      "doc": {
+        "id": "mp:9468198d0510d0a4",
+        "approvalId": "approval:mp:9468198d0510d0a4",
+        "schema": "maintenance-proposal/v1",
+        "baseSnapshotId": "sha256:728d21541129a95ac2a081ac070136cd6639173ad8bbab9551485004fd047324",
+        "capsuleId": "sha256:728d21541129a95ac2a081ac070136cd6639173ad8bbab9551485004fd047324",
+        "task": "倒排索引",
+        "affectedFiles": [
+          "src/a.ts"
+        ],
+        "sources": [],
+        "actions": []
+      }
+    }
+  ]
+}

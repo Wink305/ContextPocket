@@ -1,6 +1,6 @@
 # ContextPocket 3.9 施工规划：精准记忆供给与可信关联
 
-> 状态：施工收口，2026-12-17 更新（初版 2026-12-11）。M0–M5 已实现（3.9.6，`develop`），待定版 tag / Release；
+> 状态：施工收口，2026-12-19 更新（初版 2026-12-11）。M0–M5 与原 3.10 规划（记忆演化与可解释任务推演）已全部实现并折入 3.9.7（`develop`），待定版 tag / Release；
 > 除已实现部分外，本文其余章节仍是计划，不表示功能已经实现。
 > 前置：3.8 完成提交、tag、GitHub Release 与远程 CI 闭环；3.9 功能不回塞到 3.8。
 > 上位约束：`docs/ROADMAP.md` §3 的 13 条不变量与 §16 停止条件继续有效。
@@ -21,7 +21,7 @@
 | Quan | 单项目的任务记忆编译器 | 不做跨口袋信任传播，不让模型自动改写记忆 |
 | Yuan | **Quan 全功能超集** + 多项目、多口袋的可信关系与取证层 | 不削减任何 Quan 能力；不做无边界全局大图，不把相似度当事实 |
 
-**功能继承是硬约束**：`Yuan = Quan 全量能力 + Workspace 能力`，不是“只继承图内核”。这既包括 3.8 已有的全部单口袋搜索、图、pack、审计、写入与审批能力，也包括 3.9 新增的 Query IR、八类命名查询、Precision Graph Retrieval、Context Capsule、Distill Candidate、文件关系、预算、审计与基准能力；它们在 Yuan 的单口袋和工作区模式中都必须可用。后续 3.10 也继续遵守这一规则。Yuan 可以增加工作区参数、来源口袋和信任域字段，但不能减少 Quan 的查询选项、来源信息或安全门禁；新增 Quan 能力必须在同一版本接入 Yuan，不留下“以后再同步”的功能债。
+**功能继承是硬约束**：`Yuan = Quan 全量能力 + Workspace 能力`，不是“只继承图内核”。这既包括 3.8 已有的全部单口袋搜索、图、pack、审计、写入与审批能力，也包括 3.9 新增的 Query IR、八类命名查询、Precision Graph Retrieval、Context Capsule、Distill Candidate、文件关系、预算、审计与基准能力；它们在 Yuan 的单口袋和工作区模式中都必须可用。后续原 3.10 规划已并入 3.9.7，也同样继续遵守这一规则。Yuan 可以增加工作区参数、来源口袋和信任域字段，但不能减少 Quan 的查询选项、来源信息或安全门禁；新增 Quan 能力必须在同一版本接入 Yuan，不留下“以后再同步”的功能债。
 
 3.9 不改变口袋 `format: v2`，不要求迁移现有 Markdown，不新增运行时依赖，不引入常驻服务、图数据库或向量数据库。
 
@@ -472,7 +472,7 @@ Query IR 的六阶段不变，只在 Scan / Expand 前增加确定性计划选�
 - 更正或取代形成稳定谱系；
 - ADR / 需求 / 规则与事件、文件形成完整来源链；
 - 测试声明与实现文件形成待核对关系；
-- 任务反馈指出一条长期可复用的经验（3.10 接入完整反馈）。
+- 任务反馈指出一条长期可复用的经验（3.9.7 已接入完整反馈）。
 
 文本相似只能提示“可能重复”，不能单独触发活跃知识晋升。
 
@@ -791,6 +791,8 @@ proposed --confirm--> confirmed --endpoint/declaration change--> stale
 - 大图压测：`CP_RETRIEVAL_LARGE=1 node tests/run.js retrieval-fixtures` 通过（100k 节点 / 1M 边）；
 - 文档：新增 `docs/BENCH-3.9.md`（基准、真实项目、回滚表、MemoryBench / RelationBench、硬门禁 vs 实验目标、未达标项），同步 `ROADMAP.md`、`ARCHITECTURE.md` §9.4、`contracts/graph-retrieval.v1.md`（入方向实现备注）、`README.md`（docs 入口）、`MIGRATION.md`、`FAQ.md`、`COMPATIBILITY.md`、`CHANGELOG.md`；
 - 未达标项如实保留：Token 降幅 30% 未达成（capsule 在小口袋上比 pack 大；按维护者 2026-12-17 决定不再作为 3.9 阻塞项）；端到端延迟按查询类型只报单次实测（`filter-claim` 100k 24.91 vs 43.03 ms）；TaskBench harness 已建立并通过 self-test，但未接真实模型，**没有真实任务成功率**；`source-locator` 由 `exact-locator(file 节点) + filters.bin source 等值键` 覆盖，未新增冻结段；`tests-for-claim` / `orphans` / `path` 保持单口袋。
+
+已并入（3.9.7，2026-12-19）：原 3.10 规划「记忆演化与可解释任务推演」整体折进 3.9 系列，不再单独发 3.10。已实现 `memory-lifecycle/v1`、`belief/v1`、`scenario-overlay/v1`、`capsule-diff/v1`、`what-changed/v1`、`task-outcome/v1`、`task-feedback/v1`、`maintenance-proposal/v1`、`graph-dedupe/v1`、`invariant-check/v1` 与 `why-not/v1`，接入 Quan / Yuan 的既有 CLI、MCP 与 `audit` / `scenario` 入口，并完成真实脱敏项目任务反馈闭环与全套门禁；规格、契约与验证记录见 [`docs/PLAN-3.10.md`](PLAN-3.10.md) §12 和 `docs/INVARIANTS.md`。
 
 ## 11. P0 / P1 / P2
 

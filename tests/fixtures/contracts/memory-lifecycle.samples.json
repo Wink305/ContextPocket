@@ -1,0 +1,352 @@
+{
+  "valid": [
+    {
+      "name": "pocket view",
+      "doc": {
+        "schema": "memory-lifecycle/v1",
+        "asOf": 20806,
+        "snapshotId": "sha256:6e3bf85904ef9d4b1314a016d5322f515b1972a66dbb886ba639b9efe3f8a93a",
+        "graphRoot": null,
+        "baseline": null,
+        "summary": {
+          "total": 4,
+          "claims": 4,
+          "knowledge": 0,
+          "drifted": 0,
+          "disputed": 0,
+          "byStatus": {
+            "uncertain": 1,
+            "superseded": 1,
+            "corrected": 1,
+            "active": 1
+          }
+        },
+        "items": [
+          {
+            "id": "claim:1b21a8230e90e955177b",
+            "kind": "claim",
+            "label": "要不要一起改 src/b.ts",
+            "status": "uncertain",
+            "confidence": null,
+            "disputed": false,
+            "validTo": null,
+            "evidenceStrength": "weak",
+            "proposedStatus": null,
+            "drift": []
+          },
+          {
+            "id": "claim:76fd94b5598c3eb6c662",
+            "kind": "claim",
+            "label": "倒排，零依赖",
+            "status": "superseded",
+            "confidence": null,
+            "disputed": false,
+            "validTo": 3,
+            "evidenceStrength": "inferred",
+            "proposedStatus": null,
+            "drift": []
+          },
+          {
+            "id": "claim:964e0fb07a8611024be1",
+            "kind": "claim",
+            "label": "用倒排索引",
+            "status": "corrected",
+            "confidence": null,
+            "disputed": false,
+            "validTo": 2,
+            "evidenceStrength": "inferred",
+            "proposedStatus": null,
+            "drift": []
+          },
+          {
+            "id": "claim:b7b2348073d58b2615a8",
+            "kind": "claim",
+            "label": "图扩展保留倒排",
+            "status": "active",
+            "confidence": null,
+            "disputed": false,
+            "validTo": null,
+            "evidenceStrength": "strong",
+            "proposedStatus": null,
+            "drift": []
+          }
+        ],
+        "missingSources": [],
+        "readOnly": true
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "wrong schema",
+      "expect": "SCHEMA",
+      "doc": {
+        "schema": "memory-lifecycle/v0",
+        "asOf": 20806,
+        "snapshotId": "sha256:6e3bf85904ef9d4b1314a016d5322f515b1972a66dbb886ba639b9efe3f8a93a",
+        "graphRoot": null,
+        "baseline": null,
+        "summary": {
+          "total": 4,
+          "claims": 4,
+          "knowledge": 0,
+          "drifted": 0,
+          "disputed": 0,
+          "byStatus": {
+            "uncertain": 1,
+            "superseded": 1,
+            "corrected": 1,
+            "active": 1
+          }
+        },
+        "items": [
+          {
+            "id": "claim:1b21a8230e90e955177b",
+            "kind": "claim",
+            "label": "要不要一起改 src/b.ts",
+            "status": "uncertain",
+            "confidence": null,
+            "disputed": false,
+            "validTo": null,
+            "evidenceStrength": "weak",
+            "proposedStatus": null,
+            "drift": []
+          },
+          {
+            "id": "claim:76fd94b5598c3eb6c662",
+            "kind": "claim",
+            "label": "倒排，零依赖",
+            "status": "superseded",
+            "confidence": null,
+            "disputed": false,
+            "validTo": 3,
+            "evidenceStrength": "inferred",
+            "proposedStatus": null,
+            "drift": []
+          },
+          {
+            "id": "claim:964e0fb07a8611024be1",
+            "kind": "claim",
+            "label": "用倒排索引",
+            "status": "corrected",
+            "confidence": null,
+            "disputed": false,
+            "validTo": 2,
+            "evidenceStrength": "inferred",
+            "proposedStatus": null,
+            "drift": []
+          },
+          {
+            "id": "claim:b7b2348073d58b2615a8",
+            "kind": "claim",
+            "label": "图扩展保留倒排",
+            "status": "active",
+            "confidence": null,
+            "disputed": false,
+            "validTo": null,
+            "evidenceStrength": "strong",
+            "proposedStatus": null,
+            "drift": []
+          }
+        ],
+        "missingSources": [],
+        "readOnly": true
+      }
+    },
+    {
+      "name": "write-capable view",
+      "expect": "READ_ONLY_VIOLATION",
+      "doc": {
+        "schema": "memory-lifecycle/v1",
+        "asOf": 20806,
+        "snapshotId": "sha256:6e3bf85904ef9d4b1314a016d5322f515b1972a66dbb886ba639b9efe3f8a93a",
+        "graphRoot": null,
+        "baseline": null,
+        "summary": {
+          "total": 4,
+          "claims": 4,
+          "knowledge": 0,
+          "drifted": 0,
+          "disputed": 0,
+          "byStatus": {
+            "uncertain": 1,
+            "superseded": 1,
+            "corrected": 1,
+            "active": 1
+          }
+        },
+        "items": [
+          {
+            "id": "claim:1b21a8230e90e955177b",
+            "kind": "claim",
+            "label": "要不要一起改 src/b.ts",
+            "status": "uncertain",
+            "confidence": null,
+            "disputed": false,
+            "validTo": null,
+            "evidenceStrength": "weak",
+            "proposedStatus": null,
+            "drift": []
+          },
+          {
+            "id": "claim:76fd94b5598c3eb6c662",
+            "kind": "claim",
+            "label": "倒排，零依赖",
+            "status": "superseded",
+            "confidence": null,
+            "disputed": false,
+            "validTo": 3,
+            "evidenceStrength": "inferred",
+            "proposedStatus": null,
+            "drift": []
+          },
+          {
+            "id": "claim:964e0fb07a8611024be1",
+            "kind": "claim",
+            "label": "用倒排索引",
+            "status": "corrected",
+            "confidence": null,
+            "disputed": false,
+            "validTo": 2,
+            "evidenceStrength": "inferred",
+            "proposedStatus": null,
+            "drift": []
+          },
+          {
+            "id": "claim:b7b2348073d58b2615a8",
+            "kind": "claim",
+            "label": "图扩展保留倒排",
+            "status": "active",
+            "confidence": null,
+            "disputed": false,
+            "validTo": null,
+            "evidenceStrength": "strong",
+            "proposedStatus": null,
+            "drift": []
+          }
+        ],
+        "missingSources": [],
+        "readOnly": false
+      }
+    },
+    {
+      "name": "unknown drift code",
+      "expect": "UNKNOWN_DRIFT_CODE",
+      "doc": {
+        "schema": "memory-lifecycle/v1",
+        "asOf": 20806,
+        "snapshotId": "sha256:6e3bf85904ef9d4b1314a016d5322f515b1972a66dbb886ba639b9efe3f8a93a",
+        "graphRoot": null,
+        "baseline": null,
+        "summary": {
+          "total": 4,
+          "claims": 4,
+          "knowledge": 0,
+          "drifted": 0,
+          "disputed": 0,
+          "byStatus": {
+            "uncertain": 1,
+            "superseded": 1,
+            "corrected": 1,
+            "active": 1
+          }
+        },
+        "items": [
+          {
+            "id": "claim:x",
+            "kind": "claim",
+            "label": "x",
+            "status": "active",
+            "confidence": null,
+            "disputed": false,
+            "validTo": null,
+            "evidenceStrength": "weak",
+            "proposedStatus": null,
+            "drift": [
+              "mtime-touched"
+            ]
+          }
+        ],
+        "missingSources": [],
+        "readOnly": true
+      }
+    },
+    {
+      "name": "unknown field",
+      "expect": "UNKNOWN_FIELD",
+      "doc": {
+        "schema": "memory-lifecycle/v1",
+        "asOf": 20806,
+        "snapshotId": "sha256:6e3bf85904ef9d4b1314a016d5322f515b1972a66dbb886ba639b9efe3f8a93a",
+        "graphRoot": null,
+        "baseline": null,
+        "summary": {
+          "total": 4,
+          "claims": 4,
+          "knowledge": 0,
+          "drifted": 0,
+          "disputed": 0,
+          "byStatus": {
+            "uncertain": 1,
+            "superseded": 1,
+            "corrected": 1,
+            "active": 1
+          }
+        },
+        "items": [
+          {
+            "id": "claim:1b21a8230e90e955177b",
+            "kind": "claim",
+            "label": "要不要一起改 src/b.ts",
+            "status": "uncertain",
+            "confidence": null,
+            "disputed": false,
+            "validTo": null,
+            "evidenceStrength": "weak",
+            "proposedStatus": null,
+            "drift": []
+          },
+          {
+            "id": "claim:76fd94b5598c3eb6c662",
+            "kind": "claim",
+            "label": "倒排，零依赖",
+            "status": "superseded",
+            "confidence": null,
+            "disputed": false,
+            "validTo": 3,
+            "evidenceStrength": "inferred",
+            "proposedStatus": null,
+            "drift": []
+          },
+          {
+            "id": "claim:964e0fb07a8611024be1",
+            "kind": "claim",
+            "label": "用倒排索引",
+            "status": "corrected",
+            "confidence": null,
+            "disputed": false,
+            "validTo": 2,
+            "evidenceStrength": "inferred",
+            "proposedStatus": null,
+            "drift": []
+          },
+          {
+            "id": "claim:b7b2348073d58b2615a8",
+            "kind": "claim",
+            "label": "图扩展保留倒排",
+            "status": "active",
+            "confidence": null,
+            "disputed": false,
+            "validTo": null,
+            "evidenceStrength": "strong",
+            "proposedStatus": null,
+            "drift": []
+          }
+        ],
+        "missingSources": [],
+        "readOnly": true,
+        "extra": true
+      }
+    }
+  ]
+}

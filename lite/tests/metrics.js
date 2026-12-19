@@ -156,7 +156,10 @@ test('Lite metrics stay below the full package and exact T-id search skips unrel
     // 115 → 117：3.9 M3 的 lib/file-relations.js（relation-source/v1 派生）与
     // lib/distill-candidate.js（distill-candidate/v1 候选与 ChangeSet 提案）进包；
     // 同样只多 lib/ 两份，Xi 与 Lite 不动。
-    ['package files', litePack.files, mainPack.files, 35, 117],
+    // 117 → 124：3.10 的 lib/memory-lifecycle.js、lib/belief.js、lib/capsule-diff.js、
+    // lib/dedupe.js、lib/task-outcome.js、lib/invariant-check.js 与 lib/scenario-overlay.js
+    // 进主包；只多 lib/ 七份，Xi 与 Lite 不动。
+    ['package files', litePack.files, mainPack.files, 35, 124],
     ['cold-start module count', liteModules, mainModules, 20, null],
     // 475.4 / 82：README 收缩后是 453.9 / 77；新增 scripts/release.js（发版自动化）、
     // 3.0 转正文档、benchmark 脚本、shared/rank.js、shared/mcp-runtime.js、
@@ -236,7 +239,13 @@ test('Lite metrics stay below the full package and exact T-id search skips unrel
     // graph-retrieval.js、graph-store-bridge.js 同步到 lib/ 与 lang/lib/）及
     // CHANGELOG / BENCH / PLAN 文档；无新增运行时模块，文件数仍 35 / 117，Lite 基线
     // 165.8 不变；按 npm pack 实测回填。
-    ['package size kB', litePack.sizeKb, mainPack.sizeKb, 165.8, 686.5],
+    // 686.5 → 730.2：3.10 七个 shared 模块同步进 lib/，bin/context-pocket.js、
+    // mcp-server.js 与 lib/help.js 接线变长；docs/contracts 新契约文档也随包发布。
+    // 按 npm pack 实测回填，容差不变。
+    // 730.2 → 739.5：3.9.7 把原 3.10 规划折进 3.9 系列并同步全部文档
+    // （README / CHANGELOG / ROADMAP / ARCHITECTURE / PLAN / 契约头部等）；
+    // 无新增运行时模块，文件数 124；按 npm pack 实测回填，Xi 侧 165.8 不变。
+    ['package size kB', litePack.sizeKb, mainPack.sizeKb, 165.8, 739.5],
   ];
   for (const [label, liteValue, mainValue, expectedLite, expectedMain] of measured) {
     assert.ok(liteValue < mainValue, `${label}: Lite ${liteValue} must be below full ${mainValue}`);

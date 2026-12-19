@@ -1,0 +1,140 @@
+{
+  "valid": [
+    {
+      "name": "six-operator overlay",
+      "doc": {
+        "schema": "scenario-overlay/v1",
+        "id": "overlay:golden",
+        "hypothetical": true,
+        "mutations": [
+          {
+            "op": "retractClaim",
+            "id": "claim:b7b2348073d58b2615a8"
+          },
+          {
+            "op": "setField",
+            "id": "claim:76fd94b5598c3eb6c662",
+            "field": "status",
+            "value": "retracted"
+          },
+          {
+            "op": "addNode",
+            "node": {
+              "id": "hypothesis:golden",
+              "type": "Hypothesis",
+              "label": "若改成 B 树",
+              "status": "hypothetical"
+            }
+          },
+          {
+            "op": "addEdge",
+            "edge": {
+              "from": "hypothesis:golden",
+              "to": "claim:b7b2348073d58b2615a8",
+              "type": "supports",
+              "evidenceStrength": "weak"
+            }
+          },
+          {
+            "op": "removeEdge",
+            "from": "hypothesis:golden",
+            "to": "claim:b7b2348073d58b2615a8",
+            "type": "supports"
+          }
+        ]
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "wrong schema",
+      "expect": "SCHEMA",
+      "doc": {
+        "schema": "scenario-overlay/v0",
+        "id": "overlay:golden",
+        "hypothetical": true,
+        "mutations": [
+          {
+            "op": "retractClaim",
+            "id": "claim:b7b2348073d58b2615a8"
+          },
+          {
+            "op": "setField",
+            "id": "claim:76fd94b5598c3eb6c662",
+            "field": "status",
+            "value": "retracted"
+          },
+          {
+            "op": "addNode",
+            "node": {
+              "id": "hypothesis:golden",
+              "type": "Hypothesis",
+              "label": "若改成 B 树",
+              "status": "hypothetical"
+            }
+          },
+          {
+            "op": "addEdge",
+            "edge": {
+              "from": "hypothesis:golden",
+              "to": "claim:b7b2348073d58b2615a8",
+              "type": "supports",
+              "evidenceStrength": "weak"
+            }
+          },
+          {
+            "op": "removeEdge",
+            "from": "hypothesis:golden",
+            "to": "claim:b7b2348073d58b2615a8",
+            "type": "supports"
+          }
+        ]
+      }
+    },
+    {
+      "name": "unknown operator",
+      "expect": "UNKNOWN_OPERATOR",
+      "doc": {
+        "schema": "scenario-overlay/v1",
+        "id": "overlay:golden",
+        "hypothetical": true,
+        "mutations": [
+          {
+            "op": "mutateEverything"
+          }
+        ]
+      }
+    },
+    {
+      "name": "field not allowed",
+      "expect": "FIELD_NOT_ALLOWED",
+      "doc": {
+        "schema": "scenario-overlay/v1",
+        "id": "overlay:golden",
+        "hypothetical": true,
+        "mutations": [
+          {
+            "op": "setField",
+            "id": "claim:x",
+            "field": "closed",
+            "value": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "missing target id",
+      "expect": "MISSING_FIELD",
+      "doc": {
+        "schema": "scenario-overlay/v1",
+        "id": "overlay:golden",
+        "hypothetical": true,
+        "mutations": [
+          {
+            "op": "retractClaim"
+          }
+        ]
+      }
+    }
+  ]
+}

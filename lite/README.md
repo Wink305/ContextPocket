@@ -4,7 +4,7 @@
 
 [English summary](../README.md#the-38-family) · [完整家族说明](../README.zh-CN.md) · [Changelog](CHANGELOG.md)
 
-> Xi 3.9 正在 `develop` 线开发（当前补丁版 3.9.6）；3.8 已随统一 Release `ContextPocket-3.8` 发布。项目不通过 npm 分发。请从[发布页](https://github.com/Wink305/ContextPocket/releases)下载归档，或在仓库 `lite/` 目录执行 `npm link`。
+> Xi 3.9 正在 `develop` 线开发（当前补丁版 3.9.7）；3.8 已随统一 Release `ContextPocket-3.8` 发布。项目不通过 npm 分发。请从[发布页](https://github.com/Wink305/ContextPocket/releases)下载归档，或在仓库 `lite/` 目录执行 `npm link`。
 
 ## 设计目标
 
@@ -69,7 +69,7 @@ context-pocket-xi handoff
 
 ## 版本与兼容性
 
-展示版本为 `3.9-xi`，包内版本为 `3.9.6`。旧名称 `context-pocket-lite` / `context-pocket-lite-mcp` 已在 3.2 移除，请使用 Xi 名称。
+展示版本为 `3.9-xi`，包内版本为 `3.9.7`。旧名称 `context-pocket-lite` / `context-pocket-lite-mcp` 已在 3.2 移除，请使用 Xi 名称。
 
 Xi 的格式、图派生与检索结果有跨版本兼容测试；完整差异见[兼容性说明](../docs/COMPATIBILITY.md)。安全边界见[安全政策](../SECURITY.md)。
 

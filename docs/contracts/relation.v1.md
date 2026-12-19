@@ -198,7 +198,7 @@ CLI 与 MCP 共用同一份派生（`graph relations` / `context_pocket_graph` �
 
 | Pin Policy | 适用类型 | 端点变化后的行为 |
 |---|---|---|
-| `content` | `same-claim`、`supersedes-across`、`refutes-across`（跨口袋断言类型，留待 3.10；7 类型中未启用） | 内容哈希变化即 `stale` |
+| `content` | `same-claim`、`supersedes-across`、`refutes-across`（跨口袋断言类型，留待后续版本（3.9.7 未启用）；7 类型中未启用） | 内容哈希变化即 `stale` |
 | `existence` | `documents`、`depends-on`、`owns` | 端点删除或身份消失才 `stale`；普通内容编辑不失效 |
 | `declaration` | `tests`、`configures`、`generated-from` | 声明 / 绑定证据变化才 `stale`（校验 `evidence` 锚点哈希） |
 | `snapshot` | `affects` | 快照变化后 `stale`，保留历史，不冒充当前关系 |

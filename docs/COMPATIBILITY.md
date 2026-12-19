@@ -1,6 +1,6 @@
 # Compatibility
 
-> 本文对应 skill 3.9.6（Quan）。3.9.6 属 3.9 系列（3.9 精准记忆供给线）的补丁版本；项目不通过 npm registry 分发，以 GitHub Release 归档或 clone 为准。
+> 本文对应 skill 3.9.7（Quan）。3.9.7 属 3.9 系列（3.9 精准记忆供给线）的补丁版本；项目不通过 npm registry 分发，以 GitHub Release 归档或 clone 为准。
 
 ContextPocket 将项目上下文保存为 Markdown，因此无需专用集成，助手也可以直接读取。自动记录和其他托管功能需要访问项目文件，并根据使用方式调用 CLI 或连接 MCP 服务。
 
@@ -56,4 +56,4 @@ Yuan 的 CLI 与 MCP 是同一套能力的两个入口，数量固定为 **12 �
 
 ## 3.9 兼容性与回滚
 
-3.9 不改变 `format: v2`、不新增命令名 / 工具名、不新增运行时依赖；从 3.8 升级不需要迁移数据，退回 3.8 只需换包版本。3.9 新增能力均为显式开关或可删可重建的派生数据：`assets/graph/retrieval/` 删除后自动回退全量扫描且业务载荷不变；Capsule 仅在 `pack --capsule` / `capsule:true` 时输出；Yuan 关系账本可删可重建（真相源 `knowledge/relations.md`）；Xi 快路径可设 `CP_LITE_FAST=0` 退回全量。逐条验证、硬门禁与未达标项见 [BENCH-3.9.md](BENCH-3.9.md)，迁移细节见 [MIGRATION.md](MIGRATION.md)。
+3.9 不改变 `format: v2`、不新增命令名 / 工具名、不新增运行时依赖；从 3.8 升级不需要迁移数据，退回 3.8 只需换包版本。3.9 新增能力均为显式开关或可删可重建的派生数据：`assets/graph/retrieval/` 删除后自动回退全量扫描且业务载荷不变；Capsule 仅在 `pack --capsule` / `capsule:true` 时输出；Yuan 关系账本可删可重建（真相源 `knowledge/relations.md`）；Xi 快路径可设 `CP_LITE_FAST=0` 退回全量。3.9.7（原 3.10 规划）的记忆生命周期、`belief/v1`、反事实 Overlay / Capsule Diff / `what-changed`、`task-outcome` 与维护提案、`invariant-check` / `why-not` 全部落在既有 action / flag 上，默认只读且不新增缓存目录；只有经 `review --changeset --apply --approve` 批准的维护提案会写回 Markdown。逐条验证、硬门禁与未达标项见 [BENCH-3.9.md](BENCH-3.9.md)，迁移细节见 [MIGRATION.md](MIGRATION.md)。

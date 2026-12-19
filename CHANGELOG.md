@@ -1,6 +1,39 @@
 # ContextPocket 3.9 — 更新日志
 
-本文件记录 Quan 用户可见变更。3.9 是「精准记忆供给与可信关联」系列，3.9.6 是 `develop` 上的补丁版；**3.8 已通过统一 Release `ContextPocket-3.8` 发布，仍是最近一个已发布版本**，xi / quan / yuan 三个版本同批发放。3.9 系列定版以 release 分支与 GitHub Release 归档为准。本项目不发布到 npm registry，安装与分发以 GitHub Release 归档或 clone 为准（见根目录 README）。
+本文件记录 Quan 用户可见变更。3.9 是「精准记忆供给与可信关联」系列，3.9.7 是 `develop` 上的补丁版；**3.8 已通过统一 Release `ContextPocket-3.8` 发布，仍是最近一个已发布版本**，xi / quan / yuan 三个版本同批发放。3.9 系列定版以 release 分支与 GitHub Release 归档为准。本项目不发布到 npm registry，安装与分发以 GitHub Release 归档或 clone 为准（见根目录 README）。
+
+## [3.9.7] - 2026-12-19
+
+**3.9.7 把原 3.10 规划「记忆演化与可解释任务推演」整体折进 3.9 系列，不再单独发 3.10。** 数据格式仍为 v2，不要求迁移；不新增命令名 / MCP 工具名（新增能力落在既有 `graph` / `scenario` / `audit` / `memory-diagnostics` / `workspace` 的 action 与 flag 上），零新增运行时依赖。
+
+### 记忆生命周期与证据传播（Quan / Yuan）
+
+- **`memory-lifecycle/v1`**：只读派生视图，给出每条记忆的生命周期状态、可解释漂移码与显式基线比较；不按 mtime / 未使用时长自动删除或降级内容，新增第七类漂移 `capsule-evidence-revoked`，`relation-stale` 接受 `stale` / `retracted` 关系。
+- **`belief/v1`**：沿 `supports` / `refutes` 边按强度格计算派生状态、最强路径证据与反驳真值表，输出收敛证书与独立支持计数；永不回写真实图、不替代真实事实，不直接参与 GO / ASK / STOP；Yuan 分信任域传播，跨口袋不传播证据强度。
+
+### 反事实推演与 Capsule Diff（Quan / Yuan）
+
+- **`scenario-overlay/v1`**：六算子纯函数 Overlay、不可变、零写盘，支持 apply / compose / diff 代数；`scenario --mutate <file>` 可重复；Capsule Diff 把图差异升级为任务上下文差异（新增 / 移除 / 变化 / 约束变化 / 覆盖 / 成本 / 缺口 / 归因 / 未解释差异），并提供 `why-included/v1`。
+- **Yuan 工作区 Overlay**：`scenario --workspace` 支持 `workspace-overlay/v1`（每口袋独立 overlay、跨口袋关系模拟、`relationEffects`），运行前后校验真实 `graphRoot` 不变，只读不改 Markdown / 账本。
+- **`what-changed/v1`**：只读比较两次 Capsule / 生命周期视图 / 契约文档，自动识别 `capsule` / `lifecycle` / `document`，保留 `causedBy` / `unexplained` / `partial`；CLI `graph what-changed --before <a.json> --after <b.json>`，MCP `context_pocket_graph` 新增 `what-changed` action。
+
+### 任务结果反馈、维护提案与漂移（Quan / Yuan）
+
+- **`task-outcome/v1` / `task-feedback/v1`**：任务结果只能显式导入，来源区分工具实测与 `user-report`（含 `report-only`），不把模型自评当独立验证，不自动执行命令或测试；新增 `relationsSupported` / `relationsDenied` / `staleSources`。
+- **`maintenance-proposal/v1`**：覆盖 `keep-open` / `distill` / `supersede` / `add-relation` / `mark-conflict` / `mark-stale` / `adjust-capsule-policy`，按 action+target 去重；提案本身不写盘，可转 `memory-changeset/1` 并经 `review --changeset --apply --approve` 审批写回，不可直接编辑的动作如实列入 `skipped`。
+- **漂移检查接入关系账本**：`graph drift --relations <file>`、MCP `drift.relations`、Yuan `audit --drift` 可读取关系账本并识别 `stale` / `retracted` 关系；`graph dedupe` 提供确定性重复与冲突检测提案。
+
+### 不变量、反例与最小核（Quan，Yuan 继承）
+
+- **`invariant-check/v1` 与 `docs/INVARIANTS.md`**：有界模型检验一阶不变量，违例附带确定性反例；`graph check --core` 给出删除式极小核，预算耗尽标 `partial:true` 并报告 `covered`。
+- **`why-not/v1`**：给定 Claim 与目标判定，给出可复现判定翻转的最小移除集；预算 / 最小集不通过校验时显式报错。
+
+### 修复、测试与文档
+
+- **阻塞缺陷修复**：`shared/derive-blocks.js` 的 `k:` 锚点定位把 `k:K1` 拼成 `k:k:K1`，导致带 `knowledge.md` 的口袋 `graph rebuild` 报 `E_DERIVE_BLOCKS_INCOMPLETE: 1 node(s), 0 edge(s) unclaimed`；已改为去重前缀并同步 `lib/`、`lang/lib/`，`tests/derive-blocks.js` 新增回归用例。
+- **契约与测试**：新增 `docs/contracts/what-changed.v1.md`、`docs/INVARIANTS.md` 与 3.10 契约黄金样本；`tests/cli-mcp-310.js` 扩到 8 条，`tests/contracts.js`、`tests/mcp.js`、`tests/run.js` 接入新契约与 `what-changed` 枚举；新增手工验证脚本 `tests/profile-task-feedback.js`，在 `token-dashboard` 脱敏临时副本上跑通真实任务反馈 → 维护提案 → 审批写回 `K1` 为 `superseded` 的闭环（详见 `docs/PLAN-3.10.md` §12）。
+- **版本同步**：三包版本与 `edition.json` family 统一为 `3.9.7`，三入口 `version --json` 一致；文档中的原 3.10 规划统一标注「已并入 3.9.7」，不再作为独立版本规划。
+- **打包与同步**：`npm pack --dry-run` 实测主包 124 文件 / 739.5 kB，Xi 包 35 文件 / 165.8 kB；`sync-core` 61 files / 131 copies、`sync-yuan-quan` 25 files；`lite/tests/metrics.js` 基线按实测回填为 165.8 / 739.5（1% 容差不变）。
 
 ## [3.9.6] - 2026-12-17
 

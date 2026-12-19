@@ -10,7 +10,7 @@ ContextPocket 存在两套独立的版本号，各司其职：
 
 | 版本类型 | 位置 | 示例 | 说明 |
 |---------|------|------|------|
-| **Skill 版本** | 真值只有 `package.json` 的 `version`；另外六处是它的抄本——`SKILL.md` frontmatter 的 `version:`、`lib/version.js` 的 `FALLBACK_VERSION`（拿不到 package.json 时的兜底）、`CHANGELOG.md` 的 `## [<版本>] - <日期>` 节标题，以及 `docs/COMPATIBILITY.md` / `docs/FAQ.md` / `docs/MIGRATION.md` 里的版本号示例 | `3.9.6` | 遵循 [语义化版本](https://semver.org/lang/zh-CN/)，代表 skill 功能的迭代。静态文件自己算不出版本号，所以七处同值由 `tests/unit.js` 逐处比对：漂了就红 |
+| **Skill 版本** | 真值只有 `package.json` 的 `version`；另外六处是它的抄本——`SKILL.md` frontmatter 的 `version:`、`lib/version.js` 的 `FALLBACK_VERSION`（拿不到 package.json 时的兜底）、`CHANGELOG.md` 的 `## [<版本>] - <日期>` 节标题，以及 `docs/COMPATIBILITY.md` / `docs/FAQ.md` / `docs/MIGRATION.md` 里的版本号示例 | `3.9.7` | 遵循 [语义化版本](https://semver.org/lang/zh-CN/)，代表 skill 功能的迭代。静态文件自己算不出版本号，所以七处同值由 `tests/unit.js` 逐处比对：漂了就红 |
 | **数据格式版本** | `ContextPocket/readme.md` 中的 `format:` 字段 | `v2` | 代表 `ContextPocket/` 目录内数据文件的结构版本 |
 
 ### 3.0 家族：包名与命令名迁移
@@ -291,6 +291,7 @@ v2 只在每个 T-block 的 `## T<n> · …` 标题**下一行**多一条结构�
 | Context Capsule | 显式 `pack --capsule` / MCP `capsule:true` | 不传 flag | 默认 `pack` 输出与 schema 不变；未批准不落盘（`tests/context-capsule.js`） |
 | Distill Candidate | 显式 `distill --candidates` / `--propose` | 停止使用；已批准写入走 `review --changeset` 的反向 ChangeSet 或 `distill --rollback` | 未批准不写 `knowledge.md`；回滚不再删日志（`tests/distill-candidate.js`） |
 | Yuan 关系账本 / 检索 | `workspace relations ... --apply --approve` | 删 `.contextpocket/relation-ledger.json`（可重建）；只有删 `knowledge/relations.md` 才使关系事实消失并告警 `RELATION_SOURCE_MISSING` | 真相源始终是 Markdown；`stale` 不自动回 `confirmed`（`tests/workspace-relations.js`） |
+| 记忆演化与可解释推演（3.9.7，原 3.10） | 显式 `graph belief` / `drift` / `dedupe` / `check` / `why-not` / `what-changed`、`scenario --mutate`、`memory-diagnostics --outcome --propose`；Yuan `audit --drift --conflicts` / `scenario --workspace` | 不调用即无影响；所有推演 / 生命周期 / 反馈输出默认只读不写盘；维护提案必须 `review --changeset --apply --approve` 才写回 | 不新增缓存目录，Markdown 真相源不变；跨口袋不传播证据强度（`tests/cli-mcp-310.js` 与对应契约 / 模块套件） |
 
 逐条验证结果与未尽项见 `docs/BENCH-3.9.md` §5–§6。
 

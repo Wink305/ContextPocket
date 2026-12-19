@@ -317,6 +317,269 @@ function validateWorkspaceRetrieval(doc) {
   return errors;
 }
 
+// ── memory-lifecycle/v1（3.10）──────────────────────────────────────────────
+
+const LIFECYCLE_FIELDS = ['schema', 'asOf', 'snapshotId', 'graphRoot', 'baseline', 'summary', 'items', 'missingSources', 'readOnly'];
+const LIFECYCLE_ITEM_FIELDS = ['id', 'kind', 'label', 'status', 'confidence', 'disputed', 'validTo', 'evidenceStrength', 'proposedStatus', 'drift', 'noteId'];
+const DRIFT_CODES = ['time-expired', 'explicitly-superseded', 'source-changed', 'source-missing', 'relation-stale', 'conflict-unresolved', 'capsule-evidence-revoked'];
+
+function validateLifecycle(doc) {
+  const errors = [];
+  const add = (code, message) => errors.push({ code, message });
+  if (!isPlainObject(doc)) { add('NOT_OBJECT', 'lifecycle view must be an object'); return errors; }
+  for (const key of unknownFields(doc, LIFECYCLE_FIELDS)) add('UNKNOWN_FIELD', 'unknown lifecycle field: ' + key);
+  if (doc.schema !== 'memory-lifecycle/v1') add('SCHEMA', 'schema must be memory-lifecycle/v1');
+  if (doc.readOnly !== true) add('READ_ONLY_VIOLATION', 'lifecycle view is a read-only derivation; readOnly must be true');
+  if (!Number.isInteger(doc.asOf)) add('MISSING_FIELD', 'asOf must be an epoch day integer');
+  if (!isPlainObject(doc.summary)) add('MISSING_FIELD', 'summary is required');
+  if (!Array.isArray(doc.items)) { add('FIELD_TYPE', 'items must be an array'); return errors; }
+  doc.items.forEach((item, index) => {
+    if (!isPlainObject(item)) { add('FIELD_TYPE', 'items[' + index + '] must be an object'); return; }
+    for (const key of unknownFields(item, LIFECYCLE_ITEM_FIELDS)) add('UNKNOWN_FIELD', 'items[' + index + '] unknown field: ' + key);
+    for (const field of ['id', 'kind', 'status']) {
+      if (typeof item[field] !== 'string' || !item[field]) add('MISSING_FIELD', 'items[' + index + '].' + field + ' is required');
+    }
+    if (!Array.isArray(item.drift)) { add('FIELD_TYPE', 'items[' + index + '].drift must be an array'); return; }
+    for (const entry of item.drift) {
+      const code = typeof entry === 'string' ? entry : (entry && typeof entry.code === 'string' ? entry.code : null);
+      if (!code || DRIFT_CODES.indexOf(code) === -1) add('UNKNOWN_DRIFT_CODE', 'items[' + index + '] unknown drift code: ' + JSON.stringify(entry));
+    }
+  });
+  return errors;
+}
+
+// ── belief/v1（3.10）─────────────────────────────────────────────────────────
+
+const BELIEF_FIELDS = ['schema', 'derived', 'derivedBy', 'readOnly', 'rounds', 'converged', 'capped', 'perRound', 'maxIndependent', 'counts', 'claims'];
+
+function validateBelief(doc) {
+  const errors = [];
+  const add = (code, message) => errors.push({ code, message });
+  if (!isPlainObject(doc)) { add('NOT_OBJECT', 'belief view must be an object'); return errors; }
+  for (const key of unknownFields(doc, BELIEF_FIELDS)) add('UNKNOWN_FIELD', 'unknown belief field: ' + key);
+  if (doc.schema !== 'belief/v1') add('SCHEMA', 'schema must be belief/v1');
+  if (doc.derived !== true || doc.derivedBy !== 'belief/v1') add('DERIVED', 'derived must be true and derivedBy must be belief/v1');
+  if (doc.readOnly !== true) add('READ_ONLY_VIOLATION', 'belief view is read-only; readOnly must be true');
+  if (typeof doc.rounds !== 'number' || typeof doc.converged !== 'boolean' || typeof doc.capped !== 'boolean') {
+    add('CERTIFICATE', 'rounds / converged / capped must be present');
+  }
+  if (!Array.isArray(doc.perRound)) add('PER_ROUND', 'perRound must be an array');
+  if (!Array.isArray(doc.claims)) { add('CLAIMS', 'claims must be an array'); return errors; }
+  doc.claims.forEach((claim) => {
+    if (!isPlainObject(claim) || claim.derived !== true || claim.derivedBy !== 'belief/v1') {
+      add('CLAIM_DERIVED', 'every claim result must carry derived:true / derivedBy:belief/v1');
+      return;
+    }
+    if (!Array.isArray(claim.trace)) add('TRACE', (claim.id || '?') + ': trace must be an array');
+    if (typeof claim.independentSupportCount !== 'number') add('INDEPENDENT', (claim.id || '?') + ': independentSupportCount must be a number');
+  });
+  return errors;
+}
+
+// ── scenario-overlay/v1（3.10）──────────────────────────────────────────────
+
+const OVERLAY_FIELDS = ['schema', 'id', 'hypothetical', 'mutations', 'conflicts'];
+const OVERLAY_OPERATORS = ['addNode', 'removeNode', 'addEdge', 'removeEdge', 'setField', 'retractClaim'];
+const OVERLAY_SETTABLE = ['status', 'evidenceStrength', 'validTo', 'scope'];
+
+function validateScenarioOverlay(doc) {
+  const errors = [];
+  const add = (code, message) => errors.push({ code, message });
+  if (!isPlainObject(doc)) { add('NOT_OBJECT', 'overlay must be an object'); return errors; }
+  for (const key of unknownFields(doc, OVERLAY_FIELDS)) add('UNKNOWN_FIELD', 'unknown overlay field: ' + key);
+  if (doc.schema !== 'scenario-overlay/v1') add('SCHEMA', 'schema must be scenario-overlay/v1');
+  if (!Array.isArray(doc.mutations)) { add('MISSING_FIELD', 'mutations must be an array'); return errors; }
+  doc.mutations.forEach((mutation, index) => {
+    const where = 'mutations[' + index + ']';
+    if (!isPlainObject(mutation)) { add('NOT_OBJECT', where + ' must be an object'); return; }
+    const op = mutation.op;
+    if (OVERLAY_OPERATORS.indexOf(op) === -1) { add('UNKNOWN_OPERATOR', where + ': unknown operator ' + JSON.stringify(op)); return; }
+    const need = (field) => {
+      if (typeof mutation[field] !== 'string' || !mutation[field].trim()) { add('MISSING_FIELD', where + ': ' + field + ' is required'); return false; }
+      return true;
+    };
+    if (op === 'addNode') {
+      if (!isPlainObject(mutation.node) || typeof mutation.node.id !== 'string' || !mutation.node.id.trim() ||
+          typeof mutation.node.type !== 'string' || !mutation.node.type.trim()) {
+        add('MISSING_FIELD', where + ': node.id and node.type are required');
+      }
+    } else if (op === 'removeNode' || op === 'retractClaim') {
+      need('id');
+    } else if (op === 'addEdge') {
+      if (!isPlainObject(mutation.edge) || ['from', 'to', 'type'].some((field) => typeof mutation.edge[field] !== 'string' || !mutation.edge[field].trim())) {
+        add('MISSING_FIELD', where + ': edge.from / edge.to / edge.type are required');
+      }
+    } else if (op === 'removeEdge') {
+      need('from'); need('to');
+    } else if (op === 'setField') {
+      need('id');
+      if (typeof mutation.field !== 'string' || OVERLAY_SETTABLE.indexOf(mutation.field) === -1) {
+        add('FIELD_NOT_ALLOWED', where + ': field ' + JSON.stringify(mutation.field) + ' is not settable');
+      } else if (!('value' in mutation)) {
+        add('MISSING_FIELD', where + ': value is required');
+      }
+    }
+  });
+  return errors;
+}
+
+// ── capsule-diff/v1（3.10）──────────────────────────────────────────────────
+
+const CAPSULE_DIFF_FIELDS = ['schema', 'task', 'base', 'candidate', 'added', 'removed', 'changed',
+  'constraintChanges', 'coverageDelta', 'costDelta', 'gapDelta', 'causedBy', 'unexplained', 'partial'];
+
+function validateCapsuleDiff(doc) {
+  const errors = [];
+  const add = (code, message) => errors.push({ code, message });
+  if (!isPlainObject(doc)) { add('NOT_OBJECT', 'capsule diff must be an object'); return errors; }
+  for (const key of unknownFields(doc, CAPSULE_DIFF_FIELDS)) add('UNKNOWN_FIELD', 'unknown capsule-diff field: ' + key);
+  if (doc.schema !== 'capsule-diff/v1') add('SCHEMA', 'schema must be capsule-diff/v1');
+  for (const field of ['added', 'removed', 'changed', 'causedBy', 'unexplained']) {
+    if (!Array.isArray(doc[field])) add(field === 'unexplained' ? 'MISSING_FIELD' : 'FIELD_TYPE', field + ' must be an array');
+  }
+  if (typeof doc.partial !== 'boolean') add('BAD_FIELD_VALUE', 'partial must be a boolean');
+  const constraints = doc.constraintChanges;
+  if (!isPlainObject(constraints)) {
+    add('MISSING_FIELD', 'constraintChanges is required');
+  } else {
+    for (const key of ['added', 'removed', 'changed']) {
+      if (!Array.isArray(constraints[key])) add('FIELD_TYPE', 'constraintChanges.' + key + ' must be an array');
+    }
+    if (!Number.isInteger(constraints.hidden) || constraints.hidden < 0) {
+      add('FIELD_TYPE', 'constraintChanges.hidden must be a non-negative integer count');
+    } else if (Array.isArray(constraints.removed) && constraints.hidden !== constraints.removed.length) {
+      add('HIDDEN_CONSTRAINT_UNLISTED', 'constraintChanges.hidden must equal the number of removed hard constraints');
+    }
+  }
+  if (doc.partial === true && isPlainObject(doc.coverageDelta) && doc.coverageDelta.complete &&
+      doc.coverageDelta.complete.before === true && doc.coverageDelta.complete.after === true) {
+    add('PARTIAL_MISMATCH', 'partial=true requires at least one incomplete side');
+  }
+  return errors;
+}
+
+// ── task-outcome/v1（3.10）──────────────────────────────────────────────────
+
+const OUTCOME_FIELDS = ['schema', 'capsuleId', 'snapshotId', 'task', 'changedFiles', 'tests', 'usedSources',
+  'missingEvidence', 'corrections', 'relationsSupported', 'relationsDenied', 'staleSources', 'userConfirmed', 'observedBy'];
+const OUTCOME_KINDS = ['user-report', 'ci-artifact', 'tool-observed'];
+
+function validateTaskOutcome(doc) {
+  const errors = [];
+  const add = (code, message) => errors.push({ code, message });
+  if (!isPlainObject(doc)) { add('NOT_OBJECT', 'outcome must be an object'); return errors; }
+  for (const key of unknownFields(doc, OUTCOME_FIELDS)) add('UNKNOWN_FIELD', 'unknown task-outcome field: ' + key);
+  if (doc.schema !== 'task-outcome/v1') add('SCHEMA', 'schema must be task-outcome/v1');
+  for (const field of ['capsuleId', 'snapshotId', 'task']) {
+    if (typeof doc[field] !== 'string' || !doc[field].trim()) add('MISSING_FIELD', field + ' is required');
+  }
+  for (const field of ['changedFiles', 'usedSources', 'missingEvidence', 'corrections',
+    'relationsSupported', 'relationsDenied', 'staleSources']) {
+    if (doc[field] !== undefined && !Array.isArray(doc[field])) add('BAD_FIELD_VALUE', field + ' must be an array');
+  }
+  (Array.isArray(doc.tests) ? doc.tests : []).forEach((item, index) => {
+    const where = 'tests[' + index + ']';
+    if (!isPlainObject(item) || typeof item.id !== 'string' || !item.id.trim()) { add('MISSING_FIELD', where + '.id is required'); return; }
+    if (OUTCOME_KINDS.indexOf(item.sourceKind) === -1) { add('SOURCE_KIND', where + '.sourceKind invalid'); return; }
+    if (item.sourceKind === 'tool-observed') {
+      const approved = doc.observedBy === 'context-packet' || (typeof item.approvedBy === 'string' && item.approvedBy.trim());
+      if (!approved || typeof item.evidence !== 'string' || !item.evidence.trim()) {
+        add('OBSERVATION_UNVERIFIED', where + ': tool-observed requires explicit observation and evidence');
+      }
+    }
+    if (item.sourceKind === 'ci-artifact' && (typeof item.evidence !== 'string' || !item.evidence.trim())) {
+      add('MISSING_FIELD', where + ': ci-artifact requires evidence');
+    }
+  });
+  return errors;
+}
+
+// ── maintenance-proposal/v1（3.10）──────────────────────────────────────────
+
+const PROPOSAL_FIELDS = ['id', 'approvalId', 'schema', 'baseSnapshotId', 'capsuleId', 'task', 'affectedFiles', 'sources', 'actions'];
+const PROPOSAL_ACTIONS = ['distill', 'add-relation', 'mark-stale', 'mark-conflict', 'supersede', 'adjust-capsule-policy', 'keep-open'];
+
+function validateMaintenanceProposal(doc) {
+  const errors = [];
+  const add = (code, message) => errors.push({ code, message });
+  if (!isPlainObject(doc)) { add('NOT_OBJECT', 'proposal must be an object'); return errors; }
+  for (const key of unknownFields(doc, PROPOSAL_FIELDS)) add('UNKNOWN_FIELD', 'unknown proposal field: ' + key);
+  if (doc.schema !== 'maintenance-proposal/v1') add('SCHEMA', 'schema must be maintenance-proposal/v1');
+  for (const field of ['id', 'approvalId', 'baseSnapshotId', 'capsuleId', 'task']) {
+    if (typeof doc[field] !== 'string' || !doc[field].trim()) add('MISSING_FIELD', field + ' is required');
+  }
+  if (!Array.isArray(doc.affectedFiles)) add('FIELD_TYPE', 'affectedFiles must be an array');
+  if (!Array.isArray(doc.sources)) add('FIELD_TYPE', 'sources must be an array');
+  if (!Array.isArray(doc.actions) || doc.actions.length === 0) { add('ACTIONS', 'actions must be a non-empty array'); return errors; }
+  doc.actions.forEach((action) => {
+    if (!isPlainObject(action) || PROPOSAL_ACTIONS.indexOf(action.action) === -1) {
+      add('ACTION', 'unknown maintenance action: ' + (action && action.action));
+      return;
+    }
+    if (typeof action.target !== 'string' || !action.target) add('TARGET', 'every action needs a target');
+    if (typeof action.reason !== 'string' || !action.reason) add('REASON', 'every action needs a reason');
+  });
+  return errors;
+}
+
+// ── invariant-check/v1（3.10）──────────────────────────────────────────────
+
+const INVARIANT_CHECK_FIELDS = ['ok', 'schema', 'maxDepth', 'maxNodes', 'domainSize', 'totalNodes', 'partial', 'covered', 'satisfied', 'violated', 'results', 'readOnly'];
+
+function validateInvariantCheck(doc) {
+  const errors = [];
+  const add = (code, message) => errors.push({ code, message });
+  if (!isPlainObject(doc)) { add('NOT_OBJECT', 'invariant check result must be an object'); return errors; }
+  for (const key of unknownFields(doc, INVARIANT_CHECK_FIELDS)) add('UNKNOWN_FIELD', 'unknown invariant-check field: ' + key);
+  if (doc.schema !== 'invariant-check/v1') add('SCHEMA', 'schema must be invariant-check/v1');
+  if (doc.readOnly !== true) add('READ_ONLY_VIOLATION', 'invariant check is read-only; readOnly must be true');
+  if (typeof doc.satisfied !== 'boolean') add('FIELD_TYPE', 'satisfied must be a boolean');
+  if (typeof doc.partial !== 'boolean') add('FIELD_TYPE', 'partial must be a boolean');
+  if (!Array.isArray(doc.violated)) { add('FIELD_TYPE', 'violated must be an array'); return errors; }
+  if (!Array.isArray(doc.results)) { add('FIELD_TYPE', 'results must be an array'); return errors; }
+  const expected = doc.results.filter((item) => item && item.holds === false).map((item) => item.id).sort();
+  const actual = doc.violated.slice().sort();
+  if (JSON.stringify(expected) !== JSON.stringify(actual)) {
+    add('VIOLATION_MISMATCH', 'violated must equal the ids of results whose holds is false');
+  }
+  if (doc.satisfied === true && actual.length > 0) add('VIOLATION_MISMATCH', 'satisfied=true cannot carry violated ids');
+  for (const item of doc.results) {
+    if (!isPlainObject(item) || typeof item.id !== 'string') { add('MISSING_FIELD', 'every result needs id'); continue; }
+    if (item.holds !== true && item.holds !== false && item.holds !== null) add('FIELD_TYPE', item.id + ': holds must be boolean or null');
+    if (item.core !== undefined) {
+      if (!isPlainObject(item.core) || !Array.isArray(item.core.nodes) || !Array.isArray(item.core.edges)) {
+        add('FIELD_TYPE', item.id + ': core must carry nodes/edges arrays');
+      }
+    }
+  }
+  return errors;
+}
+
+// ── why-not/v1（3.10）──────────────────────────────────────────────────────
+
+const WHY_NOT_FIELDS = ['ok', 'schema', 'claim', 'targetVerdict', 'currentVerdict', 'readOnly', 'flipped',
+  'minimalRemoval', 'afterVerdict', 'attempts', 'reason', 'blockedBy', 'note'];
+
+function validateWhyNot(doc) {
+  const errors = [];
+  const add = (code, message) => errors.push({ code, message });
+  if (!isPlainObject(doc)) { add('NOT_OBJECT', 'why-not answer must be an object'); return errors; }
+  for (const key of unknownFields(doc, WHY_NOT_FIELDS)) add('UNKNOWN_FIELD', 'unknown why-not field: ' + key);
+  if (doc.schema !== 'why-not/v1') add('SCHEMA', 'schema must be why-not/v1');
+  if (doc.readOnly !== true) add('READ_ONLY_VIOLATION', 'why-not is an analysis; readOnly must be true');
+  if (!isPlainObject(doc.claim) || !doc.claim.id) add('MISSING_FIELD', 'claim.id is required');
+  if (typeof doc.targetVerdict !== 'string' || !doc.targetVerdict) add('MISSING_FIELD', 'targetVerdict is required');
+  if (typeof doc.currentVerdict !== 'string' || !doc.currentVerdict) add('MISSING_FIELD', 'currentVerdict is required');
+  if (typeof doc.flipped !== 'boolean') add('FIELD_TYPE', 'flipped must be a boolean');
+  const removal = doc.minimalRemoval;
+  if (!isPlainObject(removal) || !Array.isArray(removal.nodes) || !Array.isArray(removal.edges)) {
+    add('FIELD_TYPE', 'minimalRemoval needs nodes/edges arrays');
+  } else if (doc.flipped === true && removal.nodes.length === 0 && removal.edges.length === 0) {
+    add('FLIPPED_WITHOUT_REMOVAL', 'flipped=true requires a non-empty minimal removal set');
+  }
+  return errors;
+}
+
 // ── 用例 ────────────────────────────────────────────────────────────────────
 
 const CONTRACTS = [
@@ -325,6 +588,14 @@ const CONTRACTS = [
   { name: 'relation-source', file: 'relation.samples.json', validate: validateRelation },
   { name: 'distill-candidate', file: 'distill-candidate.samples.json', validate: validateDistillCandidate },
   { name: 'workspace-retrieval', file: 'workspace-retrieval.samples.json', validate: validateWorkspaceRetrieval },
+  { name: 'memory-lifecycle', file: 'memory-lifecycle.samples.json', validate: validateLifecycle },
+  { name: 'belief', file: 'belief.samples.json', validate: validateBelief },
+  { name: 'scenario-overlay', file: 'scenario-overlay.samples.json', validate: validateScenarioOverlay },
+  { name: 'capsule-diff', file: 'capsule-diff.samples.json', validate: validateCapsuleDiff },
+  { name: 'task-outcome', file: 'task-outcome.samples.json', validate: validateTaskOutcome },
+  { name: 'maintenance-proposal', file: 'maintenance-proposal.samples.json', validate: validateMaintenanceProposal },
+  { name: 'invariant-check', file: 'invariant-check.samples.json', validate: validateInvariantCheck },
+  { name: 'why-not', file: 'why-not.samples.json', validate: validateWhyNot },
 ];
 
 test('contracts: every valid golden sample passes its validator', () => {
