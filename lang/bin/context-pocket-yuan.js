@@ -21,6 +21,7 @@ const {
 } = require('../lib/help');
 const {
   findWorkspaceRoot,
+  readManifest,
   initWorkspace,
   addPocket,
   removePocket,
@@ -1352,6 +1353,51 @@ function cmdPocket(name, options) {
   if (result.code !== 0) process.exitCode = result.code;
 }
 
+function frameArgs(args) {
+  const result = [];
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--') {
+      result.push(...args.slice(i));
+      break;
+    }
+    if (args[i] === '--workspace-dir' || args[i] === '--pocket' || args[i] === '--dir') {
+      i += 1;
+      continue;
+    }
+    if (args[i].startsWith('--workspace-dir=') || args[i].startsWith('--pocket=') || args[i].startsWith('--dir=')) continue;
+    result.push(args[i]);
+  }
+  return result;
+}
+
+function framePocketName(root, requested) {
+  const manifest = readManifest(root);
+  const name = String(requested || '').trim();
+  if (name) {
+    if (!manifest.pockets.some((pocket) => pocket.name === name)) {
+      throw new Error('Pocket not found in workspace: ' + name);
+    }
+    return name;
+  }
+  if (manifest.pockets.length === 1) return manifest.pockets[0].name;
+  throw new Error('frame needs --pocket <name> (workspace has '
+    + manifest.pockets.length + ' pockets: '
+    + manifest.pockets.map((pocket) => pocket.name).join(', ') + ')');
+}
+
+function cmdPocketFrame(options) {
+  const workspaceOptions = options['workspace-dir']
+    ? { dir: options['workspace-dir'] }
+    : options;
+  const root = workspaceRootFor(workspaceOptions);
+  const pocket = framePocketName(root, options.pocket);
+  const forwarded = frameArgs(process.argv.slice(3));
+  const result = runQuanCli(root, pocket, ['frame'].concat(forwarded));
+  if (result.stdout) process.stdout.write(result.stdout);
+  if (result.stderr) process.stderr.write(result.stderr);
+  if (result.code !== 0) process.exitCode = result.code;
+}
+
 function main() {
   const args = parseCli(process.argv);
   const command = args.command;
@@ -1381,6 +1427,7 @@ function main() {
       printHelp(options);
       return;
     }
+    if (command === 'frame') { cmdPocketFrame(options); return; }
     if (command === 'workspace') { cmdWorkspace(options); return; }
     if (command === 'map') { cmdMap(options); return; }
     if (command === 'context') { cmdContext(options); return; }

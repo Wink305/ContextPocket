@@ -249,6 +249,7 @@ New to the codebase? Start with ARCHITECTURE §1–§2 (layer map and module tab
 | `context-pocket-quan search ` / `context-pocket-quan pack ` / `context-pocket-quan why ` | Find evidence, compile task context or trace a file |
 | `context-pocket-quan preflight ` | Gate work before it starts: working tree + quality + context contract |
 | `context-pocket-quan contract verify ` | Verify the embedded receipt of a `.ctxpack.md` |
+| `context-pocket-quan frame ` | Inspect Context Compiler frames: list / show / verify / audit / certify |
 | `context-pocket-quan graph ` / `context-pocket-quan intent ` / `context-pocket-quan check-conflicts ` | Query the node-graph/v4 graph, coordinate local write intent, or inspect conflicts |
 | `context-pocket-quan policy ` / `context-pocket-quan scenario ` / `context-pocket-quan memory-diagnostics ` | Check project rules, compare isolated scenarios, or inspect memory integrity |
 | `context-pocket-quan log append ` / `context-pocket-quan log amend ` | Record a turn or fill missing sections |

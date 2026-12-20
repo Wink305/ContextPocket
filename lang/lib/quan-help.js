@@ -53,6 +53,12 @@ const HELP_GROUPS = [
     ],
   },
   {
+    group: 'Compile commands',
+    commands: [
+      ['frame', 'Inspect compiled context frames: list / show / verify / audit / certify (4.0 Context Compiler)'],
+    ],
+  },
+  {
     group: 'Write commands',
     commands: [
       ['log append', 'Append a new T-block to log.md'],
@@ -326,6 +332,14 @@ const COMMAND_HELP = {
     --contract        Emit a context contract with an embedded contextpocket-receipt/v1
     --out <path>      With --contract: write the .ctxpack.md to this path
     --capsule         Emit a context-capsule/v1 JSON document (anchored, dual budget)
+    --compile         Compile a 4.0 context frame + coverage certificate (CIR/frame/certificate)
+    --backend <name>  With --compile: prompt | frame | capsule (default: frame)
+    --profile <p>     With --compile: model-profile/v1 JSON path or "default"
+    --layout          With --compile: emit deterministic layout-plan/v1
+    --layout-plan-only  With --compile: print only the layout plan
+    --accept-gap <obId>  Accept a non-P0 gap as debt (repeatable)
+    --save            With --compile: save frame + certificate under .contextpocket/frames/
+    --no-cache        With --compile: skip CIR derived cache
     --out <path>      With --capsule: write the capsule JSON to this path
     --hard-budget-ratio <r>  Share of the budget reserved for hard constraints (default 0.4)
     --task <text>     Pass the task as an option instead of positional text
@@ -1128,6 +1142,24 @@ const COMMAND_HELP = {
     --json         Machine-readable result
     --dir <path>   Project directory
 ` },
+  "frame": { argv: ["frame"], text: `
+  Usage: context-pocket-quan frame list [--json]
+         context-pocket-quan frame show <frameId|file> [--json]
+         context-pocket-quan frame verify <frameId|file> [--level 1|2|3] [--json]
+         context-pocket-quan frame audit <frameId> <obligationId> [--json]
+         context-pocket-quan frame certify <frameId|task> [--json]
+
+  Inspect Context Compiler frames (4.0 M1). Frames and coverage certificates are
+  derived artifacts stored under ContextPocket/.contextpocket/frames/ when
+  pack --compile --save is used. Frames are never truth and never enter the
+  snapshot hash.
+
+  Options:
+    --level <1|2|3>   Verification level: 1 shape+digest, 2 + snapshot, 3 + certificate
+    --task <text>     With certify: compile a task and certify it immediately
+    --json            Machine-readable result
+    --dir <path>      Project directory
+` },
 };
 
 /** 取某个命令的 --help 全文（含首尾换行，入口直接 console.log） */
@@ -1167,6 +1199,7 @@ const TOOL_DESCRIPTIONS = {
   context_pocket_diff: `Compare two T-blocks. Shows changes in requirements (added/completed/cancelled), decisions (new ADRs), and files.`,
   context_pocket_search: `Keyword search over the whole history: T-blocks (gist + every section, archived turns included), ADRs, requirements and preferences. Indexed and scanned searches return the same matches in the same order; page with limit/offset. rank="bm25" orders the matches by BM25 (default field-weight order is unchanged). Set expand=1..3 to append graph neighbors without changing text-match order; rank=true / rank="graph" orders that expanded graph context by relevance (requires expand).`,
   context_pocket_pack: `Compile a bounded, read-only context pack for a task using deterministic BM25 ranking. Each direct excerpt carries a stable ContextPocket source citation. Current Git working-tree paths can seed related historical evidence; optional graph neighbors retain evidence paths. semantic=true explicitly opts into reciprocal-rank fusion with a trusted local embedding provider configured on the server process; it is never called by default. The hard budget is Unicode code points; optional maxTokens uses a provider-neutral estimate, not an exact model tokenizer. Trust signals distinguish explicit corrections/supersession from suggested review only. Memory source files are never written; derived search and graph caches may be refreshed. Set contract=true to emit a 3.6 work contract instead: one snapshot (Git + Markdown hashes + one Memory IR), hard constraints in a reserved lane (hardBudgetRatio, default 0.4), open questions, background in the remainder, and a GO / ASK / STOP verdict with stable reason codes plus an embedded contextpocket-receipt/v1. Contract mode never refreshes the index or graph cache; noDiff does not apply to it because drift detection needs the working tree. Set capsule=true to emit a 3.9 context capsule (context-capsule/v1) instead: seven blocks (hardConstraints, directEvidence, decisions, testsAndFiles, conflicts, gaps, omissions), every citable item carrying a source-anchor/v1 anchor, one codepoint-v1 cost model with a dual byte + estimated-token budget, and omissions listed one by one. Hard constraints are never trimmed; a pocket with no red line returns MISSING_HARD_CONSTRAINT rather than a capsule without constraints. A capsule is derived data: when the snapshot, graph root or a source hash drifts it is rebuilt, never patched (STALE_CAPSULE).`,
+  context_pocket_frame: `Inspect Context Compiler frames (4.0 M1): action=list/show/verify/audit/certify. Frames and coverage certificates are derived artifacts (never truth, never part of the snapshot hash) saved under ContextPocket/.contextpocket/frames/ when a compile is saved. verify supports level 1 (shape + frameDigest), level 2 (+ snapshot match) and level 3 (+ coverage certificate verification). audit explains whether a given obligationId is included, omitted-budget, omitted-policy or not-selected. certify verifies a saved frame's certificate offline, or compiles and certifies task when no frame exists. Read-only; optional task compile may write a derived cache/frame artifact unless noCache=true.`,
   context_pocket_preflight: `Pre-work gate for the 3.6 context contract. One snapshot feeds three answers — the Git working tree, the memory quality gate, and the context contract — so they cannot describe three different moments. Returns { workingTree, quality, contract } plus verdict and reasonCodes. GO means the snapshot is valid, hard constraints are complete and nothing blocks. ASK means an unresolved conflict, missing evidence, a stale conclusion or an explicit open question must be decided by a human first. STOP means snapshot drift, broken structure, or hard constraints that do not fit the reserved budget — omittedConstraintIds then lists every omitted constraint, never a silent truncation. Hard constraints are absolute.md red lines, [veto] / [failure] T-blocks, unresolved conflicts and blocking quality findings; an unresolved failure is closed only by an explicit correction or supersedes. Pass task to also compile background context; omit it for a global "may I start work" check.`,
   context_pocket_contract_verify: `Verify that a .ctxpack.md still describes the current snapshot. Checks the embedded contextpocket-receipt/v1 block, bodySha256 against the Markdown body, the memory digest, Git HEAD, and the hash of every in-scope repo file. Scope is explicit rather than guessed: memory = every Markdown file in the pocket, files = repo files directly affected by the constraints in the receipt; working-tree changes outside that scope are reported but do not invalidate the receipt. Returns valid=false, verdict=STOP and reasonCodes INVALID_RECEIPT / STALE_SNAPSHOT / STALE_EVIDENCE when the receipt no longer holds. A receipt proves completeness and drift, not that the memory is objectively true; it is not a signature or identity system.`,
   context_pocket_why: `Reverse lookup: which T-blocks mentioned this file path? Inspired by ThoughtDAG why_file/why_check. Searches every section of every turn, archived turns included. Each hit carries evidence: "changed" when the path is in that turn's Action section, "mentioned" when it only appears elsewhere (Uncertain / Attachments / Conflicts / Pitfalls) — which is NOT a record of changing the file. "changed" hits come first, then "mentioned", newest first inside each group. Set expand=1..3 to append related graph nodes; asOf filters those graph facts to the requested T-id and requires expand.`,

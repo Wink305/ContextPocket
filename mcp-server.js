@@ -24,6 +24,10 @@ const { buildContextPack, buildContract } = require('./lib/context-pack');
 const { buildCapsule } = require('./lib/context-capsule');
 const { verifyCtxpack } = require('./lib/context-contract');
 const { buildPreflight } = require('./lib/preflight');
+const contextCompiler = require('./lib/context-compiler');
+const contextFrame = require('./lib/context-frame');
+const contextCover = require('./lib/context-cover');
+const memorySnapshot = require('./lib/memory-snapshot');
 const { reviewMemory } = require('./lib/memory-ir');
 const { checkMemoryQuality } = require('./lib/memory-quality');
 const { prepareChangeSet, previewChangeSet, applyChangeSet } = require('./lib/memory-changeset');
@@ -455,6 +459,31 @@ const TOOLS = [
           description: 'Emit a 3.9 context capsule (context-capsule/v1): sourced blocks with dual byte/token budget, every item anchored, hard constraints never trimmed. Refuses with MISSING_HARD_CONSTRAINT when the pocket has no red lines. Read-only.',
           default: false,
         },
+      },
+    },
+  },
+  {
+    name: 'context_pocket_frame',
+    description: TOOL_DESCRIPTIONS.context_pocket_frame,
+    inputSchema: {
+      type: 'object',
+      required: ['action'],
+      properties: {
+        action: {
+          type: 'string',
+          enum: ['list', 'show', 'verify', 'audit', 'certify'],
+          description: 'Frame action: list / show / verify / audit / certify',
+        },
+        frameId: { type: 'string', description: 'Saved frame id (frame_<24 hex>)' },
+        file: { type: 'string', description: 'Path to a saved frame artifact JSON file' },
+        level: { type: 'integer', minimum: 1, maximum: 3, description: 'Verification level 1/2/3 (default 1)' },
+        obligationId: { type: 'string', description: 'Obligation id for action=audit' },
+        task: { type: 'string', description: 'Task text for action=certify when no saved frame exists' },
+        backend: { type: 'string', enum: ['prompt', 'frame', 'capsule'], description: 'Compiler backend for task certify' },
+        profile: { type: 'string', description: 'model-profile/v1 JSON path or "default"' },
+        maxTokens: { type: 'integer', minimum: 1, description: 'Optional effective token ceiling override' },
+        save: { type: 'boolean', description: 'With task certify: save frame artifact under .contextpocket/frames/' },
+        noCache: { type: 'boolean', description: 'Skip derived CIR cache during compile' },
       },
     },
   },
@@ -1422,6 +1451,9 @@ function handleToolCall(name, args) {
       case 'context_pocket_pack':
         result = toolPack(args || {});
         break;
+      case 'context_pocket_frame':
+        result = toolFrame(args || {});
+        break;
       case 'context_pocket_preflight':
         result = toolPreflight(args || {});
         break;
@@ -2165,6 +2197,142 @@ function toolPack(args) {
   } catch (e) {
     return {
       content: [{ type: 'text', text: `❌ Error: ${e.message}` }],
+      isError: true,
+    };
+  }
+}
+
+function mcpFramesDir(pocketDir) {
+  return path.join(pocketDir, '.contextpocket', 'frames');
+}
+
+function mcpReadFrameArtifact(pocketDir, idOrFile) {
+  const direct = path.resolve(process.cwd(), idOrFile);
+  if (fs.existsSync(direct) && fs.statSync(direct).isFile()) {
+    return JSON.parse(fs.readFileSync(direct, 'utf8'));
+  }
+  const id = String(idOrFile || '').replace(/\.json$/, '');
+  const file = path.join(mcpFramesDir(pocketDir), id + '.json');
+  if (!fs.existsSync(file)) {
+    const error = new Error('FRAME_NOT_FOUND: ' + idOrFile);
+    error.code = 'FRAME_NOT_FOUND';
+    throw error;
+  }
+  return JSON.parse(fs.readFileSync(file, 'utf8'));
+}
+
+function toolFrame(args) {
+  const pocketDir = getPocketDir();
+  const action = args.action || 'list';
+  try {
+    if (action === 'list') {
+      const dir = mcpFramesDir(pocketDir);
+      const frames = fs.existsSync(dir)
+        ? fs.readdirSync(dir).filter((name) => name.endsWith('.json')).sort().map((name) => {
+          const artifact = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
+          return {
+            frameId: artifact.frame.frameId,
+            taskId: artifact.taskId,
+            verdict: artifact.verdict,
+            code: artifact.code,
+            cgl: artifact.frame.cgl,
+            pages: artifact.frame.pages.length,
+            coverage: artifact.certificate.coverage,
+          };
+        })
+        : [];
+      return {
+        content: [{ type: 'text', text: JSON.stringify({ ok: true, frames }, null, 2) }],
+        structuredContent: { ok: true, frames },
+      };
+    }
+    if (action === 'show') {
+      const artifact = mcpReadFrameArtifact(pocketDir, args.frameId || args.file);
+      return {
+        content: [{ type: 'text', text: JSON.stringify(artifact.frame, null, 2) }],
+        structuredContent: { ok: true, artifact },
+      };
+    }
+    if (action === 'verify') {
+      const artifact = mcpReadFrameArtifact(pocketDir, args.frameId || args.file);
+      const level = args.level === undefined ? 1 : Number(args.level);
+      const snapshot = level >= 2
+        ? memorySnapshot.createSnapshot(pocketDir, { projectDir: getProjectRoot(pocketDir) })
+        : undefined;
+      const verified = contextFrame.verifyFrame(artifact.frame, {
+        level, snapshot, certificate: artifact.certificate,
+      });
+      return {
+        content: [{ type: 'text', text: JSON.stringify(verified, null, 2) }],
+        structuredContent: verified,
+        isError: !verified.ok,
+      };
+    }
+    if (action === 'audit') {
+      const artifact = mcpReadFrameArtifact(pocketDir, args.frameId || args.file);
+      const audited = contextFrame.auditFrame(artifact.frame, args.obligationId);
+      return {
+        content: [{ type: 'text', text: JSON.stringify(audited, null, 2) }],
+        structuredContent: audited,
+      };
+    }
+    if (action === 'certify') {
+      let artifact;
+      if (args.frameId || args.file) {
+        artifact = mcpReadFrameArtifact(pocketDir, args.frameId || args.file);
+      } else {
+        const task = args.task;
+        if (!task) {
+          return {
+            content: [{ type: 'text', text: '❌ Error: frameId, file or task is required' }],
+            isError: true,
+          };
+        }
+        const compiled = contextCompiler.compile(pocketDir, task, {
+          projectDir: getProjectRoot(pocketDir),
+          profile: args.profile,
+          backend: args.backend || 'frame',
+          maxTokens: args.maxTokens,
+          layout: true,
+          cache: !args.noCache,
+        });
+        artifact = { frame: compiled.frame, certificate: compiled.certificate };
+        if (args.save) {
+          const dir = mcpFramesDir(pocketDir);
+          fs.mkdirSync(dir, { recursive: true });
+          fs.writeFileSync(path.join(dir, compiled.frame.frameId + '.json'), JSON.stringify({
+            schema: 'frame-artifact/v1',
+            verdict: compiled.verdict,
+            code: compiled.code,
+            taskId: compiled.taskId,
+            queryDigest: compiled.queryDigest,
+            profile: compiled.profile,
+            snapshot: compiled.snapshot,
+            backend: compiled.backend,
+            frame: compiled.frame,
+            certificate: compiled.certificate,
+            cir: compiled.cir,
+            layout: compiled.layout,
+            diagnostics: compiled.diagnostics,
+            contextDigest: compiled.contextDigest,
+          }, null, 2) + '\n', 'utf8');
+        }
+      }
+      const verification = contextCover.verifyCertificate(artifact.certificate, { frame: artifact.frame });
+      const payload = { ok: verification.ok, certificate: artifact.certificate, verification };
+      return {
+        content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }],
+        structuredContent: payload,
+        isError: !verification.ok,
+      };
+    }
+    return {
+      content: [{ type: 'text', text: '❌ Error: unknown action ' + action }],
+      isError: true,
+    };
+  } catch (e) {
+    return {
+      content: [{ type: 'text', text: '❌ Error: ' + (e.code ? '[' + e.code + '] ' : '') + e.message }],
       isError: true,
     };
   }

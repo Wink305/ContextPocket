@@ -15,6 +15,7 @@ const fs = require('fs');
 const { bootstrap } = require('./lib/bootstrap');
 const {
   findWorkspaceRoot,
+  readManifest,
   initWorkspace,
   addPocket,
   removePocket,
@@ -284,6 +285,34 @@ const TOOLS = [
         when: { type: 'string', description: 'Forwarded to the T-block WHEN line' },
         apply: { type: 'boolean', description: 'Write the T-block (default false: plan only)', default: false },
       },
+    },
+  },
+  {
+    name: 'context_pocket_frame',
+    description: TOOL_DESCRIPTIONS.context_pocket_frame,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        pocket: { type: 'string', description: 'Target pocket name (required unless the workspace has one)' },
+        positionals: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Frame subcommand and positional arguments, in order (list/show/verify/audit/certify)',
+        },
+        options: {
+          type: 'object',
+          description: 'CLI flags as kebab-case or camelCase keys',
+          additionalProperties: {
+            oneOf: [
+              { type: 'string' },
+              { type: 'number' },
+              { type: 'boolean' },
+              { type: 'array', items: { type: 'string' } },
+            ],
+          },
+        },
+      },
+      additionalProperties: false,
     },
   },
 ];
@@ -572,9 +601,38 @@ function toolCapture(args) {
   });
 }
 
+function toolFrame(args) {
+  const root = workspaceRoot(args);
+  const manifest = readManifest(root);
+  const requested = String(args.pocket || '').trim();
+  let pocket = requested;
+  if (pocket) {
+    if (!manifest.pockets.some((entry) => entry.name === pocket)) {
+      throw new Error('Pocket not found in workspace: ' + pocket);
+    }
+  } else if (manifest.pockets.length === 1) {
+    pocket = manifest.pockets[0].name;
+  } else {
+    throw new Error('frame needs pocket (workspace has '
+      + manifest.pockets.length + ' pockets: '
+      + manifest.pockets.map((entry) => entry.name).join(', ') + ')');
+  }
+  const result = runQuanTool(root, 'context_pocket_pocket_frame', {
+    pocket,
+    positionals: args.positionals || [],
+    options: args.options || {},
+  });
+  const text = (result.stdout || '') + (result.stderr || '');
+  return {
+    content: [{ type: 'text', text: text.trim() || JSON.stringify({ ok: result.code === 0 }) }],
+    isError: result.code !== 0,
+  };
+}
+
 function callTool(name, args) {
   try {
     let result;
+    if (name === 'context_pocket_frame') return toolFrame(args || {});
     if (name.indexOf('context_pocket_pocket_') === 0) {
       result = runQuanTool(workspaceRoot(args || {}), name, args || {});
       const text = (result.stdout || '') + (result.stderr || '');

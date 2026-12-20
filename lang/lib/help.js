@@ -26,6 +26,12 @@ const HELP_GROUPS = [
     ],
   },
   {
+    group: 'Compile commands',
+    commands: [
+      ['frame', 'Inspect compiled context frames: list / show / verify / audit / certify (4.0 Context Compiler)'],
+    ],
+  },
+  {
     group: 'Lifecycle commands',
     commands: [
       ['consolidate', 'Find duplicate records per pocket and across pockets (safe apply)'],
@@ -42,6 +48,23 @@ const HELP_GROUPS = [
 ];
 
 const COMMAND_HELP = {
+  frame: `
+  Usage: context-pocket-yuan frame list [--json]
+         context-pocket-yuan frame show <frameId|file> [--json]
+         context-pocket-yuan frame verify <frameId|file> [--level 1|2|3] [--json]
+         context-pocket-yuan frame audit <frameId> <obligationId> [--json]
+         context-pocket-yuan frame certify <frameId|task> [--json]
+
+  Inspect Context Compiler frames (4.0 M1), forwarded to the Quan runtime with
+  workspace context. Frames and coverage certificates are derived artifacts.
+
+  Options:
+    --level <1|2|3>   Verification level: 1 shape+digest, 2 + snapshot, 3 + certificate
+    --task <text>     With certify: compile a task and certify it immediately
+    --pocket <name>   Target pocket (required unless the workspace has one)
+    --json            Machine-readable result
+    --dir <path>      Workspace directory
+`,
   pocket: `
   Usage: context-pocket-yuan pocket <name> <Quan command> [options]
 
@@ -386,6 +409,7 @@ const TOOL_DESCRIPTIONS = {
   context_pocket_review: 'Review source-backed memory across selected pockets. check=true applies deterministic blocking checks; diffBase scopes advisory findings to Git paths changed since diffBase...HEAD. Pass changeSet to prepare and preview exact source replacements; send its returned hash-bound object back with apply=true and approvedIds to write. Each change must cite an existing T/ADR/R/K source. Approved writes are verified, rolled back on new errors, and recorded in a hash-chained review-ledger.jsonl. Markdown remains the source of truth.',
   context_pocket_decay: 'Retention report: cold turns outside the newest N (by maxAgeDays), a prefix-safe forget suggestion, and cold open requirements / ❓ items / ADRs. Turns without WHEN dates are reported as undated, never aged by file mtime. apply=true archives exactly the reported prefix candidates (same prefix semantics as forget); the default only reports.',
   context_pocket_capture: 'Capture a PR / CI summary as a standard T-block in one workspace pocket. Sources: a local summary file, a GitHub PR via local gh pr view (pr), or a GitHub Actions run via gh run view plus failed logs (run). Only the title, up to 5 bullets and the first link are captured; credentials in the captured text refuse the write. dry-run by default; apply=true writes.',
+  context_pocket_frame: 'Inspect Context Compiler frames (4.0 M1) for one workspace pocket: pass the frame subcommand in positionals (list / show / verify / audit / certify) with its arguments, and CLI flags in options. Target the pocket with pocket (required unless the workspace has one). Frames and coverage certificates are derived artifacts, never truth.',
 };
 
 const SERVER_INSTRUCTIONS = 'ContextPocket Yuan workspace memory. Use context_pocket_workspace with action=status to inspect registered pockets; action=add with bootstrap=true can initialize and register a new pocket. For any Quan operation on one pocket, call the matching context_pocket_pocket_* tool and provide its pocket name; this includes recording, search, pack/preflight, graph analysis, project rules, scenario analysis, memory diagnostics, migration, import, hooks and the other Quan commands. Do not use a workspace-wide tool when the operation should target only one pocket. Use context_pocket_context to assemble cross-pocket context, context_pocket_recap for a read-only period summary, context_pocket_audit for workspace health/activity/open items, context_pocket_review for cross-pocket review and approved ChangeSets, context_pocket_capture for PR / CI summaries, context_pocket_forget or context_pocket_decay for retention, context_pocket_consolidate for duplicates, and context_pocket_merge to merge pockets. Cross-pocket ids are pocket:Tn. Use context_pocket_workspace action=relations (preview first; write only with apply=true and approve=true) for explicit relations and action=query for workspace retrieval with explicit fan-out.';

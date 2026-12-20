@@ -243,6 +243,7 @@ flowchart TD
 | `context-pocket-quan search ` / `context-pocket-quan pack ` / `context-pocket-quan why ` | 搜证据、编译任务上下文或追溯文件 |
 | `context-pocket-quan preflight ` | 开工前门禁：工作树 + 质量 + 上下文契约 |
 | `context-pocket-quan contract verify ` | 校验 `.ctxpack.md` 内嵌回执是否仍然成立 |
+| `context-pocket-quan frame ` | 查看上下文编译器帧：list / show / verify / audit / certify |
 | `context-pocket-quan graph ` / `context-pocket-quan intent ` / `context-pocket-quan check-conflicts ` | 查询 node-graph/v4 图、登记本地写入意图或检查潜在冲突 |
 | `context-pocket-quan policy ` / `context-pocket-quan scenario ` / `context-pocket-quan memory-diagnostics ` | 检查项目规则、比较隔离场景或诊断记忆问题 |
 | `context-pocket-quan log append ` / `context-pocket-quan log amend ` | 记录轮次或补充缺失小节 |

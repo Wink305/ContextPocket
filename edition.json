@@ -5,8 +5,8 @@
   "status": "stable",
   "dataFormat": "v2",
   "coreFiles": 10,
-  "commands": 37,
-  "tools": 37,
+  "commands": 38,
+  "tools": 38,
   "modes": [
     "solo",
     "agent"

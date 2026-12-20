@@ -64,6 +64,11 @@ const { recall, recallWindow, diff, searchAny, why, checkConflicts, resolveRankM
 const { buildContextPack, buildContract } = require('../lib/context-pack');
 const { buildCapsule } = require('../lib/context-capsule');
 const { verifyCtxpack } = require('../lib/context-contract');
+const contextCompiler = require('../lib/context-compiler');
+const contextFrame = require('../lib/context-frame');
+const contextCover = require('../lib/context-cover');
+const contextProfile = require('../lib/model-profile');
+const memorySnapshot = require('../lib/memory-snapshot');
 const { buildPreflight } = require('../lib/preflight');const { reviewMemory } = require('../lib/memory-ir');
 const { checkMemoryQuality } = require('../lib/memory-quality');
 const { previewChangeSet, applyChangeSet } = require('../lib/memory-changeset');
@@ -126,7 +131,7 @@ const VALUE_OPTIONS = new Set([
   'since', 'status', 'summary', 'supersedes', 't', 't-a', 't-b', 't-id', 'tags', 'task', 'text', 'title', 'to', 'truncate', 'type', 'uncertain',
   'until', 'user', 'value', 'when', 'gitignore', 'out', 'hard-budget-ratio',
   'mutate', 'outcome', 'capsule-file', 'baseline', 'max-independent', 'max-paths',
-  'before', 'after', 'relations',
+  'before', 'after', 'relations', 'backend', 'profile', 'accept-gap', 'level', 'obligation',
 ]);
 
 // 纯开关型选项：绝不吞掉后面的裸词（旧实现会把 `--quiet rebuild` 里的
@@ -135,6 +140,7 @@ const BOOL_OPTIONS = new Set([
   'apply-refs', 'apply', 'auto', 'auto-suggest', 'candidates', 'diff', 'drift', 'dry-run', 'force', 'full', 'help', 'h', 'include-archive', 'interactive', 'json', 'list', 'list-only', 'no-conflict-check', 'no-hub', 'no-index', 'semantic',
   'no-diff', 'quiet', 'read', 'rebuild', 'trust', 'check', 'audit', 'verify', 'version', 'v', 'with-context', 'contract', 'capsule',
   'explain', 'propose', 'strict', 'init', 'core', 'workspace',
+  'compile', 'layout', 'layout-plan-only', 'no-cache', 'save',
 ]);
 
 // 真实存在的两段式命令。只有落在这些组合里的第二个词才当子命令，
@@ -154,6 +160,7 @@ const SUBCOMMANDS_BY_COMMAND = {
     'belief', 'drift', 'dedupe', 'check', 'why-not', 'what-changed'],
   intent: ['open', 'list', 'close'],
   contract: ['verify'],
+  frame: ['show', 'list', 'verify', 'audit', 'certify'],
 };
 
 function isKnownOption(token) {
@@ -1230,6 +1237,12 @@ function cmdPack(options, positional) {
   const pocketDir = ensurePocket(options);
   const task = textOption(options, 'task') || positional.join(' ').trim();
 
+  // Context Compiler 模式：显式 --compile / --layout 才走，默认 pack 一字不变。
+  if (options.compile || options.layout || options['layout-plan-only']) {
+    cmdPackCompile(options, pocketDir, task);
+    return;
+  }
+
   // 契约模式：显式 --contract 才走这条路，默认 pack 的行为与返回 schema 一字不变。
   if (options.contract) {
     cmdPackContract(options, pocketDir, task);
@@ -1416,6 +1429,204 @@ function cmdPackCapsule(options, pocketDir, task) {
   }
   if (outPath) console.log(`\n  Wrote ${outPath}`);
   console.log('');
+}
+
+// ============================================================
+// 命令：pack --compile / frame — Context Compiler（4.0 M1）
+// ============================================================
+
+function framesDir(pocketDir) {
+  return path.join(pocketDir, '.contextpocket', 'frames');
+}
+
+function saveFrameArtifact(pocketDir, result) {
+  const dir = framesDir(pocketDir);
+  fs.mkdirSync(dir, { recursive: true });
+  const artifact = {
+    schema: 'frame-artifact/v1',
+    verdict: result.verdict,
+    code: result.code,
+    taskId: result.taskId,
+    queryDigest: result.queryDigest,
+    profile: result.profile,
+    snapshot: result.snapshot,
+    backend: result.backend,
+    frame: result.frame,
+    certificate: result.certificate,
+    cir: result.cir,
+    layout: result.layout,
+    diagnostics: result.diagnostics,
+    contextDigest: result.contextDigest,
+  };
+  const file = path.join(dir, result.frame.frameId + '.json');
+  fs.writeFileSync(file, JSON.stringify(artifact, null, 2) + '\n', 'utf8');
+  return file;
+}
+
+function resolveProfileOption(options) {
+  if (options.profile === undefined) return undefined;
+  const value = String(options.profile);
+  if (value === 'default') return 'default';
+  const resolved = path.resolve(process.cwd(), value);
+  return fs.existsSync(resolved) ? resolved : value;
+}
+
+function cmdPackCompile(options, pocketDir, task) {
+  const projectDir = getProjectRoot(pocketDir);
+  let result;
+  try {
+    const workingTree = options['no-diff'] ? { files: [] } : listChangedFiles(projectDir);
+    const changedFiles = workingTree && Array.isArray(workingTree.files) ? workingTree.files : [];
+    result = contextCompiler.compile(pocketDir, task, {
+      projectDir,
+      profile: resolveProfileOption(options),
+      backend: options.backend || 'frame',
+      maxTokens: options['max-tokens'] === undefined ? undefined : Number(options['max-tokens']),
+      layout: true,
+      cache: !options['no-cache'],
+      changedFiles,
+      acceptGaps: toList(options['accept-gap']),
+    });
+  } catch (e) {
+    failJson(options, e.message);
+    console.error(colorize('\n  ❌ Error:', 'red') + ' ' + e.message);
+    console.error('');
+    process.exit(1);
+  }
+  let saved = null;
+  if (options.save) saved = saveFrameArtifact(pocketDir, result);
+  const layoutOnly = !!options['layout-plan-only'];
+  if (options.json) {
+    const payload = layoutOnly
+      ? { ok: true, action: 'layout-plan', verdict: result.verdict, code: result.code, frameId: result.frame.frameId, layout: result.layout }
+      : Object.assign({ ok: true, action: 'compile' }, result, saved ? { saved } : {});
+    emitJson(payload);
+    return;
+  }
+  if (layoutOnly) {
+    console.log(JSON.stringify(result.layout, null, 2));
+    return;
+  }
+  console.log('');
+  console.log(colorize('  Context Frame', 'bold') + ' · ' + result.verdict + ' (' + result.code + ')');
+  console.log(`  Frame: ${result.frame.frameId} · digest ${result.frame.frameDigest}`);
+  console.log(`  Certificate: ${result.certificate.certId} · coverage ${result.certificate.coverage.covered}/${result.certificate.coverage.total} (${result.certificate.verdict})`);
+  console.log(`  Pages: ${result.frame.pages.length} · omissions: ${result.frame.omissions.length} · tokens: ${result.layout && result.layout.budget ? result.layout.budget.used : 'n/a'}`);
+  if (result.diagnostics.length > 0) {
+    for (const d of result.diagnostics) console.log(`  [${d.severity}] ${d.code} (${d.pass}): ${d.message}`);
+  }
+  if (saved) console.log(`  Saved: ${saved}`);
+  console.log('');
+}
+
+function readFrameArtifact(pocketDir, idOrFile) {
+  const direct = path.resolve(process.cwd(), idOrFile);
+  if (fs.existsSync(direct) && fs.statSync(direct).isFile()) {
+    return { file: direct, artifact: JSON.parse(fs.readFileSync(direct, 'utf8')) };
+  }
+  const id = String(idOrFile || '').replace(/\.json$/, '');
+  const file = path.join(framesDir(pocketDir), id + '.json');
+  if (!fs.existsSync(file)) {
+    const error = new Error('FRAME_NOT_FOUND: ' + idOrFile);
+    error.code = 'FRAME_NOT_FOUND';
+    throw error;
+  }
+  return { file, artifact: JSON.parse(fs.readFileSync(file, 'utf8')) };
+}
+
+function cmdFrame(options, sub, positional) {
+  const pocketDir = ensurePocket(options);
+  try {
+    if (!sub || sub === 'list') {
+      const dir = framesDir(pocketDir);
+      const frames = fs.existsSync(dir)
+        ? fs.readdirSync(dir).filter((name) => name.endsWith('.json')).sort().map((name) => {
+          const artifact = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
+          return {
+            frameId: artifact.frame.frameId,
+            taskId: artifact.taskId,
+            verdict: artifact.verdict,
+            code: artifact.code,
+            cgl: artifact.frame.cgl,
+            pages: artifact.frame.pages.length,
+            coverage: artifact.certificate.coverage,
+          };
+        })
+        : [];
+      if (options.json) emitJson({ ok: true, action: 'frame-list', frames });
+      else {
+        console.log('');
+        for (const item of frames) console.log(`  ${item.frameId} · ${item.verdict} · ${item.coverage.covered}/${item.coverage.total} · ${item.pages} page(s)`);
+        if (frames.length === 0) console.log('  No frames saved yet (use pack --compile --save).');
+        console.log('');
+      }
+      return;
+    }
+    if (sub === 'show') {
+      const { artifact } = readFrameArtifact(pocketDir, positional[0] || options.id);
+      if (options.json) emitJson({ ok: true, action: 'frame-show', artifact });
+      else console.log(JSON.stringify(artifact.frame, null, 2));
+      return;
+    }
+    if (sub === 'verify') {
+      const { artifact } = readFrameArtifact(pocketDir, positional[0] || options.file || options.id);
+      const level = options.level === undefined ? 1 : Number(options.level);
+      const snapshot = level >= 2 ? memorySnapshot.createSnapshot(pocketDir, { projectDir: getProjectRoot(pocketDir) }) : undefined;
+      const result = contextFrame.verifyFrame(artifact.frame, {
+        level,
+        snapshot,
+        certificate: artifact.certificate,
+      });
+      if (options.json) emitJson(Object.assign({ ok: result.ok, action: 'frame-verify' }, result), result.ok ? 0 : 1);
+      else console.log(JSON.stringify(result, null, 2));
+      if (!result.ok) process.exitCode = 1;
+      return;
+    }
+    if (sub === 'audit') {
+      const { artifact } = readFrameArtifact(pocketDir, positional[0] || options.id);
+      const obId = positional[1] || options.obligation;
+      const result = contextFrame.auditFrame(artifact.frame, obId);
+      if (options.json) emitJson(Object.assign({ ok: true, action: 'frame-audit' }, result));
+      else console.log(JSON.stringify(result, null, 2));
+      return;
+    }
+    if (sub === 'certify') {
+      const target = positional[0] || options.id;
+      let artifact;
+      if (target && (fs.existsSync(path.join(framesDir(pocketDir), String(target).replace(/\.json$/, '') + '.json'))
+        || fs.existsSync(path.resolve(process.cwd(), target)))) {
+        artifact = readFrameArtifact(pocketDir, target).artifact;
+      } else {
+        const task = textOption(options, 'task') || positional.join(' ').trim();
+        if (!task) throw new Error('FRAME_NOT_FOUND: provide a frameId or a task');
+        const projectDir = getProjectRoot(pocketDir);
+        const compiled = contextCompiler.compile(pocketDir, task, {
+          projectDir,
+          profile: resolveProfileOption(options),
+          backend: options.backend || 'frame',
+          maxTokens: options['max-tokens'] === undefined ? undefined : Number(options['max-tokens']),
+          layout: true,
+          cache: !options['no-cache'],
+          changedFiles: options['no-diff'] ? [] : ((listChangedFiles(projectDir) || {}).files || []),
+          acceptGaps: toList(options['accept-gap']),
+        });
+        saveFrameArtifact(pocketDir, compiled);
+        artifact = { frame: compiled.frame, certificate: compiled.certificate };
+      }
+      const verification = contextCover.verifyCertificate(artifact.certificate, { frame: artifact.frame });
+      const payload = { ok: verification.ok, action: 'frame-certify', certificate: artifact.certificate, verification };
+      if (options.json) emitJson(payload, verification.ok ? 0 : 1);
+      else console.log(JSON.stringify(payload, null, 2));
+      if (!verification.ok) process.exitCode = 1;
+      return;
+    }
+    throw new Error('UNKNOWN_SUBCOMMAND: frame ' + sub);
+  } catch (e) {
+    failJson(options, e.message);
+    console.error(colorize('\n  ❌ Error:', 'red') + ' ' + e.message);
+    console.error('');
+    process.exit(1);
+  }
 }
 
 /**
@@ -4629,6 +4840,16 @@ function main() {
       return;
     }
     cmdPack(args.options, args.positional);
+    return;
+  }
+
+  // frame — Context Compiler 帧查看 / 校验 / 审计 / 证书
+  if (cmd === 'frame') {
+    if (args.options.help || args.options.h) {
+      console.log(commandHelp('frame'));
+      return;
+    }
+    cmdFrame(args.options, sub, args.positional);
     return;
   }
 

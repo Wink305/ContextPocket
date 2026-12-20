@@ -102,14 +102,15 @@ function run() {
 
     const tools = mcpTools(projectDir, env);
     const surface = cliSurface(projectDir, env);
-    assert.strictEqual(tools.length, 37, 'MCP tool surface must stay at 37 in M0, got ' + tools.length);
-    assert.strictEqual(surface.commands, 37, 'CLI command surface must stay at 37 in M0, got ' + surface.commands);
-    assert.strictEqual(surface.groups, 5);
+    assert.strictEqual(tools.length, 38, 'MCP tool surface must be 37 + frame after M1, got ' + tools.length);
+    assert.strictEqual(surface.commands, 38, 'CLI command surface must be 37 + frame after M1, got ' + surface.commands);
+    assert.strictEqual(surface.groups, 6);
     for (const name of ['context_pocket_pack', 'context_pocket_handoff', 'context_pocket_graph', 'context_pocket_intent', 'context_pocket_review']) {
       assert.ok(tools.indexOf(name) !== -1, 'missing MCP tool ' + name);
     }
-    assert.strictEqual(tools.indexOf('context_pocket_agent'), -1, 'context_pocket_agent is M3, not M0');
-    assert.strictEqual(tools.indexOf('context_pocket_proof'), -1, 'context_pocket_proof is M5, not M0');
+    assert.strictEqual(tools.indexOf('context_pocket_agent'), -1, 'context_pocket_agent is M3, not M1');
+    assert.strictEqual(tools.indexOf('context_pocket_proof'), -1, 'context_pocket_proof is M5, not M1');
+    assert.ok(tools.indexOf('context_pocket_frame') !== -1, 'M1 adds context_pocket_frame');
 
     return {
       name: '06-workbuddy-plugin',

@@ -4,8 +4,8 @@
   "family": "3.9.7",
   "status": "stable",
   "dataFormat": "v2",
-  "commands": 12,
-  "tools": 48,
+  "commands": 13,
+  "tools": 50,
   "modes": [
     "focus",
     "audit",

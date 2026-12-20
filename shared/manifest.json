@@ -42,6 +42,14 @@
     "graph-store-bridge.js",
     "graph-retrieval.js",
     "context-capsule.js",
+    "model-profile.js",
+    "context-intent.js",
+    "context-link.js",
+    "context-cache.js",
+    "context-cover.js",
+    "context-frame.js",
+    "context-layout.js",
+    "context-compiler.js",
     "distill-candidate.js",
     "file-relations.js",
     "graph-receipt.js",
@@ -215,6 +223,38 @@
       "lang/lib"
     ],
     "context-capsule.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "model-profile.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "context-intent.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "context-link.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "context-cache.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "context-cover.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "context-frame.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "context-layout.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "context-compiler.js": [
       "lib",
       "lang/lib"
     ],
