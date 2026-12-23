@@ -355,6 +355,51 @@ const TOOLS = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'context_pocket_agent',
+    description: TOOL_DESCRIPTIONS.context_pocket_agent,
+    inputSchema: {
+      type: 'object',
+      required: ['action'],
+      properties: {
+        action: { type: 'string', enum: ['dispatch', 'context', 'append', 'result', 'merge', 'status', 'conflicts', 'audit', 'cap'] },
+        capAction: { type: 'string', enum: ['issue', 'revoke', 'list'] },
+        pocket: { type: 'string', description: 'Target pocket name (required unless the workspace has one)' },
+        agentId: { type: 'string' },
+        role: { type: 'string', enum: ['researcher', 'implementer', 'reviewer', 'tester'] },
+        taskId: { type: 'string' },
+        leaseId: { type: 'string' },
+        parentCapId: { type: 'string' },
+        capId: { type: 'string' },
+        scope: { type: 'object' },
+        budget: { type: 'object' },
+        ttlMinutes: { type: 'integer', minimum: 1 },
+        keysDir: { type: 'string' },
+        kind: { type: 'string' },
+        target: { type: 'string' },
+        value: {},
+        evidence: { type: 'array', items: { type: 'string' } },
+        anchors: { type: 'array', items: { type: 'string' } },
+        files: { type: 'array', items: { type: 'string' } },
+        seenTags: { type: 'array', items: { type: 'string' } },
+        reason: { type: 'string' },
+        result: { type: 'object' },
+        resultFile: { type: 'string' },
+        resultId: { type: 'string' },
+        apply: { type: 'boolean' },
+        approve: { type: 'boolean' },
+        assumeConcurrent: { type: 'boolean' },
+        checkpoint: { type: 'boolean' },
+        actor: { type: 'string' },
+        all: { type: 'boolean' },
+        resolve: { type: 'string' },
+        resolution: { type: 'string', enum: ['choose-a', 'choose-b', 'merge', 'dismiss'] },
+        text: { type: 'string' },
+        strict: { type: 'boolean' },
+      },
+      additionalProperties: false,
+    },
+  },
 ];
 
 function workspaceRoot(args, mustExist = true) {
@@ -717,11 +762,76 @@ function toolSession(args) {
   };
 }
 
+function toolAgent(args) {
+  const root = workspaceRoot(args);
+  let manifest;
+  try { manifest = readManifest(root); } catch (e) { manifest = { pockets: [] }; }
+  let pocket = args.pocket;
+  if (!pocket) {
+    if (manifest.pockets.length === 1) pocket = manifest.pockets[0].name;
+    else {
+      throw new Error('agent needs pocket (workspace has '
+        + manifest.pockets.length + ' pockets: '
+        + manifest.pockets.map((entry) => entry.name).join(', ') + ')');
+    }
+  }
+  const optionValues = {
+    agentId: args.agentId,
+    role: args.role,
+    taskId: args.taskId,
+    leaseId: args.leaseId,
+    parentCapId: args.parentCapId,
+    capId: args.capId,
+    scope: args.scope === undefined ? undefined : JSON.stringify(args.scope),
+    budget: args.budget === undefined ? undefined : JSON.stringify(args.budget),
+    ttlMinutes: args.ttlMinutes,
+    keysDir: args.keysDir,
+    kind: args.kind,
+    target: args.target,
+    value: args.value === undefined ? undefined : (typeof args.value === 'string' ? args.value : JSON.stringify(args.value)),
+    evidence: args.evidence,
+    anchors: args.anchors,
+    files: args.files,
+    seenTags: args.seenTags,
+    reason: args.reason,
+    result: args.result === undefined ? undefined : JSON.stringify(args.result),
+    resultFile: args.resultFile,
+    resultId: args.resultId,
+    apply: args.apply,
+    approve: args.approve,
+    assumeConcurrent: args.assumeConcurrent,
+    checkpoint: args.checkpoint,
+    actor: args.actor,
+    all: args.all,
+    resolve: args.resolve,
+    resolution: args.resolution,
+    text: args.text,
+    strict: args.strict,
+  };
+  const positionals = args.action === 'cap'
+    ? ['cap', args.capAction || 'list']
+    : [args.action];
+  const result = runQuanTool(root, 'context_pocket_pocket_agent', {
+    pocket,
+    positionals,
+    options: optionValues,
+  });
+  const text = (result.stdout || '') + (result.stderr || '');
+  let payload;
+  try { payload = JSON.parse(String(result.stdout || '').trim()); } catch (e) { payload = null; }
+  return {
+    content: [{ type: 'text', text: text.trim() || JSON.stringify({ ok: result.code === 0 }) }],
+    structuredContent: payload,
+    isError: result.code !== 0,
+  };
+}
+
 function callTool(name, args) {
   try {
     let result;
     if (name === 'context_pocket_frame') return toolFrame(args || {});
     if (name === 'context_pocket_session') return toolSession(args || {});
+    if (name === 'context_pocket_agent') return toolAgent(args || {});
     if (name.indexOf('context_pocket_pocket_') === 0) {
       result = runQuanTool(workspaceRoot(args || {}), name, args || {});
       const text = (result.stdout || '') + (result.stderr || '');

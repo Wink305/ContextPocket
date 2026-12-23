@@ -40,13 +40,13 @@ ContextPocket 将项目上下文保存为 Markdown，因此无需专用集成，
 
 ## 命令面映射（Yuan）
 
-Yuan 的 CLI 与 MCP 是同一套能力的两个入口，当前数量为 **14 个命令 / 52 个工具**：
+Yuan 的 CLI 与 MCP 是同一套能力的两个入口，当前数量为 **15 个命令 / 54 个工具**：
 
-- 13 个工作区命令（`workspace`、`merge`、`capture`、`map`、`context`、`recap`、`audit`、`review`、`consolidate`、`decay`、`forget`、`frame`、`session`）与同名的 `context_pocket_*` 工具一一对应。
-- `pocket <name> <Quan command>` 是唯一的扇出入口，覆盖 Quan 的 39 条单口袋命令；MCP 侧对应 39 个 `context_pocket_pocket_*` 工具，工具名由命令标签按 `_` 连接、`-` 换成 `_` 得到。
+- 14 个工作区命令（包括 `session` 连续性操作与 `agent` 并发协作操作）与同名的 `context_pocket_*` 工具一一对应。
+- `pocket <name> <Quan command>` 是唯一的扇出入口，覆盖 Quan 的 40 条单口袋命令；MCP 侧对应 40 个 `context_pocket_pocket_*` 工具，工具名由命令标签按 `_` 连接、`-` 换成 `_` 得到。
 - `help` 是元命令，不对应工具。
 
-`tests/lang.js` 里的 `yuan: CLI commands and MCP tools stay in a 14 ↔ 52 mapping` 与 `yuan: quan-pocket resolves every module it requires from lang/lib` 锁住这两点：任一侧先改、或某个同步副本漏进 `lang/lib`，门禁都会变红。
+`tests/lang.js` 里的 `yuan: CLI commands and MCP tools stay in a 15 ↔ 54 mapping` 与 `yuan: quan-pocket resolves every module it requires from lang/lib` 锁住这两点：任一侧先改、或某个同步副本漏进 `lang/lib`，门禁都会变红。
 
 ## 使用限制
 
@@ -57,3 +57,7 @@ Yuan 的 CLI 与 MCP 是同一套能力的两个入口，当前数量为 **14 �
 ## 3.9 兼容性与回滚
 
 3.9 不改变 `format: v2`、不新增命令名 / 工具名、不新增运行时依赖；从 3.8 升级不需要迁移数据，退回 3.8 只需换包版本。3.9 新增能力均为显式开关或可删可重建的派生数据：`assets/graph/retrieval/` 删除后自动回退全量扫描且业务载荷不变；Capsule 仅在 `pack --capsule` / `capsule:true` 时输出；Yuan 关系账本可删可重建（真相源 `knowledge/relations.md`）；Xi 快路径可设 `CP_LITE_FAST=0` 退回全量。3.9.7（原 3.10 规划）的记忆生命周期、`belief/v1`、反事实 Overlay / Capsule Diff / `what-changed`、`task-outcome` 与维护提案、`invariant-check` / `why-not` 全部落在既有 action / flag 上，默认只读且不新增缓存目录；只有经 `review --changeset --apply --approve` 批准的维护提案会写回 Markdown。逐条验证、硬门禁与未达标项见 [BENCH-3.9.md](BENCH-3.9.md)，迁移细节见 [MIGRATION.md](MIGRATION.md)。
+
+## 4.0 M3 兼容性与回滚（工作树）
+
+4.0 M3 仍不改变 `format: v2`、不新增运行时依赖。图 schema 升到 `node-graph/v5` / `workspace-graph/v6` / `canonicalization/v3`；`node-graph/v4` + `canonicalization/v2` 冻结为只读 profile，旧回执按 `(graphSchema, canonicalization)` 分派继续离线验证，不重算、不迁移。旧 v4 图缓存与 v5 工作区图缓存因缓存串不符会被识别并整份重建。Quan 与 Yuan 新增 `agent` 命令组与 `context_pocket_agent` 工具（Xi 保持 11 命令 / 11 工具不变）；代理事件落在各写者分片 `inbox/agents/<writerId>.md`，合并状态与账本位于 `.contextpocket/`，未合并内容默认对普通读不可见。详细契约见 `docs/contracts/conflict-node.v5.md` 与 `docs/PLAN-4.0.md` M3。

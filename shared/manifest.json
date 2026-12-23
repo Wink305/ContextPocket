@@ -72,7 +72,14 @@
     "version.js",
     "when.js",
     "working-tree.js",
-    "writer.js"
+    "writer.js",
+    "actor.js",
+    "agent-cap.js",
+    "agent-journal.js",
+    "merge-kernel.js",
+    "merge-ledger.js",
+    "conflict-node.js",
+    "agent-merge.js"
   ],
   "targets": [
     "lib",
@@ -346,6 +353,34 @@
       "lang/lib"
     ],
     "writer.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "actor.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "agent-cap.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "agent-journal.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "merge-kernel.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "merge-ledger.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "conflict-node.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "agent-merge.js": [
       "lib",
       "lang/lib"
     ]

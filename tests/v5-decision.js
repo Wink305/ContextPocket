@@ -32,22 +32,27 @@ function expectCanonError(fn, code) {
   assert.throws(fn, (e) => e && e.code === code, 'expected ' + code);
 }
 
-test('v5 decision: v5 enum values enter the canonicalization validation path under v2', () => {
-  // 现行运行时仍声明 v4/v2（M0 不改主线）。
-  assert.strictEqual(prim.GRAPH_SCHEMA, 'node-graph/v4');
-  assert.strictEqual(prim.CANONICALIZATION_VERSION, 'canonicalization/v2');
+test('v5 decision: v5 enum values stay rejected by the frozen v4/v2 profile', () => {
+  // M3 起主线声明 v5/v3；v4/v2 作为冻结 profile 保留给旧回执与旧图。
+  assert.strictEqual(prim.GRAPH_SCHEMA, 'node-graph/v5');
+  assert.strictEqual(prim.CANONICALIZATION_VERSION, 'canonicalization/v3');
 
+  const v4 = prim.V4_PROFILE;
   // 这些值若被 v2 接受，就说明枚举不在规范化校验路径里；实际全部被 E_CANON_ENUM 拒绝。
-  expectCanonError(() => prim.canonicalNodeBytes({ id: 'conflict:x', type: 'Conflict' }), 'E_CANON_ENUM');
-  expectCanonError(() => prim.canonicalEdgeBytes({ from: 'a', to: 'b', type: 'conflicts-with' }), 'E_CANON_ENUM');
+  expectCanonError(() => prim.canonicalNodeBytesWithProfile({ id: 'conflict:x', type: 'Conflict' }, v4), 'E_CANON_ENUM');
+  expectCanonError(() => prim.canonicalEdgeBytesWithProfile({ from: 'a', to: 'b', type: 'conflicts-with' }, v4), 'E_CANON_ENUM');
   for (const status of ['open', 'resolved', 'dismissed']) {
-    expectCanonError(() => prim.canonicalNodeBytes({ id: 'x', type: 'Event', status }), 'E_CANON_ENUM');
+    expectCanonError(() => prim.canonicalNodeBytesWithProfile({ id: 'x', type: 'Event', status }, v4), 'E_CANON_ENUM');
   }
-  expectCanonError(() => prim.canonicalNodeBytes({ id: 'x', type: 'Event', evidenceStrength: 'unknown' }), 'E_CANON_ENUM');
+  expectCanonError(() => prim.canonicalNodeBytesWithProfile({ id: 'x', type: 'Event', evidenceStrength: 'unknown' }, v4), 'E_CANON_ENUM');
 
   // 反证：v4 已有的 declared 边与 superseded 状态在 v2 下是合法的。
-  assert.ok(prim.canonicalEdgeBytes({ from: 'a', to: 'b', type: 'declared' }).length > 0);
-  assert.ok(prim.canonicalNodeBytes({ id: 'x', type: 'Event', status: 'superseded' }).length > 0);
+  assert.ok(prim.canonicalEdgeBytesWithProfile({ from: 'a', to: 'b', type: 'declared' }, v4).length > 0);
+  assert.ok(prim.canonicalNodeBytesWithProfile({ id: 'x', type: 'Event', status: 'superseded' }, v4).length > 0);
+
+  // 主线 v5/v3 接受同一组 v5 枚举。
+  assert.ok(prim.canonicalNodeBytes({ id: 'conflict:x', type: 'Conflict', status: 'open', evidenceStrength: 'unknown' }).length > 0);
+  assert.ok(prim.canonicalEdgeBytes({ from: 'a', to: 'b', type: 'conflicts-with' }).length > 0);
 });
 
 test('v5 decision: v3 profile accepts v5 enums while value encoding stays identical to v2', () => {

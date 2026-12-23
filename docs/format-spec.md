@@ -166,8 +166,8 @@ yuan 的 `knowledge/K-0001.md` 用 `# K-0001 · <title>` 作标题，元数据�
 - 小节：`Summary` / `Facts` / `Decisions` / `How-to` / `Pitfalls` / `Open questions` /
   `Related` / `Conflicts`，按需出现，空小节不写。
 
-缓存版本不是数据格式：quan 的 legacy links 缓存为 `graph/4`，断言投影为 `node-graph/v4`（分段存储 `graph-store/v1`），
-工作区索引为 v2、工作区图为 `workspace-graph/v5`；这些派生缓存都可删除重建，不影响 `format: v2` 的判定。
+缓存版本不是数据格式：quan 的 legacy links 缓存为 `graph/4`，断言投影为 `node-graph/v5`（分段存储 `graph-store/v1`），
+工作区索引为 v2、工作区图为 `workspace-graph/v6`；这些派生缓存都可删除重建，不影响 `format: v2` 的判定。
 
 ## 7. 派生视图的约束
 

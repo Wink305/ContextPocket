@@ -38,6 +38,7 @@ const scenarioAnalysis = require('./lib/scenario-analysis');
 const memoryDiagnostics = require('./lib/memory-diagnostics');
 const intentLedger = require('./lib/intent');
 const sessionKernel = require('./lib/session-kernel');
+const agentMerge = require('./lib/agent-merge');
 
 // MCP 是常驻进程：同一个口袋的 parseAll 结果按源文件签名缓存，减少大口袋重复解析。
 // CLI 不加这行，短命进程不做额外工作。
@@ -342,6 +343,16 @@ const TOOLS = [
           type: 'string',
           description: 'Optional Git branch, tag or commit; scope advisory findings to files changed in diffBase...HEAD.',
         },
+        mergeChangesets: {
+          type: 'boolean',
+          description: 'Also load ChangeSet proposals recorded by agent merge plans (4.0 M3).',
+          default: false,
+        },
+        mergePlan: {
+          type: 'boolean',
+          description: 'Alias of mergeChangesets: include merge-plan ChangeSet proposals in the review output.',
+          default: false,
+        },
         changeSet: {
           type: 'object',
           description: 'Propose exact source-text replacements for preview. When base hashes are absent, the server binds the proposal to the current source snapshot and returns a prepared ChangeSet; send that exact object back with apply=true and approvedIds after explicit approval.',
@@ -529,6 +540,54 @@ const TOOLS = [
         issuedAt: { type: 'string', description: 'Optional ISO-8601 certificate timestamp' },
         issuer: { type: 'string', description: 'Certificate issuer label' },
       },
+    },
+  },
+  {
+    name: 'context_pocket_agent',
+    description: TOOL_DESCRIPTIONS.context_pocket_agent,
+    inputSchema: {
+      type: 'object',
+      required: ['action'],
+      properties: {
+        action: {
+          type: 'string',
+          enum: ['dispatch', 'context', 'append', 'result', 'merge', 'status', 'conflicts', 'audit', 'cap'],
+          description: 'Agent action: dispatch / context / append / result / merge / status / conflicts / audit / cap',
+        },
+        capAction: { type: 'string', enum: ['issue', 'revoke', 'list'], description: 'Cap action for action=cap' },
+        agentId: { type: 'string', description: 'Agent id (ag_<12 hex>)' },
+        role: { type: 'string', enum: ['researcher', 'implementer', 'reviewer', 'tester'], description: 'Agent role (dispatch / cap issue)' },
+        taskId: { type: 'string', description: 'Task id (task_<12 hex>)' },
+        leaseId: { type: 'string', description: 'Lease id (lease_<16 hex>)' },
+        parentCapId: { type: 'string', description: 'Parent cap for delegated issuance (attenuation enforced)' },
+        capId: { type: 'string', description: 'Capability token id (cap_<16 hex>)' },
+        scope: { type: 'object', description: 'Scope override for dispatch/cap issue' },
+        budget: { type: 'object', description: 'Budget override for dispatch/cap issue' },
+        ttlMinutes: { type: 'integer', minimum: 1, description: 'Validity window in minutes (dispatch/cap issue)' },
+        keysDir: { type: 'string', description: 'Key directory override (default ~/.contextpocket/keys)' },
+        kind: { type: 'string', description: 'memory-op/v1 kind for action=append' },
+        target: { type: 'string', description: 'Target stable identity for action=append' },
+        value: { description: 'Op value (object or string) for action=append' },
+        evidence: { type: 'array', items: { type: 'string' }, description: 'Evidence refs (append)' },
+        anchors: { type: 'array', items: { type: 'string' }, description: 'Anchors (append)' },
+        files: { type: 'array', items: { type: 'string' }, description: 'Files touched (append)' },
+        seenTags: { type: 'array', items: { type: 'string' }, description: 'Observed add tags (unlink)' },
+        reason: { type: 'string', description: 'Reason / audit note' },
+        result: { type: 'object', description: 'agent-result/v1 envelope for action=result' },
+        resultFile: { type: 'string', description: 'Path to agent-result/v1 JSON file for action=result' },
+        resultId: { type: 'string', description: 'Stored result id (res_<16 hex>)' },
+        apply: { type: 'boolean', description: 'Apply the merge plan (requires approve=true and a human approver)' },
+        approve: { type: 'boolean', description: 'Explicit human approval for merge / conflict resolution' },
+        assumeConcurrent: { type: 'boolean', description: 'Tentative merge plan only; never writes truth' },
+        checkpoint: { type: 'boolean', description: 'Append a journal-checkpoint/v1 after applying' },
+        actor: { type: 'string', description: 'Human approver actor id (human_<8 hex>)' },
+        all: { type: 'boolean', description: 'List all conflicts including resolved/dismissed' },
+        resolve: { type: 'string', description: 'Conflict node id to resolve (conflict:<16 hex>)' },
+        resolution: { type: 'string', enum: ['choose-a', 'choose-b', 'merge', 'dismiss'], description: 'Conflict resolution kind' },
+        text: { type: 'string', description: 'Merged text for resolution=merge' },
+        strict: { type: 'boolean', description: 'Strict revocation-epoch check (audit)' },
+      },
+      additionalProperties: false,
     },
   },
   {
@@ -797,7 +856,7 @@ const TOOLS = [
       type: 'object',
       required: ['action'],
       properties: {
-        action: { type: 'string', enum: ['open', 'list', 'close'] },
+        action: { type: 'string', enum: ['open', 'list', 'close', 'caps', 'leases'] },
         intentId: { type: 'string' },
         claimId: { type: 'string' },
         author: { type: 'string' },
@@ -1505,6 +1564,9 @@ function handleToolCall(name, args) {
         break;
       case 'context_pocket_session':
         result = toolSession(args || {});
+        break;
+      case 'context_pocket_agent':
+        result = toolAgent(args || {});
         break;
       case 'context_pocket_preflight':
         result = toolPreflight(args || {});
@@ -2450,6 +2512,108 @@ function toolSession(args) {
   }
 }
 
+function toolAgent(args) {
+  const pocketDir = getPocketDir();
+  const common = { keysDir: args.keysDir, now: args.now };
+  try {
+    let payload;
+    if (args.action === 'dispatch') {
+      payload = agentMerge.dispatch(pocketDir, Object.assign({}, common, {
+        agentId: args.agentId,
+        role: args.role,
+        taskId: args.taskId,
+        leaseId: args.leaseId,
+        parentCapId: args.parentCapId,
+        scope: args.scope,
+        budget: args.budget,
+        ttlMinutes: args.ttlMinutes,
+      }));
+    } else if (args.action === 'context') {
+      payload = agentMerge.context(pocketDir, Object.assign({}, common, {
+        agentId: args.agentId,
+        capId: args.capId,
+      }));
+    } else if (args.action === 'append') {
+      payload = agentMerge.append(pocketDir, Object.assign({}, common, {
+        agentId: args.agentId,
+        capId: args.capId,
+        kind: args.kind,
+        target: args.target,
+        value: args.value,
+        evidence: args.evidence,
+        anchors: args.anchors,
+        files: args.files,
+        seenTags: args.seenTags,
+        reason: args.reason,
+      }));
+    } else if (args.action === 'result') {
+      payload = agentMerge.result(pocketDir, Object.assign({}, common, {
+        agentId: args.agentId,
+        result: args.result,
+        file: args.resultFile,
+        resultId: args.resultId,
+      }));
+    } else if (args.action === 'merge') {
+      payload = agentMerge.merge(pocketDir, Object.assign({}, common, {
+        apply: args.apply === true,
+        approve: args.approve === true,
+        assumeConcurrent: args.assumeConcurrent === true,
+        checkpoint: args.checkpoint === true,
+        actor: args.actor,
+      }));
+    } else if (args.action === 'status') {
+      payload = agentMerge.status(pocketDir);
+    } else if (args.action === 'conflicts') {
+      payload = agentMerge.conflicts(pocketDir, Object.assign({}, common, {
+        all: args.all === true,
+        resolve: args.resolve,
+        resolution: args.resolution,
+        text: args.text,
+        actor: args.actor,
+        approve: args.approve === true,
+      }));
+    } else if (args.action === 'audit') {
+      payload = agentMerge.audit(pocketDir, Object.assign({}, common, { strict: args.strict === true }));
+    } else if (args.action === 'cap') {
+      if (args.capAction === 'issue') {
+        payload = agentMerge.capIssue(pocketDir, Object.assign({}, common, {
+          agentId: args.agentId,
+          role: args.role,
+          taskId: args.taskId,
+          leaseId: args.leaseId,
+          parentCapId: args.parentCapId,
+          scope: args.scope,
+          budget: args.budget,
+          ttlMinutes: args.ttlMinutes,
+        }));
+      } else if (args.capAction === 'revoke') {
+        payload = agentMerge.capRevoke(pocketDir, Object.assign({}, common, {
+          capId: args.capId,
+          reason: args.reason,
+          actor: args.actor,
+        }));
+      } else if (args.capAction === 'list') {
+        payload = agentMerge.capList(pocketDir, common);
+      } else {
+        throw new Error('unknown cap action ' + args.capAction);
+      }
+    } else {
+      throw new Error('unknown action ' + args.action);
+    }
+    return {
+      content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }],
+      structuredContent: payload,
+      isError: payload.ok === false,
+    };
+  } catch (error) {
+    return {
+      content: [{ type: 'text', text: '❌ Error: ' + (error.code ? '[' + error.code + '] ' : '') + error.message }],
+      structuredContent: { ok: false, code: error.code || 'AGENT_ERROR', error: error.message },
+      isError: true,
+    };
+  }
+}
+
 function toolPreflight(args) {
   const pocketDir = getPocketDir();
   try {
@@ -2542,6 +2706,14 @@ function toolReview(args) {
   }
   const omitted = report.findings.length - findings.length;
   if (omitted > 0) lines.push(`- ${omitted} more finding(s) omitted; increase limit to return them.`);
+  let mergeChangesets = null;
+  if (args.mergeChangesets === true || args.mergePlan === true) {
+    mergeChangesets = agentMerge.readMergeState(pocketDir).changesets;
+    lines.push(`Merge plan ChangeSets: ${mergeChangesets.length} proposal(s)`);
+    for (const item of mergeChangesets) {
+      lines.push(`- ${item.changeId || '(no id)'} · ${item.target} · ${item.summary || ''} · status=${item.status || 'proposed'} · plan=${item.planId || ''}`);
+    }
+  }
   if (quality) {
     lines.push(`Quality gate: ${quality.ok ? 'PASS' : 'FAIL'} · ${quality.summary.blockers} blocking issue(s) · ${quality.summary.advisories} advisory signal(s)`);
   }
@@ -2592,6 +2764,7 @@ function toolReview(args) {
     structuredContent: Object.assign(
       { findings: report.summary.findings },
       quality ? { quality } : {},
+      mergeChangesets ? { mergeChangesets } : {},
       changeSetResult ? { changeSet: changeSetResult } : {},
       preparedChangeSet ? { preparedChangeSet } : {},
       applied ? { applied } : {},
@@ -2905,6 +3078,19 @@ function toolIntent(args) {
     result = intentLedger.closeIntent(pocketDir, args.intentId);
   } else if (args.action === 'list') {
     result = intentLedger.listIntents(pocketDir);
+    try {
+      const status = agentMerge.status(pocketDir);
+      result = Object.assign({}, result, { caps: status.caps, leases: status.leases });
+    } catch (e) { /* coordination layer is optional */ }
+  } else if (args.action === 'caps') {
+    result = agentMerge.capList(pocketDir, {});
+  } else if (args.action === 'leases') {
+    try {
+      const status = agentMerge.status(pocketDir);
+      result = { ok: true, leases: status.leases };
+    } catch (e) {
+      result = { ok: false, error: e.message };
+    }
   } else {
     result = { ok: false, error: 'Unknown intent action: ' + args.action };
   }

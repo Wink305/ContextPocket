@@ -57,6 +57,7 @@ const HELP_GROUPS = [
     commands: [
       ['frame', 'Inspect compiled context frames: list / show / verify / audit / certify (4.0 Context Compiler)'],
       ['session', 'Checkpoint, resume and verify task continuity (4.0 M2; writes require --record)'],
+      ['agent', 'Multi-agent collaboration: dispatch / context / append / result / merge / status / conflicts / audit, plus cap issue / revoke / list (4.0 M3)'],
     ],
   },
   {
@@ -1190,6 +1191,55 @@ const COMMAND_HELP = {
     --json             Machine-readable result
     --dir <path>       Project directory
 ` },
+  "agent": { argv: ["agent"], text: `
+  Usage: context-pocket-quan agent dispatch [--agent <ag_id>] [--role researcher|implementer|reviewer|tester]
+                                            [--task-id <task_id>] [--parent-cap <cap_id>] [--scope <json>]
+                                            [--ttl-minutes <n>] [--keys-dir <path>] [--json]
+         context-pocket-quan agent context [--agent <ag_id>|--cap-id <cap_id>] [--json]
+         context-pocket-quan agent append --agent <ag_id> --kind <op> --target <ref> --value <json|text>
+                                            [--anchors a,b] [--files a,b] [--evidence a,b] [--seen-tags a,b]
+                                            [--reason <text>] [--json]
+         context-pocket-quan agent result --agent <ag_id> --file <agent-result.json> [--json]
+         context-pocket-quan agent merge [--apply] [--approve] [--assume-concurrent] [--checkpoint]
+                                            [--actor <human_actor>] [--json]
+         context-pocket-quan agent status [--json]
+         context-pocket-quan agent conflicts [--all] [--resolve <conflict:id> --resolution <kind> --approve]
+         context-pocket-quan agent audit [--strict] [--json]
+         context-pocket-quan agent cap issue [--agent <ag_id>] [--role <role>] [--parent-cap <cap_id>]
+         context-pocket-quan agent cap revoke --cap-id <cap_id> [--actor <human_actor>] [--reason <text>]
+         context-pocket-quan agent cap list [--json]
+
+  Sub-agent collaboration layer (4.0 M3 Concurrency Fabric). Each agent writes only
+  its own append-only shard inbox/agents/<writerId>.md; events are proposals, not
+  truth. A single committer merges them with the pure merge kernel: topological
+  order (eventId tie-break), explicit conflicts (Conflict nodes in node-graph/v5),
+  conservation of every input event, and a hash-chained merge ledger.
+
+  Unmerged events stay invisible to pack / recall / graph / search. Writes to
+  knowledge.md / decisions.md / absolute.md require ChangeSet approval by a human.
+  --assume-concurrent produces a tentative plan only and never writes truth.
+
+  Options:
+    --agent <ag_id>      Agent identity (ag_<12 hex>)
+    --role <role>        researcher | implementer | reviewer | tester
+    --cap-id <cap_id>    Select a capability token explicitly
+    --parent-cap <id>    Issue a delegated cap under this parent (attenuation enforced)
+    --scope <json>       Scope override JSON (pockets/read/write/merge/readOnly)
+    --keys-dir <path>    Key directory (default ~/.contextpocket/keys, or CONTEXTPOCKET_KEYS_DIR)
+    --kind <op>          memory-op/v1 kind (assert-note/assert-claim/add-evidence/...)
+    --target <ref>       Target stable identity (claim:..., knowledge.md, ...)
+    --value <json|text>  Op value (JSON when parseable, otherwise raw text)
+    --file <path>        agent-result/v1 JSON file for result
+    --apply              Apply a merge plan (requires --approve)
+    --approve            Explicit human approval for merge/resolution
+    --assume-concurrent  Treat missing predecessors as concurrent (tentative plan only)
+    --checkpoint         Append a journal-checkpoint/v1 after applying
+    --resolve <id>       Resolve a Conflict node (conflict:<16 hex>)
+    --resolution <kind>  choose-a | choose-b | merge | dismiss
+    --strict             Strict revocation-epoch check (audit / merge)
+    --json               Machine-readable result
+    --dir <path>         Project directory
+` },
 };
 
 /** 取某个命令的 --help 全文（含首尾换行，入口直接 console.log） */
@@ -1231,6 +1281,7 @@ const TOOL_DESCRIPTIONS = {
   context_pocket_pack: `Compile a bounded, read-only context pack for a task using deterministic BM25 ranking. Each direct excerpt carries a stable ContextPocket source citation. Current Git working-tree paths can seed related historical evidence; optional graph neighbors retain evidence paths. semantic=true explicitly opts into reciprocal-rank fusion with a trusted local embedding provider configured on the server process; it is never called by default. The hard budget is Unicode code points; optional maxTokens uses a provider-neutral estimate, not an exact model tokenizer. Trust signals distinguish explicit corrections/supersession from suggested review only. Memory source files are never written; derived search and graph caches may be refreshed. Set contract=true to emit a 3.6 work contract instead: one snapshot (Git + Markdown hashes + one Memory IR), hard constraints in a reserved lane (hardBudgetRatio, default 0.4), open questions, background in the remainder, and a GO / ASK / STOP verdict with stable reason codes plus an embedded contextpocket-receipt/v1. Contract mode never refreshes the index or graph cache; noDiff does not apply to it because drift detection needs the working tree. Set capsule=true to emit a 3.9 context capsule (context-capsule/v1) instead: seven blocks (hardConstraints, directEvidence, decisions, testsAndFiles, conflicts, gaps, omissions), every citable item carrying a source-anchor/v1 anchor, one codepoint-v1 cost model with a dual byte + estimated-token budget, and omissions listed one by one. Hard constraints are never trimmed; a pocket with no red line returns MISSING_HARD_CONSTRAINT rather than a capsule without constraints. A capsule is derived data: when the snapshot, graph root or a source hash drifts it is rebuilt, never patched (STALE_CAPSULE).`,
   context_pocket_frame: `Inspect Context Compiler frames (4.0 M1): action=list/show/verify/audit/certify. Frames and coverage certificates are derived artifacts (never truth, never part of the snapshot hash) saved under ContextPocket/.contextpocket/frames/ when a compile is saved. verify supports level 1 (shape + frameDigest), level 2 (+ snapshot match) and level 3 (+ coverage certificate verification). audit explains whether a given obligationId is included, omitted-budget, omitted-policy or not-selected. certify verifies a saved frame's certificate offline, or compiles and certifies task when no frame exists. Read-only; optional task compile may write a derived cache/frame artifact unless noCache=true.`,
   context_pocket_session: `Run a 4.0 M2 task session action: checkpoint, resume, continuity, verify, epistemic or preflight. Task state is a deterministic projection of CP-TASK events; capsules and frames are derived artifacts. Calls are read-only by default; set record=true to explicitly append a lifecycle event or persist continuity artifacts. Resume recompiles with the selected profile and refuses stale snapshots or lost pinned obligations. Preflight blocks stale sessions, unaccepted gaps and unanswered control questions.`,
+  context_pocket_agent: `Run a 4.0 M3 multi-agent collaboration action: dispatch, context, append, result, merge, status, conflicts, audit, or cap (issue/revoke/list). Sub-agents write only their own append-only shard inbox/agents/<writerId>.md; events are proposals, never truth. Merge is a pure function of the base snapshot and event set: topological order with eventId tie-break, explicit conflicts materialized as node-graph/v5 Conflict nodes, conservation of every input event, and a hash-chained merge ledger. merge requires apply=true and approve=true for writes; approve must be a signed human actor. assumeConcurrent produces a tentative plan and never writes truth. context only returns pages inside the cap read scope.`,
   context_pocket_preflight: `Pre-work gate for the 3.6 context contract. One snapshot feeds three answers — the Git working tree, the memory quality gate, and the context contract — so they cannot describe three different moments. Returns { workingTree, quality, contract } plus verdict and reasonCodes. GO means the snapshot is valid, hard constraints are complete and nothing blocks. ASK means an unresolved conflict, missing evidence, a stale conclusion or an explicit open question must be decided by a human first. STOP means snapshot drift, broken structure, or hard constraints that do not fit the reserved budget — omittedConstraintIds then lists every omitted constraint, never a silent truncation. Hard constraints are absolute.md red lines, [veto] / [failure] T-blocks, unresolved conflicts and blocking quality findings; an unresolved failure is closed only by an explicit correction or supersedes. Pass task to also compile background context; omit it for a global "may I start work" check.`,
   context_pocket_contract_verify: `Verify that a .ctxpack.md still describes the current snapshot. Checks the embedded contextpocket-receipt/v1 block, bodySha256 against the Markdown body, the memory digest, Git HEAD, and the hash of every in-scope repo file. Scope is explicit rather than guessed: memory = every Markdown file in the pocket, files = repo files directly affected by the constraints in the receipt; working-tree changes outside that scope are reported but do not invalidate the receipt. Returns valid=false, verdict=STOP and reasonCodes INVALID_RECEIPT / STALE_SNAPSHOT / STALE_EVIDENCE when the receipt no longer holds. A receipt proves completeness and drift, not that the memory is objectively true; it is not a signature or identity system.`,
   context_pocket_why: `Reverse lookup: which T-blocks mentioned this file path? Inspired by ThoughtDAG why_file/why_check. Searches every section of every turn, archived turns included. Each hit carries evidence: "changed" when the path is in that turn's Action section, "mentioned" when it only appears elsewhere (Uncertain / Attachments / Conflicts / Pitfalls) — which is NOT a record of changing the file. "changed" hits come first, then "mentioned", newest first inside each group. Set expand=1..3 to append related graph nodes; asOf filters those graph facts to the requested T-id and requires expand.`,

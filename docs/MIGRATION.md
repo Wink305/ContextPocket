@@ -50,7 +50,7 @@ v1 是 ContextPocket 的首个正式数据格式，包含 10 个核心文件（`
 
 **v2 只比 v1 多一样东西**：每个 T-block 的标题下面多一条时间结构行，记下"这一轮是什么时候的事"。文件数量、小节名称、R-id / ADR 编号规则全部没动，所以 v1 的 pocket 依然是完全健康的，升级是可选的（见下面「v1 → v2 迁移」）。
 
-**记忆沉淀层（K）不改变 v2**：`knowledge.md`（quan）与工作区 `knowledge/`（yuan）都是可选文件，不存在时工具不会创建、也不会报格式错误。quan 的 legacy links 缓存 `graph/4` 与断言投影 `node-graph/v4`（分段存储 `graph-store/v1`）、yuan 的工作区索引 v2 / 工作区图 `workspace-graph/v5` 都是可删除重建的派生缓存，不参与 `format` 判定，因此没有对应的迁移步骤。
+**记忆沉淀层（K）不改变 v2**：`knowledge.md`（quan）与工作区 `knowledge/`（yuan）都是可选文件，不存在时工具不会创建、也不会报格式错误。quan 的 legacy links 缓存 `graph/4` 与断言投影 `node-graph/v5`（分段存储 `graph-store/v1`）、yuan 的工作区索引 v2 / 工作区图 `workspace-graph/v6` 都是可删除重建的派生缓存，不参与 `format` 判定，因此没有对应的迁移步骤。
 
 ---
 

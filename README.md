@@ -35,8 +35,8 @@ The 3.9 family (3.9.7) is released together as `ContextPocket-3.9-Xi`, `ContextP
 | Edition | Package / command | Designed for | Scope |
 |---|---|---|---|
 | **xi** | `context-pocket-xi` | Small projects and simple personal memory | 5 core files; 11 CLI commands and MCP tools; no disk caches |
-| **quan** | `context-pocket-quan` | General-purpose, cross-session project memory | 10 core files; 39 CLI commands and MCP tools; indexing, graph, review, task context, continuity sessions, work contracts, impact analysis, scenario analysis, project rules and memory diagnostics |
-| **yuan** | `context-pocket-yuan` | Multi-pocket repositories and long-running work | 14 commands and 52 MCP tools; all Quan commands scoped to a pocket, plus workspace, repo map and cross-pocket context |
+| **quan** | `context-pocket-quan` | General-purpose, cross-session project memory | 10 core files; 40 CLI commands and MCP tools; indexing, graph, review, task context, work contracts, impact analysis, scenario analysis, project rules and memory diagnostics |
+| **yuan** | `context-pocket-yuan` | Multi-pocket repositories and long-running work | 15 CLI commands and 54 MCP tools; all Quan commands scoped to a pocket, plus workspace, repo map and cross-pocket context |
 | **hai** | `context-pocket-hai` | Team collaboration | Planned; no installable commands or tools yet |
 
 **Yuan combines Quan with workspace breadth.** quan provides the full single-pocket command set: budgeted context compilation (`pack`), preflight and Context Contract, semantic retrieval, impact and scenario analysis, project rules and memory diagnostics. Yuan exposes all of those commands through `pocket <name> <Quan command>` and adds multi-pocket workspaces, repo maps and cross-pocket operations. xi stays minimal: 5 core files, 11 commands, zero caches and read-only queries.
@@ -94,13 +94,13 @@ The detailed docs live in [`docs/`](docs/); [`docs/README.md`](docs/README.md) i
 
 **Start here**
 
-- [Architecture](docs/ARCHITECTURE.md) — the big picture: four layers, module map, the `node-graph/v4` model, Merkle proofs, segment storage, three-level verification, workspace graph v5 and the shared kernel.
+- [Architecture](docs/ARCHITECTURE.md) — the big picture: four layers, module map, the `node-graph/v5` model, Merkle proofs, segment storage, three-level verification, workspace graph v6 and the shared kernel.
 - [Context runtime](docs/CONTEXT-RUNTIME.md) — context compilation, evidence snapshots, Context Contract (GO/ASK/STOP), receipts and the semantic-provider contract.
 - [FAQ](docs/FAQ.md) — deep edge-case questions and where the version number lives.
 
 **Graph kernel and storage**
 
-- [Graph schemas](docs/GRAPH-SCHEMAS.md) — workspace graph v5 canonical/annotation layers, legacy → v4 mapping and derived edges.
+- [Graph schemas](docs/GRAPH-SCHEMAS.md) — workspace graph v6 canonical/annotation layers, legacy → v5 mapping and derived edges.
 - [Canonicalization](docs/CANONICALIZATION.md) — canonical byte rules, node/edge fields, CAS keys, leaf hashes, Merkle root and golden vectors.
 - [Graph verification](docs/GRAPH-VERIFICATION.md) — three cache verification levels, read/write guarantees and the `graph verify --deep` wiring.
 - [Benchmarks](docs/BENCH.md) — graph-store benchmarks on 1k/10k fixtures (v4 rerun).
@@ -110,7 +110,7 @@ The detailed docs live in [`docs/`](docs/); [`docs/README.md`](docs/README.md) i
 
 - [Format specification](docs/format-spec.md) — pocket format v2: T-block rules, WHEN shapes, SESSION rebuild, CP-EVENT identity, attachments and the knowledge layer.
 - [Migration guide](docs/MIGRATION.md) — the version system, data-format compatibility and migration steps.
-- [Compatibility notes](docs/COMPATIBILITY.md) — version compatibility matrix and the Yuan 14 commands ↔ 52 MCP tools mapping.
+- [Compatibility notes](docs/COMPATIBILITY.md) — version compatibility matrix and the Yuan 15 commands ↔ 54 MCP tools mapping.
 - [Handoff scenario](docs/handoff-scenario.md) — a reproducible cross-session / cross-agent handoff walkthrough (a scenario, not a benchmark).
 
 **Roadmap, decisions and measurements**
@@ -171,13 +171,13 @@ ContextPocket is a Markdown-first memory system with a small derived graph layer
 flowchart TD
   MD["ContextPocket/*.md · format v2 (source of truth)"]
   LINKS["legacy links graph · links-core (retrieval)"]
-  V4["node-graph/v4 projection · 14 node / 13 edge types"]
+  V5["node-graph/v5 projection · 15 node / 14 edge types"]
   STORE["assets/graph/ segment store · graphRoot (Merkle)"]
-  WS["workspace-graph/v5 (yuan)"]
+  WS["workspace-graph/v6 (yuan)"]
   CAN["canonical layer: Event/Claim/Evidence/File + affects/supports/corrects"]
   ANN["annotation layer: tag/pref/K + derived edges (not proven)"]
-  MD --> LINKS --> V4 --> STORE
-  V4 --> WS
+  MD --> LINKS --> V5 --> STORE
+  V5 --> WS
   WS --> CAN
   WS --> ANN
 ```
@@ -186,25 +186,25 @@ flowchart TD
 
 1. **Source of truth — pocket Markdown (`ContextPocket/`, format v2).** `log.md` is append-only; state, requirements, decisions, preferences and red lines are ordinary Markdown. Nothing below is authored by hand as a source.
 2. **Retrieval index — BM25 search index and the legacy links graph (`links-core`).** Derived for search and `why`; deletable and rebuilt from Markdown.
-3. **Assertion graph — `node-graph/v4`.** A typed projection of the links graph (14 node types, 13 edge types) carrying evidence strength, scope, time axes and provenance. It is derived, never hand-edited; `recall` / `why` / `graph` keep their legacy ids through `legacyId`.
+3. **Assertion graph — `node-graph/v5`.** A typed projection of the links graph (15 node types, 14 edge types) carrying evidence strength, scope, time axes and provenance. It is derived, never hand-edited; `recall` / `why` / `graph` keep their legacy ids through `legacyId`.
 4. **Storage and proof — `assets/graph/` plus receipts.** Seven files (six segments plus `manifest.json`) hold the CAS node store, adjacency tables and Merkle root; `.ctxpack.md` receipts bind a snapshot to `graphRoot` and a verification level. Caches are rebuildable; the synced copies under `lib/` and `lang/lib/` are generated, not edited.
 
 **Deletable vs. editable.**
 
 - **Safe to delete and rebuild:** the BM25 index, the legacy links cache, `ContextPocket/assets/graph/` and generated `.ctxpack.md` receipts. Deletion only costs a rebuild from Markdown.
 - **Do not hand-edit:** the projection output itself, and the synced copies under `lib/` and `lang/lib/` (generated by `scripts/sync-core.js`); change `shared/` and re-run the sync instead.
-- **The three editions share one kernel:** quan (root; 39 commands / 39 MCP tools; the graph mainline), yuan (`lang/`; 14 commands / 52 tools; multi-pocket workspace and repo map), xi (`lite/`; 11 commands / 11 tools; zero-disk-cache independent derivation).
+- **The three editions share one kernel:** quan (root; 40 commands / 40 MCP tools; the graph mainline), yuan (`lang/`; 15 commands / 54 tools; multi-pocket workspace and repo map), xi (`lite/`; 11 commands / 11 tools; zero-disk-cache independent derivation).
 
 ### The node graph model
 
 | Aspect | Fact |
 |---|---|
-| Node types | 14: Event, Claim, Evidence, File, Contract, Constraint, Decision, Commit, Test, Workflow, Symbol, Hypothesis, Impact, Rule; ordinary pockets produce the first four |
-| Edge types | 13: affects, depends-on, supports, refutes, verifies, violates, supersedes, corrects, implements, assumed-in, declared, hypothetical, predicts |
+| Node types | 15: Event, Claim, Evidence, File, Contract, Constraint, Decision, Commit, Test, Workflow, Symbol, Hypothesis, Impact, Rule, Conflict; ordinary pockets produce the first four |
+| Edge types | 14: affects, depends-on, supports, refutes, verifies, violates, supersedes, corrects, implements, assumed-in, declared, hypothetical, predicts, conflicts-with |
 | Fields | 14 node fields / 13 edge fields; unknown fields are rejected, never silently dropped |
-| Status / strength | 12 statuses; 3 evidence strengths: `strong` / `weak` / `inferred` |
+| Status / strength | 16 statuses; 5 evidence strengths: `unknown` / `inferred` / `weak` / `strong` / `verified` |
 | Time axes | `recordedAt` (turn order) and `occurredAt` (epoch day); `validFrom` / `validTo` are validity windows, not record time |
-| Identity | A `Claim` id is a content hash, so cross-pocket references point only at Event/File; every v4 node keeps `legacyId` |
+| Identity | A `Claim` id is a content hash, so cross-pocket references point only at Event/File; every v5 node keeps `legacyId` |
 | Projection | Legacy edges pass through `EDGE_MAP`; unmapped structural edges are counted as `unmapped`, not forced into a semantic meaning |
 
 ### Proof, incremental rebuild and verification
@@ -217,7 +217,7 @@ flowchart TD
 
 ### Workspace graph: two layers (yuan)
 
-`workspace-graph/v5` is the union of per-pocket v4 graphs with pocket-prefixed ids (`api:event:T1`). The **canonical layer** (Event/Claim/Evidence/File and `affects`/`supports`/`corrects`) enters canonical bytes and `graphRoot`; the **annotation layer** (`tag`/`pref`/`K` nodes, `tagged`/`updated-in`/`x-ref`/`derived-from` edges and the derived duplicate/shared-file/same-tag/temporal-near edges) does not. The annotation layer is **not provable** — it is retrieval and aggregation structure, not assertions — but it is not deletable either: `same-tag` and `temporal-near` depend on it and would silently disappear.
+`workspace-graph/v6` is the union of per-pocket v5 graphs with pocket-prefixed ids (`api:event:T1`). The **canonical layer** (Event/Claim/Evidence/File and `affects`/`supports`/`corrects`) enters canonical bytes and `graphRoot`; the **annotation layer** (`tag`/`pref`/`K` nodes, `tagged`/`updated-in`/`x-ref`/`derived-from` edges and the derived duplicate/shared-file/same-tag/temporal-near edges) does not. The annotation layer is **not provable** — it is retrieval and aggregation structure, not assertions — but it is not deletable either: `same-tag` and `temporal-near` depend on it and would silently disappear.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full module map, storage layout, invariants and document index.
 
@@ -251,7 +251,8 @@ New to the codebase? Start with ARCHITECTURE §1–§2 (layer map and module tab
 | `context-pocket-quan contract verify ` | Verify the embedded receipt of a `.ctxpack.md` |
 | `context-pocket-quan frame ` | Inspect Context Compiler frames: list / show / verify / audit / certify |
 | `context-pocket-quan session ` | Checkpoint, resume, verify and inspect task-bound continuity sessions |
-| `context-pocket-quan graph ` / `context-pocket-quan intent ` / `context-pocket-quan check-conflicts ` | Query the node-graph/v4 graph, coordinate local write intent, or inspect conflicts |
+| `context-pocket-quan agent ` | Dispatch isolated agents, append to shard journals, collect results, merge with approvals, inspect conflicts and audit the merge ledger |
+| `context-pocket-quan graph ` / `context-pocket-quan intent ` / `context-pocket-quan check-conflicts ` | Query the node-graph/v5 graph, coordinate local write intent, or inspect conflicts |
 | `context-pocket-quan policy ` / `context-pocket-quan scenario ` / `context-pocket-quan memory-diagnostics ` | Check project rules, compare isolated scenarios, or inspect memory integrity |
 | `context-pocket-quan log append ` / `context-pocket-quan log amend ` | Record a turn or fill missing sections |
 | `context-pocket-quan absolute add ` / `context-pocket-quan req add ` / `context-pocket-quan decision add ` | Record red lines, requirements or decisions |
@@ -263,7 +264,7 @@ New to the codebase? Start with ARCHITECTURE §1–§2 (layer map and module tab
 ## Data, compatibility and security
 
 - Pocket format remains `v2`; the 3.8 package line does not change the on-disk schema and requires no migration.
-- Pocket Markdown is portable and human-readable. Derived caches can be deleted and rebuilt; quan's `node-graph/v4` projection is rebuilt byte-identically from the same Markdown. The projection-version change can make 3.6 receipts report `STALE_SNAPSHOT`; see [the runtime notes](docs/CONTEXT-RUNTIME.md).
+- Pocket Markdown is portable and human-readable. Derived caches can be deleted and rebuilt; quan's `node-graph/v5` projection is rebuilt byte-identically from the same Markdown. The projection-version change can make 3.6 receipts report `STALE_SNAPSHOT`; see [the runtime notes](docs/CONTEXT-RUNTIME.md).
 - Contract mode is read-only: it never refreshes the search index or the graph cache. The only write is an explicit `--out`.
 - A `.ctxpack.md` receipt proves completeness and drift, not that the memory is objectively true. There is no signature or identity system in 3.8.
 - `verify` scans for credential-like values; it is defense in depth, not a guarantee. Never store secrets or personal data in a pocket.

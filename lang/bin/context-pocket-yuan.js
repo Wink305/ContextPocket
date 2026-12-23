@@ -1411,6 +1411,19 @@ function cmdPocketSession(options) {
   if (result.code !== 0) process.exitCode = result.code;
 }
 
+function cmdPocketAgent(options) {
+  const workspaceOptions = options['workspace-dir']
+    ? { dir: options['workspace-dir'] }
+    : options;
+  const root = workspaceRootFor(workspaceOptions);
+  const pocket = pocketNameFor(root, options.pocket, 'agent');
+  const forwarded = frameArgs(process.argv.slice(3));
+  const result = runQuanCli(root, pocket, ['agent'].concat(forwarded));
+  if (result.stdout) process.stdout.write(result.stdout);
+  if (result.stderr) process.stderr.write(result.stderr);
+  if (result.code !== 0) process.exitCode = result.code;
+}
+
 function main() {
   const args = parseCli(process.argv);
   const command = args.command;
@@ -1442,6 +1455,7 @@ function main() {
     }
     if (command === 'frame') { cmdPocketFrame(options); return; }
     if (command === 'session') { cmdPocketSession(options); return; }
+    if (command === 'agent') { cmdPocketAgent(options); return; }
     if (command === 'workspace') { cmdWorkspace(options); return; }
     if (command === 'map') { cmdMap(options); return; }
     if (command === 'context') { cmdContext(options); return; }

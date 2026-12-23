@@ -23,13 +23,14 @@ function sha256Of(buffer) {
 }
 
 function run() {
-  // v2 路径拒绝 v5 枚举 → 枚举在规范化校验路径内 → v5 必须使用 v3。
+  // 冻结的 v4/v2 profile 拒绝 v5 枚举 → 枚举在规范化校验路径内 → v5 必须使用 v3。
   let rejected = 0;
+  const v4 = prim.V4_PROFILE;
   for (const fn of [
-    () => prim.canonicalNodeBytes({ id: 'conflict:x', type: 'Conflict' }),
-    () => prim.canonicalEdgeBytes({ from: 'a', to: 'b', type: 'conflicts-with' }),
-    () => prim.canonicalNodeBytes({ id: 'x', type: 'Event', status: 'open' }),
-    () => prim.canonicalNodeBytes({ id: 'x', type: 'Event', evidenceStrength: 'unknown' }),
+    () => prim.canonicalNodeBytesWithProfile({ id: 'conflict:x', type: 'Conflict' }, v4),
+    () => prim.canonicalEdgeBytesWithProfile({ from: 'a', to: 'b', type: 'conflicts-with' }, v4),
+    () => prim.canonicalNodeBytesWithProfile({ id: 'x', type: 'Event', status: 'open' }, v4),
+    () => prim.canonicalNodeBytesWithProfile({ id: 'x', type: 'Event', evidenceStrength: 'unknown' }, v4),
   ]) {
     try { fn(); } catch (e) { if (e.code === 'E_CANON_ENUM') rejected++; }
   }

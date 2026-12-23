@@ -1,10 +1,11 @@
 {
-  "family": "4.0 M2",
+  "family": "4.0 M3",
   "note": "命令名与 MCP 工具名是对外兼容面；summary / description 不计入，措辞变化不该让本文件变红。Yuan 的单口袋能力按 `context_pocket_<x>` → `context_pocket_pocket_<x>` 的命名规则继承 Quan，`yuan.workspaceOnly` 是工作区级工具，不属于 Quan 的能力面。",
   "editions": {
     "quan": {
       "commands": [
         "absolute add",
+        "agent",
         "archive",
         "bootstrap",
         "check-conflicts",
@@ -46,6 +47,7 @@
       ],
       "tools": [
         "context_pocket_absolute_add",
+        "context_pocket_agent",
         "context_pocket_archive",
         "context_pocket_bootstrap",
         "context_pocket_check_conflicts",
@@ -116,6 +118,7 @@
     },
     "yuan": {
       "commands": [
+        "agent",
         "audit",
         "capture",
         "consolidate",
@@ -132,6 +135,7 @@
         "workspace"
       ],
       "tools": [
+        "context_pocket_agent",
         "context_pocket_audit",
         "context_pocket_capture",
         "context_pocket_consolidate",
@@ -142,6 +146,7 @@
         "context_pocket_map",
         "context_pocket_merge",
         "context_pocket_pocket_absolute_add",
+        "context_pocket_pocket_agent",
         "context_pocket_pocket_archive",
         "context_pocket_pocket_bootstrap",
         "context_pocket_pocket_check_conflicts",
@@ -191,6 +196,7 @@
     "rule": "context_pocket_<suffix> → context_pocket_pocket_<suffix>",
     "uncovered": [],
     "workspaceOnly": [
+      "context_pocket_agent",
       "context_pocket_audit",
       "context_pocket_capture",
       "context_pocket_consolidate",

@@ -242,7 +242,7 @@ function applyOverlay(baseGraph, overlay) {
   const sortedEdges = edges.sort((a, b) =>
     compareStrings(a.from, b.from) || compareStrings(a.type, b.type) || compareStrings(a.to, b.to));
   return {
-    schema: (baseGraph && baseGraph.schema) || 'node-graph/v4',
+    schema: (baseGraph && baseGraph.schema) || 'node-graph/v5',
     nodes: sortedNodes,
     edges: sortedEdges,
     hypothetical: true,

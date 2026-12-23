@@ -45,9 +45,13 @@ function inputOf(vector) {
 // 黄金向量
 // ============================================================
 
-test('canonicalization: fixture declares the version this implementation speaks', () => {
-  assert.strictEqual(FIXTURE.canonicalization, p.CANONICALIZATION_VERSION);
-  assert.strictEqual(FIXTURE.graphSchema, p.GRAPH_SCHEMA);
+test('canonicalization: mainline speaks v5/v3 while the frozen v4/v2 fixture still applies', () => {
+  assert.strictEqual(p.CANONICALIZATION_VERSION, 'canonicalization/v3');
+  assert.strictEqual(p.GRAPH_SCHEMA, 'node-graph/v5');
+  // golden-vectors.json 是 v4/v2 时期冻结的 19 组向量；v5 只追加枚举，值编码不变，
+  // 所以下面「逐字节复现」的断言仍用主线编码器直接跑这份冻结夹具。
+  assert.strictEqual(FIXTURE.canonicalization, 'canonicalization/v2');
+  assert.strictEqual(FIXTURE.graphSchema, 'node-graph/v4');
   assert.ok(FIXTURE.vectors.length >= 12,
     'ROADMAP §6.4 requires at least 12 golden vectors, found ' + FIXTURE.vectors.length);
 });

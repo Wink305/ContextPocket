@@ -11,13 +11,13 @@
 
 | 文档 | 回答什么问题 |
 |---|---|
-| [ARCHITECTURE.md](ARCHITECTURE.md) | 整套结构：四层结构、模块地图、node-graph/v4 模型、规范化与 Merkle 证明、分段存储与三级验证、工作区图 v5、上下文编译、三版本共用内核、不变量与边界 |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | 整套结构：四层结构、模块地图、node-graph/v5 模型、规范化与 Merkle 证明、分段存储与三级验证、工作区图 v6、上下文编译、三版本共用内核、不变量与边界 |
 | [format-spec.md](format-spec.md) | 口袋文件格式 v2：T-block 编号硬规则、WHEN 五种形状、SESSION 重建、CP-EVENT 稳定身份、Attachments、知识层、兼容性 |
 | [CANONICALIZATION.md](CANONICALIZATION.md) | 规范化字节规则、节点 / 边字段与缺省值、CAS 键、叶哈希、Merkle 根与黄金向量 |
-| [GRAPH-SCHEMAS.md](GRAPH-SCHEMAS.md) | 工作区图 v5 规范层 / 注记层口径、legacy → v4 逐条映射、派生边与测试清单 |
+| [GRAPH-SCHEMAS.md](GRAPH-SCHEMAS.md) | 工作区图 v6 规范层 / 注记层口径、legacy → v5 逐条映射、派生边与测试清单 |
 | [GRAPH-VERIFICATION.md](GRAPH-VERIFICATION.md) | 图缓存三级验证、读 / 写路径保证、`graphRoot` 覆盖范围、`graph verify --deep` 接法 |
 | [CONTEXT-RUNTIME.md](CONTEXT-RUNTIME.md) | 上下文编译、证据快照、Context Contract（GO/ASK/STOP）、回执与校验、语义检索 provider 契约 |
-| [COMPATIBILITY.md](COMPATIBILITY.md) | 版本兼容矩阵、Yuan 12 命令组 ↔ 48 MCP 工具映射 |
+| [COMPATIBILITY.md](COMPATIBILITY.md) | 版本兼容矩阵、Yuan 15 命令 ↔ 54 MCP 工具映射 |
 | [MIGRATION.md](MIGRATION.md) | 版本体系、数据格式兼容性与迁移步骤 |
 | [FAQ.md](FAQ.md) | 深入边缘问题 FAQ |
 | [handoff-scenario.md](handoff-scenario.md) | 跨对话 / 跨 Agent 记忆的可复现接手剧本（场景说明，非 benchmark） |

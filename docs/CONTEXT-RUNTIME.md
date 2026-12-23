@@ -21,7 +21,7 @@ enabled, semantic and lexical rankings are combined with reciprocal-rank fusion
 
 ## 3.8 projection and graph runtime
 
-The projection kernel rebuilds Memory IR, node-graph/v4, contract and optional
+The projection kernel rebuilds Memory IR, node-graph/v5, contract and optional
 search/index views from one memory snapshot. It is read-only; deleting derived
 caches cannot change Markdown truth and rebuilding them must produce the same
 projection digest.
@@ -31,10 +31,10 @@ knew an event, while `validFrom` / `validTo` answer when a fact was valid in the
 project world. Missing explicit time remains unknown; legacy sequence order is
 display metadata, never a fabricated timestamp.
 
-node-graph/v4 keeps legacy IDs through `legacyId` and carries 14 node / 13 edge
-types, including Commit, Test, Workflow, Symbol, Rule, Hypothesis and Impact nodes.
-Test/workflow Attachment bindings are declarations, not pass/fail facts.
-`decided-in` maps to `depends-on` in v4 so an ADR is reachable from the turn that
+node-graph/v5 keeps legacy IDs through `legacyId` and carries 15 node / 14 edge
+types, including Commit, Test, Workflow, Symbol, Rule, Hypothesis, Impact and
+Conflict nodes. Test/workflow Attachment bindings are declarations, not pass/fail facts.
+`decided-in` maps to `depends-on` in v4/v5 so an ADR is reachable from the turn that
 decided it — without that edge impact analysis can never answer "which ADRs need re-review".
 
 Rule nodes come from `policy.md`. A violated rule emits a `violates` edge
@@ -116,7 +116,7 @@ A snapshot records:
   sorted list, and a `--shortstat` summary;
 - a normalized SHA-256 (BOM stripped, CRLF→LF) for every Markdown file in the
   pocket root, plus `memoryDigest` over the sorted `(path, hash)` pairs;
-- the projection versions in use (`memory-ir/2`, `node-graph/v4`,
+- the projection versions in use (`memory-ir/2`, `node-graph/v5`,
   `context-contract/v1`);
 - one compiled Memory IR and one derived link graph, passed by reference so
   callers do not re-parse.
@@ -126,7 +126,7 @@ A snapshot records:
 identity. Normalizing line endings and the BOM keeps a checkout on Windows and
 one on Linux at the same digest; any real content change breaks it.
 
-Advancing the graph projection from v1 to v4 changes `snapshotId`, so a receipt
+Advancing the graph projection from v1 to v4 (and later v5) changes `snapshotId`, so a receipt
 created under 3.6 fails `contract verify` with `STALE_SNAPSHOT` after this
 projection update, even if the memory and repository are otherwise unchanged.
 This identifies a projection-version change, not memory drift.
@@ -134,7 +134,7 @@ This identifies a projection-version change, not memory drift.
 Snapshots are read-only. They never refresh the search index or the graph cache,
 and they are not a second source of truth — deleting them loses nothing.
 
-## Node Graph v4
+## Node Graph v5
 
 `shared/node-graph.js` projects the existing link graph into a typed graph. It
 does not replace legacy node ids: every node keeps `legacyId` (for example
@@ -142,16 +142,25 @@ does not replace legacy node ids: every node keeps `legacyId` (for example
 `graph` behave exactly as before.
 
 Node types are `Event` (T-block / fix / ADR / R / K), `Claim` (memory-ir claim
-ids), `Evidence` (source file, Git snapshot), `File` (repo-relative path) and
-`Contract` (the current work contract). Edge types are `supports`, `refutes`,
-`supersedes`, `corrects`, `affects`, `verifies` and `violates`; each carries
-`source`, `evidenceStrength` and `scope`. `occurredAt` stores the explicit event
+ids), `Evidence` (source file, Git snapshot), `File` (repo-relative path),
+`Contract` (the current work contract) and `Conflict` (materialized merge
+conflicts, `conflict:` ids). Edge types include `supports`, `refutes`,
+`supersedes`, `corrects`, `affects`, `verifies`, `violates` and `conflicts-with`;
+each carries `source`, `evidenceStrength` and `scope`. `occurredAt` stores the explicit event
 day independently of the legacy turn-number fields; edges also carry `span`
 (`intra` or `cross`) and `basis`, without overloading `scope`.
 
+v5 adds `Conflict`, `conflicts-with`, the `open` / `resolved` / `dismissed` /
+`retracted` statuses and the `unknown` / `verified` evidence strengths
+(`unknown < inferred < weak < strong < verified`; `unknown` never supports GO).
+Those enum additions are what bump canonicalization to `canonicalization/v3`;
+`node-graph/v4 + canonicalization/v2` stays frozen as a read-only profile so old
+receipts still verify.
+
 Tags remain Event provenance and preferences remain annotation metadata; neither
-is promoted into a Claim or Evidence assertion. Yuan's workspace graph still
-uses its legacy projection; this schema change does not switch that consumer.
+is promoted into a Claim or Evidence assertion. Yuan's workspace graph consumes
+the same projection: `workspace-graph/v6` is built from per-pocket `node-graph/v5`
+graphs.
 
 `verifies` and `violates` are emitted only from explicit evidence. In 3.8 the
 only such evidence is a user-written `[veto]` tag, which becomes a `violates`
@@ -215,7 +224,24 @@ scope are reported under `drift.outOfScope` but do not invalidate the receipt �
 the rule is written down, not inferred from filenames.
 
 A receipt proves completeness and drift. It does not prove the memory is
-objectively true, and 3.8 ships no signature or identity system.
+objectively true; receipts carry no signature or identity system. (4.0 M3 adds
+`actor/v1` and `agent-cap/v1` signatures for agent collaboration only — they
+authorize journal writes and merges without changing the receipt format.)
+
+## Agent merge and read consistency
+
+`shared/agent-merge.js` orchestrates isolated agent writes on top of the merge
+kernel: `dispatch` issues a scoped `agent-cap/v1`, each writer appends only to
+`inbox/agents/<writerId>.md`, `result` records a proposal envelope
+(`agent-result/v1`), and `merge` previews or applies a deterministic
+`merge-plan/v1` with approval recorded in `merge-ledger/v1`. Conflicts are
+materialized as `Conflict` nodes and never silently resolved.
+
+Reads go through `agentMerge.inbox(pocketDir, options)` with four consistency
+modes (`consistency/v1`): `committed` (default — merged events only),
+`own-writes` (plus the reader's own shard), `causal` (ctx-closure of own writes)
+and `bounded-stale(k)` (replay to `currentBatch - k` from recorded merge
+batches). Default reads never expose unmerged content.
 
 ## Retrieval regression evaluation
 

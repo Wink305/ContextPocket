@@ -393,6 +393,10 @@ function readStore(pocketDir) {
     state = store.deserializeState({ manifest, segments });
   } catch (error) {
     if (error && error.code === 'E_CACHE_MISSING') return { status: 'missing', path: dir };
+    // v4/v2 旧缓存：整份重建，不迁移、不修补。
+    if (error && error.code === 'E_CACHE_VERSION') {
+      return { status: 'stale', path: dir, reason: error.message };
+    }
     const segment = error && error.detail && error.detail.segment;
     return {
       status: 'corrupt',

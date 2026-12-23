@@ -33,22 +33,21 @@ const { readKnowledgeBase, knowledgeSignature } = require('./workspace-knowledge
 const { compareByCodePoint } = require('./graph-primitives');
 const { inventoryOfSource } = require('./derive-blocks');
 
-// 字符串 schema 标识，与 node-graph/v4 同一命名规则。旧缓存写的是整数 3，
+// 字符串 schema 标识，与 node-graph/v5 同一命名规则。旧缓存写的是整数 3，
 // readWorkspaceGraph 只认这个字符串，所以升级后旧缓存会被识别并原地重建。
 //
-// v4 → v5 是**词汇表变更**，不是版本号洁癖：v4 时代工作区图说的是 legacy 词汇
-// （T/ADR/R/pref/K、modifies/decided-in），而 `node-graph/v4` 是另一套（Event/Claim/
-// Evidence/File、affects/supports）。两个「v4」指不同的东西，是收编期最容易误读的地方。
-// v5 起工作区图的规范层就是 `node-graph/v4` 投影，缓存串换掉，旧缓存自然重建。
-const WORKSPACE_GRAPH_VERSION = 'workspace-graph/v5';
+// v5 → v6 跟随单口袋图升到 node-graph/v5：规范层追加 Conflict 节点与
+// conflicts-with 边，证据强度追加 unknown，规范化 profile 切到 v5/v3。
+// 旧 v5 缓存（node-graph/v4 投影）识别后整份重建，不做迁移修补。
+const WORKSPACE_GRAPH_VERSION = 'workspace-graph/v6';
 const WORKSPACE_GRAPH_FILE = 'workspace-graph.json';
 
-// 规范层：`node-graph/v4` 的节点与边，进规范字节、参与 graphRoot。
-const CANONICAL_NODE_TYPES = ['Event', 'Claim', 'Evidence', 'File'];
+// 规范层：`node-graph/v5` 的节点与边，进规范字节、参与 graphRoot。
+const CANONICAL_NODE_TYPES = ['Event', 'Claim', 'Evidence', 'File', 'Conflict'];
 const CANONICAL_EDGE_TYPES = [
   'affects', 'depends-on', 'supports', 'refutes', 'verifies', 'violates',
   'supersedes', 'corrects', 'implements', 'assumed-in', 'declared',
-  'hypothetical', 'predicts',
+  'hypothetical', 'predicts', 'conflicts-with',
 ];
 // 注记层：Yuan 独有的检索与聚合结构，**不进规范字节、不参与 graphRoot**。
 // v4 的 NODE_TYPES / EDGE_TYPES 对这 11 个类型没有落点，硬塞会污染图身份
@@ -159,7 +158,7 @@ function readWorkspaceGraph(root) {
 }
 
 /**
- * 规范层节点：`node-graph/v4` 投影加口袋前缀。
+ * 规范层节点：`node-graph/v5` 投影加口袋前缀。
  *
  * 为什么还留 `date`：v4 只有 `occurredAt`（epoch day），而显示、`--as-of` 切片与
  * 时间近邻都按 `YYYY-MM-DD` 比较。两个都留，且同源 —— 都从轮次日期来，
@@ -335,7 +334,7 @@ function annotationPreferenceNodes(preferences, pocket, dateByT) {
 }
 
 function buildPocket(entry, resolved) {
-  // 规范层直接取 `node-graph/v4` 投影：工作区不再自己从 legacy 图派生一套词汇。
+  // 规范层直接取 `node-graph/v5` 投影：工作区不再自己从 legacy 图派生一套词汇。
   // 必须走 createSnapshot —— 裸 buildNodeGraph 不带 Evidence 节点（缺快照来源），
   // 工作区图会比单口袋图少一层证据，而那种缺失是静默的。
   const snapshot = createSnapshot(resolved.pocketDir);
@@ -1164,7 +1163,7 @@ function describeSchema(root) {
     version: WORKSPACE_GRAPH_VERSION,
     collected: false,
     migrated: true,
-    note: 'The workspace graph cache declares workspace-graph/v5 and is the node-graph/v4 projection '
+    note: 'The workspace graph cache declares workspace-graph/v6 and is the node-graph/v5 projection '
       + 'plus an explicit annotation layer. Canonical nodes (Event / Claim / Evidence / File) and '
       + 'canonical edges (affects / supports / ...) are what a graphRoot would cover; annotation '
       + 'nodes (tag / pref / K) and annotation edges (tagged / updated-in / x-ref / derived-from / '

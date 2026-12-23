@@ -72,6 +72,7 @@ const memorySnapshot = require('../lib/memory-snapshot');
 const { buildPreflight } = require('../lib/preflight');
 const { reviewMemory } = require('../lib/memory-ir');
 const sessionKernel = require('../lib/session-kernel');
+const agentMerge = require('../lib/agent-merge');
 const { checkMemoryQuality } = require('../lib/memory-quality');
 const { previewChangeSet, applyChangeSet } = require('../lib/memory-changeset');
 const { listChangedFiles, listDiffFiles } = require('../lib/working-tree');
@@ -136,6 +137,10 @@ const VALUE_OPTIONS = new Set([
   'answers', 'call-id', 'goal', 'issuer', 'model', 'reason', 'task-id', 'actor',
   'adapter', 'issued-at', 'next-action',
   'before', 'after', 'relations', 'backend', 'profile', 'accept-gap', 'level', 'obligation',
+  'agent', 'agent-id', 'role', 'lease', 'lease-id', 'cap', 'cap-id', 'parent-cap', 'parent-cap-id',
+  'keys-dir', 'ttl-minutes', 'max-depth', 'expires-at', 'snapshot', 'frame-id', 'trust-domain',
+  'trust-ceiling', 'display-name', 'max-bytes', 'kind', 'target', 'anchors', 'files', 'evidence',
+  'seen-tags', 'op-file', 'result', 'result-file', 'result-id', 'resolve', 'resolution', 'recorded-at',
 ]);
 
 // 纯开关型选项：绝不吞掉后面的裸词（旧实现会把 `--quiet rebuild` 里的
@@ -145,6 +150,7 @@ const BOOL_OPTIONS = new Set([
   'no-diff', 'quiet', 'read', 'rebuild', 'trust', 'check', 'audit', 'verify', 'version', 'v', 'with-context', 'contract', 'capsule',
   'explain', 'propose', 'strict', 'init', 'core', 'workspace',
   'compile', 'layout', 'layout-plan-only', 'no-cache', 'save', 'record',
+  'assume-concurrent', 'no-sign', 'all',
 ]);
 
 // 真实存在的两段式命令。只有落在这些组合里的第二个词才当子命令，
@@ -166,6 +172,7 @@ const SUBCOMMANDS_BY_COMMAND = {
   contract: ['verify'],
   frame: ['show', 'list', 'verify', 'audit', 'certify'],
   session: ['checkpoint', 'resume', 'continuity', 'verify', 'epistemic', 'preflight'],
+  agent: ['dispatch', 'context', 'append', 'result', 'merge', 'status', 'conflicts', 'audit', 'cap'],
 };
 
 function isKnownOption(token) {
@@ -1704,6 +1711,151 @@ function cmdSession(options, sub, positional) {
       });
     } else {
       throw new Error('UNKNOWN_SUBCOMMAND: session ' + (sub || '(missing action)'));
+    }
+    if (options.json) emitJson(result, result.ok ? 0 : 1);
+    console.log(JSON.stringify(result, null, 2));
+    if (!result.ok) process.exitCode = 1;
+  } catch (e) {
+    failJson(options, e.message);
+    console.error(colorize('\n  ❌ Error:', 'red') + ' ' + e.message);
+    console.error('');
+    process.exit(1);
+  }
+}
+
+function agentJsonOption(value) {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value === 'object') return value;
+  const text = String(value).trim();
+  if (!text) return undefined;
+  try { return JSON.parse(text); } catch (e) { return text; }
+}
+
+function agentListOption(value) {
+  if (value === undefined || value === null || value === true) return undefined;
+  if (Array.isArray(value)) return value;
+  return String(value).split(',').map((item) => item.trim()).filter(Boolean);
+}
+
+function agentCommonOptions(options) {
+  return {
+    keysDir: textOption(options, 'keys-dir'),
+    now: textOption(options, 'now'),
+    strict: options.strict === true,
+  };
+}
+
+function agentDispatchOptions(options) {
+  const scope = options.scope !== undefined ? agentJsonOption(options.scope) : undefined;
+  const budget = options.budget !== undefined ? agentJsonOption(options.budget) : undefined;
+  return Object.assign(agentCommonOptions(options), {
+    agentId: textOption(options, 'agent') || textOption(options, 'agent-id'),
+    role: textOption(options, 'role'),
+    taskId: textOption(options, 'task-id') || textOption(options, 'task'),
+    leaseId: textOption(options, 'lease-id') || textOption(options, 'lease'),
+    parentCapId: textOption(options, 'parent-cap') || textOption(options, 'parent-cap-id'),
+    ttlMinutes: options['ttl-minutes'] !== undefined ? Number(options['ttl-minutes']) : undefined,
+    expiresAt: textOption(options, 'expires-at'),
+    snapshotId: textOption(options, 'snapshot') || textOption(options, 'base-snapshot'),
+    frameId: textOption(options, 'frame-id'),
+    trustDomain: textOption(options, 'trust-domain'),
+    displayName: textOption(options, 'display-name'),
+    scope: scope && typeof scope === 'object' && !Array.isArray(scope) ? scope : undefined,
+    budget: budget && typeof budget === 'object' && !Array.isArray(budget) ? budget : undefined,
+    maxDepth: options['max-depth'] !== undefined ? Number(options['max-depth']) : undefined,
+  });
+}
+
+/**
+ * 命令：agent — 子智能体协作（4.0 M3 Concurrency Fabric）
+ */
+function cmdAgent(options, sub, positional) {
+  const pocketDir = ensurePocket(options);
+  const args = positional || [];
+  try {
+    let result;
+    if (sub === 'dispatch') {
+      result = agentMerge.dispatch(pocketDir, agentDispatchOptions(options));
+    } else if (sub === 'context') {
+      result = agentMerge.context(pocketDir, Object.assign(agentCommonOptions(options), {
+        agentId: textOption(options, 'agent') || textOption(options, 'agent-id') || args[0],
+        capId: textOption(options, 'cap-id') || textOption(options, 'cap'),
+        maxBytes: options['max-bytes'] !== undefined ? Number(options['max-bytes']) : undefined,
+      }));
+    } else if (sub === 'append') {
+      const opFile = textOption(options, 'op-file');
+      let op;
+      if (opFile) op = JSON.parse(fs.readFileSync(opFile, 'utf8'));
+      let value = options.value;
+      if (typeof value === 'string') {
+        try { value = JSON.parse(value); } catch (e) { /* 纯文本值 */ }
+      }
+      result = agentMerge.append(pocketDir, Object.assign(agentCommonOptions(options), {
+        agentId: textOption(options, 'agent') || textOption(options, 'agent-id'),
+        capId: textOption(options, 'cap-id') || textOption(options, 'cap'),
+        op,
+        kind: textOption(options, 'kind') || args[0],
+        target: textOption(options, 'target') || args[1],
+        value,
+        evidence: agentListOption(options.evidence),
+        anchors: agentListOption(options.anchors),
+        files: agentListOption(options.files),
+        seenTags: agentListOption(options['seen-tags']),
+        reason: textOption(options, 'reason'),
+        recordedAt: textOption(options, 'recorded-at'),
+      }));
+    } else if (sub === 'result') {
+      const file = textOption(options, 'result-file') || textOption(options, 'file');
+      let doc;
+      if (options.result !== undefined) {
+        const parsed = agentJsonOption(options.result);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) doc = parsed;
+      }
+      result = agentMerge.result(pocketDir, Object.assign(agentCommonOptions(options), {
+        agentId: textOption(options, 'agent') || textOption(options, 'agent-id'),
+        file,
+        result: doc,
+        resultId: textOption(options, 'result-id') || args[0],
+      }));
+    } else if (sub === 'merge') {
+      result = agentMerge.merge(pocketDir, Object.assign(agentCommonOptions(options), {
+        apply: options.apply === true,
+        approve: options.approve === true,
+        assumeConcurrent: options['assume-concurrent'] === true,
+        checkpoint: options.checkpoint === true,
+        actor: textOption(options, 'actor'),
+      }));
+    } else if (sub === 'status') {
+      result = agentMerge.status(pocketDir);
+    } else if (sub === 'conflicts') {
+      const resolve = textOption(options, 'resolve') || (args[0] && /^conflict:/.test(String(args[0])) ? args[0] : undefined);
+      result = agentMerge.conflicts(pocketDir, Object.assign(agentCommonOptions(options), {
+        all: options.all === true,
+        resolve,
+        resolution: textOption(options, 'resolution'),
+        text: textOption(options, 'text'),
+        actor: textOption(options, 'actor'),
+        approve: options.approve === true,
+      }));
+    } else if (sub === 'audit') {
+      result = agentMerge.audit(pocketDir, agentCommonOptions(options));
+    } else if (sub === 'cap') {
+      const action = args[0] || textOption(options, 'action');
+      if (action === 'issue') {
+        result = agentMerge.capIssue(pocketDir, agentDispatchOptions(options));
+      } else if (action === 'revoke') {
+        result = agentMerge.capRevoke(pocketDir, Object.assign(agentCommonOptions(options), {
+          capId: textOption(options, 'cap-id') || textOption(options, 'cap') || args[1],
+          reason: textOption(options, 'reason'),
+          actor: textOption(options, 'actor'),
+        }));
+      } else if (action === 'list') {
+        result = agentMerge.capList(pocketDir, agentCommonOptions(options));
+      } else {
+        throw new Error('UNKNOWN_SUBCOMMAND: agent cap ' + (action || '(missing action)'));
+      }
+    } else {
+      throw new Error('UNKNOWN_SUBCOMMAND: agent ' + (sub || '(missing action)'));
     }
     if (options.json) emitJson(result, result.ok ? 0 : 1);
     console.log(JSON.stringify(result, null, 2));
@@ -4956,6 +5108,16 @@ function main() {
       return;
     }
     cmdSession(args.options, sub, args.positional);
+    return;
+  }
+
+  // agent — 子智能体协作：分片日志、能力令牌与合并内核（4.0 M3）
+  if (cmd === 'agent') {
+    if (args.options.help || args.options.h) {
+      console.log(commandHelp('agent'));
+      return;
+    }
+    cmdAgent(args.options, sub, args.positional);
     return;
   }
 

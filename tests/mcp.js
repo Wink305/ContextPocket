@@ -1399,7 +1399,7 @@ test('mcp: graph stats / merkle give the CLI and MCP entry points the same graph
   assert.match(cliStats.graphRoot, /^sha256:[0-9a-f]{64}$/);
   assert.strictEqual(mcpStats.graphRoot, cliStats.graphRoot, '两个入口必须给出同一个图根');
   assert.strictEqual(mcpStats.leafCount, cliStats.leafCount);
-  assert.strictEqual(mcpStats.graphSchema, 'node-graph/v4');
+  assert.strictEqual(mcpStats.graphSchema, 'node-graph/v5');
   assert.ok(cliStats.nodes >= 1, '夹具要有节点，否则这条锁是空的：' + JSON.stringify(cliStats));
 
   // ---- merkle：默认根 ----

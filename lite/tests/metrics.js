@@ -134,8 +134,8 @@ test('Lite metrics stay below the full package and exact T-id search skips unrel
 
   const measured = [
     ['core files', liteCoreFiles, mainCoreFiles, 5, 10],
-    ['CLI commands', liteCommands, mainCommands, 11, 39],
-    ['MCP tools', liteMcpTools, mainMcpTools, 11, 39],
+    ['CLI commands', liteCommands, mainCommands, 11, 40],
+    ['MCP tools', liteMcpTools, mainMcpTools, 11, 40],
     // 3.7 工作树：增加 Quan 的项目规则、场景分析和记忆诊断模块、
     // Yuan 的 Quan bridge/sync 脚本、handoff 文档与 edition README。
     // Lite 侧不变；主包文件数按 npm pack --dry-run 实测回填。
@@ -164,7 +164,10 @@ test('Lite metrics stay below the full package and exact T-id search skips unrel
     // 132 → 134：M2 task-state 与 continuity 只进入 Quan/Yuan；Xi 与 Lite 不动。
     // 134 → 135：M2 session capsule 便携格式模块只进入 Quan/Yuan。
     // 135 → 136：M2 session kernel 模块只进入 Quan/Yuan。
-    ['package files', litePack.files, mainPack.files, 35, 136],
+    // 136 → 143：M3 Concurrency Fabric 新增 7 个 lib 模块（actor / agent-cap /
+    // agent-journal / merge-kernel / merge-ledger / conflict-node / agent-merge），
+    // 同样只进入 Quan/Yuan，Xi 与 Lite 基线不动。
+    ['package files', litePack.files, mainPack.files, 35, 143],
     ['cold-start module count', liteModules, mainModules, 20, null],
     // 475.4 / 82：README 收缩后是 453.9 / 77；新增 scripts/release.js（发版自动化）、
     // 3.0 转正文档、benchmark 脚本、shared/rank.js、shared/mcp-runtime.js、
@@ -256,7 +259,9 @@ test('Lite metrics stay below the full package and exact T-id search skips unrel
     // 739.6 → 768.3：4.0 M1 编译器/覆盖/布局/帧模块与 CLI/MCP 接线进主包；Xi 基线 166.1 不变。
     // 768.3 → 781.2：M2 task-state 与 continuity 运行时模块加入 Quan/Yuan；Xi 基线 166.1 不变。
     // 781.2 → 795.7：M2 session-capsule 与 session-kernel 运行时模块加入 Quan/Yuan；Xi 基线 166.1 不变。
-    ['package size kB', litePack.sizeKb, mainPack.sizeKb, 166.1, 795.7],
+    // 795.7 → 846.9 → 849.5 → 851.5：M3 的 7 个并发/合并运行时模块、CLI/MCP 接线与帮助文本进入主包；
+    // 按 npm pack 实测回填，Xi 基线 166.1 不变。
+    ['package size kB', litePack.sizeKb, mainPack.sizeKb, 166.1, 851.5],
   ];
   for (const [label, liteValue, mainValue, expectedLite, expectedMain] of measured) {
     assert.ok(liteValue < mainValue, `${label}: Lite ${liteValue} must be below full ${mainValue}`);

@@ -1238,8 +1238,8 @@ Yuan 内部的多口袋能力已经在 3.8 到 3.11 完成。3.12 指的是**跨
 ```json
 {
   "packetVersion": 1,
-  "graphSchema": "node-graph/v4",
-  "workspaceSchema": "workspace-graph/v5",
+  "graphSchema": "node-graph/v5",
+  "workspaceSchema": "workspace-graph/v6",
   "graphRoot": "sha256:...",
   "leafCount": 1234,
   "nodes": [ ],
@@ -1326,7 +1326,7 @@ ContextPocket/
 ```text
 <workspace>/.contextpocket/
   workspace.json                      # 注册口袋清单
-  workspace-graph.json                # workspace-graph/v5
+  workspace-graph.json                # workspace-graph/v6
   workspace-graph.manifest.json       # schema / snapshotId / 段校验 / 每口袋内容哈希
   repo-map.json
   search-index.json
@@ -1569,8 +1569,8 @@ missing 现场派生 186.5ms；812 节点，455.4ms、38.1ms、402.8ms。fresh �
 | overlay | 在基线图上叠加一组修改，不改真实图 |
 | 最小核 | 使不变量失败的一组最小节点和边，结果是确定性的一个核 |
 | 证明包 | 子图、根、证明、作用域、脱敏清单，可离线验证 |
-| 单口袋图 | `node-graph/v4`，14 类节点、13 类边，带证据强度、有效区间与 epoch-day `occurredAt`；边带 `span`/`basis` |
-| 工作区图 | `workspace-graph/v5`（3.8 起；规范层 + 注记层），各口袋单口袋图的并集 + 跨口袋边 |
+| 单口袋图 | `node-graph/v5`，15 类节点、14 类边，带证据强度、有效区间与 epoch-day `occurredAt`；边带 `span`/`basis`；`node-graph/v4` + `canonicalization/v2` 冻结为只读 profile |
+| 工作区图 | `workspace-graph/v6`（4.0 M3 起；规范层 + 注记层，消费单口袋 v5），各口袋单口袋图的并集 + 跨口袋边 |
 | 跨口袋显式边 | `same-claim` / `supersedes-across` / `refutes-across`，只能由显式动作或已批准合并产生，不提升证据强度 |
 | 派生相似边 | duplicate / shared-file / tag / near，由算法派生，强度恒为 weak，不参与证据推理 |
 | 无状态参考实现 | Xi 的定位：零写盘、零缓存、零配置，可作为其他版本缓存结果的对照真值 |

@@ -30,6 +30,7 @@
 const {
   CANONICALIZATION_VERSION,
   GRAPH_SCHEMA,
+  profileFor,
   canonicalBytes,
   sha256Buffer,
   toDigest,
@@ -168,19 +169,23 @@ function verifyReceiptV2(receipt, options = {}) {
   if (receipt.kernel !== RECEIPT_KERNEL) {
     return { ok: false, code: 'E_RECEIPT_KERNEL', reason: 'kernel is ' + JSON.stringify(receipt.kernel), proofResults: [] };
   }
-  if (receipt.canonicalization !== CANONICALIZATION_VERSION) {
+  // 冻结 profile 分派：旧 v4/v2 回执照旧可验，不重算、不迁移；未知组合拒绝。
+  const profile = profileFor(receipt.graphSchema, receipt.canonicalization);
+  if (!profile) {
     return {
       ok: false,
       code: 'E_RECEIPT_VERSION',
-      reason: 'receipt was built by canonicalization ' + JSON.stringify(receipt.canonicalization),
+      reason: 'no frozen profile for ' + JSON.stringify(receipt.graphSchema)
+        + ' / ' + JSON.stringify(receipt.canonicalization),
       proofResults: [],
     };
   }
-  if (receipt.graphSchema !== GRAPH_SCHEMA || receipt.projectionVersion !== GRAPH_SCHEMA) {
+  if (receipt.projectionVersion !== profile.graphSchema) {
     return {
       ok: false,
       code: 'E_RECEIPT_VERSION',
-      reason: 'receipt is for ' + JSON.stringify(receipt.graphSchema) + ' / ' + JSON.stringify(receipt.projectionVersion),
+      reason: 'receipt projectionVersion ' + JSON.stringify(receipt.projectionVersion)
+        + ' does not match graphSchema ' + JSON.stringify(profile.graphSchema),
       proofResults: [],
     };
   }

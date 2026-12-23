@@ -29,7 +29,7 @@ const { buildNodeGraph } = require(path.join(ROOT, 'lib', 'node-graph'));
 
 const { RECEIPT_SCHEMA, RECEIPT_V2, RECEIPT_KERNEL } = receipt;
 
-/** 起一个真实口袋 + 真实 v1 契约 + 真实 node-graph/v4 图。 */
+/** 起一个真实口袋 + 真实 v1 契约 + 真实 node-graph/v5 图。 */
 function realContract(name, task) {
   const { pocketDir, projectDir } = makePocket(name);
   const snapshot = createSnapshot(pocketDir, { projectDir });
@@ -338,4 +338,53 @@ test('receipt v2: the verification level is recorded, defaulted and never invent
   // 不认识的级别不许原样透传 —— 回执里出现一个没人认得的级别，比没有级别更糟。
   const bogus = receipt.upgradeReceipt(base, { graph, verification: { level: 'trust-me', nodeLeavesChecked: true } });
   assert.strictEqual(bogus.verification.level, 'constructed');
+});
+
+// ============================================================
+// M3：冻结 profile 分派（旧 v4/v2 回执仍可验）
+// ============================================================
+
+test('receipt v2: frozen v4/v2 receipts still verify while the mainline speaks v5/v3', () => {
+  const { graph, contract } = realContract('receipt-profile', '初版索引');
+  const ids = graph.nodes.map((node) => node.id).slice(0, 2);
+  const main = receipt.upgradeReceipt(v1Of(contract), { graph, proofNodeIds: ids });
+  assert.strictEqual(main.graphSchema, 'node-graph/v5');
+  assert.strictEqual(main.canonicalization, 'canonicalization/v3');
+  assert.strictEqual(main.projectionVersion, 'node-graph/v5');
+  const mainResult = receipt.verifyReceipt(main, { proofNodeIds: ids });
+  assert.strictEqual(mainResult.ok, true, 'mainline v5/v3 receipt: ' + (mainResult.reason || ''));
+  assert.strictEqual(mainResult.v, RECEIPT_V2);
+
+  // 同一张不含 Conflict 节点的图：v4/v2 与 v5/v3 的值编码一致，
+  // 把回执头改回冻结 profile 后必须仍按 v4/v2 分派通过（不重算、不迁移）。
+  const frozen = clone(main);
+  frozen.graphSchema = 'node-graph/v4';
+  frozen.projectionVersion = 'node-graph/v4';
+  frozen.canonicalization = 'canonicalization/v2';
+  assert.strictEqual(frozen.graphRoot, main.graphRoot);
+  assert.strictEqual(frozen.leafCount, main.leafCount);
+  const frozenResult = receipt.verifyReceipt(frozen, { proofNodeIds: ids });
+  assert.strictEqual(frozenResult.ok, true, 'frozen v4/v2 receipt: ' + (frozenResult.reason || ''));
+  assert.strictEqual(frozenResult.v, RECEIPT_V2);
+  assert.strictEqual(frozenResult.proofResults.length, mainResult.proofResults.length);
+
+  // 未知组合（v4 + v3）不能冒充冻结 profile。
+  const mixed = clone(main);
+  mixed.graphSchema = 'node-graph/v4';
+  mixed.projectionVersion = 'node-graph/v4';
+  mixed.canonicalization = 'canonicalization/v3';
+  const mixedResult = receipt.verifyReceipt(mixed);
+  assert.strictEqual(mixedResult.ok, false);
+  assert.strictEqual(mixedResult.code, 'E_RECEIPT_VERSION');
+
+  // projectionVersion 与 graphSchema 不一致同样拒绝。
+  const mismatched = clone(frozen);
+  mismatched.projectionVersion = 'node-graph/v5';
+  assert.strictEqual(receipt.verifyReceipt(mismatched).code, 'E_RECEIPT_VERSION');
+
+  // 篡改冻结回执的根：证明无法通过。
+  const tampered = clone(frozen);
+  tampered.graphRoot = 'sha256:' + '0'.repeat(64);
+  const tamperedResult = receipt.verifyReceipt(tampered);
+  assert.strictEqual(tamperedResult.ok, false);
 });

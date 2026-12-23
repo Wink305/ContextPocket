@@ -1,6 +1,8 @@
 # ContextPocket · Canonicalization（规范化）
 
-> **状态**：3.8 `node-graph/v4` 与 `canonicalization/v2` 的规范件。
+> **状态**：4.0 M3 起现行 `node-graph/v5` 与 `canonicalization/v3` 的规范件；`node-graph/v4` +
+> `canonicalization/v2` 冻结为只读 profile（值编码与字段表不变，仅枚举表不同；旧回执按
+> `(graphSchema, canonicalization)` 查冻结 profile 验证，不重算、不迁移）。
 > **配套实现**：`shared/graph-primitives.js`（`canonicalBytes` / `canonicalNodeBytes` / `canonicalEdgeBytes`）。
 > **黄金向量**：`tests/fixtures/canonicalization/golden-vectors.json`，由 `tests/canonicalization.js` 逐字节锁死。
 
@@ -152,7 +154,7 @@ key 字段只做 NFC，**不做大小写折叠**，但会被校验：
 | ISO-8601 带时区（`…Z` 或 `…±HH:MM`） | 该时刻所在 UTC 日 → epoch day |
 | 其他字符串 | `E_CANON_TIME` |
 
-**单位由 schema 声明，不是由规范化猜测。** `node-graph/v4` 保留 `recordedAt` /
+**单位由 schema 声明，不是由规范化猜测。** `node-graph/v4` 与 `v5` 都保留 `recordedAt` /
 `validFrom` / `validTo` 的**轮次序号**语义；新增 `occurredAt` 表示事件发生的 epoch day。
 `WHEN` 的明确日期按其本地日历日期投影，带时区的 `CP-EVENT at` 按 UTC 日投影；不带时区的
 `CP-EVENT at` 取其明确写出的日历日。没有明确日期时为 `null`。因此原有轮次整数在这三个
@@ -197,7 +199,8 @@ SHA-256 压缩函数调用形状上。
 - 不依赖文件系统时间戳、主机名、绝对路径（规范化输入里不含这些）。
 
 `tests/canonicalization.js` 用 19 组冻结的黄金向量锁死这一点：任何机器算出不同字节，
-测试即红。
+测试即红。这 19 组向量冻结于 `node-graph/v4 + canonicalization/v2`；v3 只追加枚举值，值编码与
+字段表不变，因此同一组向量在 v3 下仍逐字节复现。
 
 ---
 
@@ -205,12 +208,15 @@ SHA-256 压缩函数调用形状上。
 
 | 字段 | 当前值 |
 |---|---|
-| 规范化版本 | `canonicalization/v2` |
-| 图 schema | `node-graph/v4` |
+| 规范化版本 | `canonicalization/v3` |
+| 图 schema | `node-graph/v5` |
 | 图根格式 | `sha256:<64 hex>` |
 
+冻结 profile 按 `(graphSchema, canonicalization)` 查表分派：`node-graph/v4 + canonicalization/v2`（v4 枚举表）、
+`node-graph/v5 + canonicalization/v3`（v5 枚举表）；交叉组合（如 v4 + v3）拒绝并报 `E_RECEIPT_VERSION`。
+
 改动 §2 的任何一条编码规则，或 §3 的字段集 / 默认值 / key 字段校验，都必须 bump
-`canonicalization/v2`，并且**同一 snapshotId 下不同规范化版本算出的字节不可比** ——
+`canonicalization` 版本，并且**同一 snapshotId 下不同规范化版本算出的字节不可比** ——
 比较 `graphRoot` 之前必须先比 `canonicalization` 版本。
 
 ---

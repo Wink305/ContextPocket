@@ -35,6 +35,7 @@ const HELP_GROUPS = [
     group: 'Continuity commands',
     commands: [
       ['session', 'Checkpoint, resume, verify and inspect task-bound continuity sessions'],
+      ['agent', 'Multi-agent collaboration: dispatch / append / merge / conflicts / audit and cap management (4.0 M3)'],
     ],
   },
   {
@@ -81,6 +82,21 @@ const COMMAND_HELP = {
     --pocket <name>   Target pocket (required unless the workspace has one)
     --goal <text>     Goal for checkpoint
     --task-id <id>    Select a task
+    --json            Machine-readable result
+    --dir <path>      Workspace directory
+`,
+  agent: `
+  Usage: context-pocket-yuan agent <dispatch|context|append|result|merge|status|conflicts|audit|cap> [options]
+
+  Run a 4.0 M3 multi-agent collaboration action against the selected workspace
+  pocket. Forwarded to the Quan runtime; shards, caps and merge ledgers live in
+  the pocket's .contextpocket/ and inbox/ layers.
+
+  Options:
+    --pocket <name>   Target pocket (required unless the workspace has one)
+    --agent <id>      Agent id (ag_<12 hex>)
+    --cap-id <id>     Capability token id
+    --apply --approve Apply a merge plan with explicit human approval
     --json            Machine-readable result
     --dir <path>      Workspace directory
 `,
@@ -430,6 +446,7 @@ const TOOL_DESCRIPTIONS = {
   context_pocket_capture: 'Capture a PR / CI summary as a standard T-block in one workspace pocket. Sources: a local summary file, a GitHub PR via local gh pr view (pr), or a GitHub Actions run via gh run view plus failed logs (run). Only the title, up to 5 bullets and the first link are captured; credentials in the captured text refuse the write. dry-run by default; apply=true writes.',
   context_pocket_frame: 'Inspect Context Compiler frames (4.0 M1) for one workspace pocket: pass the frame subcommand in positionals (list / show / verify / audit / certify) with its arguments, and CLI flags in options. Target the pocket with pocket (required unless the workspace has one). Frames and coverage certificates are derived artifacts, never truth.',
   context_pocket_session: 'Run a 4.0 M2 task session action: checkpoint, resume, continuity, verify, epistemic or preflight. Task state is a deterministic projection of CP-TASK events; capsules and frames are derived artifacts. Calls are read-only by default; set record=true to explicitly append a lifecycle event or persist continuity artifacts. Resume recompiles with the selected profile and refuses stale snapshots or lost pinned obligations. Preflight blocks stale sessions, unaccepted gaps and unanswered control questions.',
+  context_pocket_agent: 'Run a 4.0 M3 multi-agent collaboration action for one workspace pocket: dispatch, context, append, result, merge, status, conflicts, audit, or cap (issue/revoke/list). Sub-agents write only their own shard inbox/agents/<writerId>.md; merge is a pure function of the base snapshot and event set with explicit Conflict nodes and a hash-chained merge ledger. merge requires apply=true and approve=true and a human approver; assumeConcurrent never writes truth.',
 };
 
 const SERVER_INSTRUCTIONS = 'ContextPocket Yuan workspace memory. Use context_pocket_workspace with action=status to inspect registered pockets; action=add with bootstrap=true can initialize and register a new pocket. For any Quan operation on one pocket, call the matching context_pocket_pocket_* tool and provide its pocket name; this includes recording, search, pack/preflight, graph analysis, project rules, scenario analysis, memory diagnostics, migration, import, hooks and the other Quan commands. Do not use a workspace-wide tool when the operation should target only one pocket. Use context_pocket_context to assemble cross-pocket context, context_pocket_recap for a read-only period summary, context_pocket_audit for workspace health/activity/open items, context_pocket_review for cross-pocket review and approved ChangeSets, context_pocket_capture for PR / CI summaries, context_pocket_forget or context_pocket_decay for retention, context_pocket_consolidate for duplicates, and context_pocket_merge to merge pockets. Cross-pocket ids are pocket:Tn. Use context_pocket_workspace action=relations (preview first; write only with apply=true and approve=true) for explicit relations and action=query for workspace retrieval with explicit fan-out.';

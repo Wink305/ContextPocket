@@ -450,6 +450,7 @@ test('store: the written adjacency segment carries the correct out-edge summarie
  * |---|---|---|
  * | node-graph/v3 | 1110277 | —（3.7 基线，deps/v2 块单元） |
  * | node-graph/v4 | 1202975 | +92698 |
+ * | node-graph/v5 | 1202975 | 0（只扩枚举；夹具不含 Conflict 节点） |
  *
  * v3 的 1110277 是 deps/v2 **块单元**形状下的实测值（deps/v1 是 1056037，
  * 整文件单元的 deps/v2 是 1053674）；1110278 → 1110277 是 `nodeToSources`
@@ -461,10 +462,15 @@ test('store: the written adjacency segment carries the correct out-edge summarie
  * 交叉核对：1202975 与 `docs/BENCH.md` 的「序列化总字节」是同一个数
  * （`scripts/bench-graph.js` 量的是同一份 `appendOneTurn` 状态），图根则由
  * `tests/canonicalization.js` 对同一份 BENCH 逐字符锁死。
+ *
+ * v5 只追加 Conflict / conflicts-with / open,resolved,dismissed / unknown 枚举，
+ * 记录字段表没变；合成 1k 夹具不含冲突节点，因此序列化总字节与 v4 相同（1202975）。
+ * 一旦夹具开始产出 Conflict 节点，这个常数会变化，必须重新冻结。
  */
 const FROZEN_TOTAL_BYTES = {
   'node-graph/v3': 1110277,
   'node-graph/v4': 1202975,
+  'node-graph/v5': 1202975,
 };
 
 test('store: moving the summary off the query path did not change a single serialized byte', () => {

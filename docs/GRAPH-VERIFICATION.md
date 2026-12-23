@@ -107,16 +107,16 @@ const report = store.verifyDeep(loadedState);
   的那一档：读路径会放过，`--deep` 不会。
 
 legacy `graph`（view）审计视图与 `search --expand` / `why --expand` 仍走
-`assets/graph.jsonl`；它们的节点 id 是 links 图形态，迁到 `node-graph/v4` 需要
+`assets/graph.jsonl`；它们的节点 id 是 links 图形态，迁到 `node-graph/v5` 需要
 id 适配层，留到 3.9。`graph stats` / `graph merkle` 不读缓存，每次从当前 Markdown +
 Git 快照现场派生。
 
 ## 5.2 工作区图：`graphRoot` 只覆盖规范层（2026-12-10）
 
-`workspace-graph/v5` 起工作区图分两层（`docs/GRAPH-SCHEMAS.md` §1）：
+`workspace-graph/v5` 起（4.0 M3 起为 `workspace-graph/v6`）工作区图分两层（`docs/GRAPH-SCHEMAS.md` §1）：
 
-- **规范层** `Event` / `Claim` / `Evidence` / `File` + `affects` / `supports` / `corrects`，
-  与单口袋 `node-graph/v4` 同一套投影 —— 这一层可以被 `graphRoot` 覆盖；
+- **规范层** `Event` / `Claim` / `Evidence` / `File` / `Conflict` + `affects` / `supports` / `corrects` / `conflicts-with`，
+  与单口袋 `node-graph/v5` 同一套投影 —— 这一层可以被 `graphRoot` 覆盖；
 - **注记层** `tag` / `pref` / `K` + `tagged` / `updated-in` / `x-ref` / `derived-from`
   + 6 组派生边 —— **不进规范字节、不参与 `graphRoot`**，因此不可证明。
 

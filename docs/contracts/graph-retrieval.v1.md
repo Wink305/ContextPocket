@@ -18,7 +18,7 @@
 | `baseGraphRoot` | 所基于的 `graph-store/v1` 的 `manifest.graphRoot` |
 | `baseStoreManifestHash` | 所基于的 store manifest 内容哈希 |
 | `sourceSnapshotHash` | 源快照哈希（与 `memoryDigest` 同口径） |
-| `graphSchema` / `canonicalization` | `node-graph/v4` / `canonicalization/v2` |
+| `graphSchema` / `canonicalization` | 当前为 `node-graph/v5` / `canonicalization/v3`（与所基于 store manifest 一致；`node-graph/v4` + `canonicalization/v2` 为冻结 profile） |
 | `nodeCount` / `edgeCount` / `pageCount` | 计数，用于完整性校验 |
 | `segmentCrc` | 每个段的 CRC32 |
 

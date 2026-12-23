@@ -218,10 +218,10 @@ test('edition manifests match the commands, files and modes each package ships',
   assert.strictEqual(langVersion.EDITION, 'yuan');
 
   const stable = [
-    ['edition.json', 'package.json', 'bin/context-pocket.js', 'quan', constants.CORE_FILES.length, 39, 39],
+    ['edition.json', 'package.json', 'bin/context-pocket.js', 'quan', constants.CORE_FILES.length, 40, 40],
     ['lite/edition.json', 'lite/package.json', 'lite/bin/context-pocket-lite.js', 'xi', liteConstants.LITE_CORE_FILES.length, 11, 11],
     // yuan 复用 shared/ 核心，没有自己的一套 constants 清单；coreFiles 传 null 表示跳过该断言
-    ['lang/edition.json', 'lang/package.json', 'lang/bin/context-pocket-yuan.js', 'yuan', null, 14, 52],
+    ['lang/edition.json', 'lang/package.json', 'lang/bin/context-pocket-yuan.js', 'yuan', null, 15, 54],
   ];
 
   for (const [editionRel, pkgRel, binRel, name, coreFiles, commands, tools] of stable) {

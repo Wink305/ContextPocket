@@ -151,7 +151,7 @@ test('yuan: pocket graph actions reach the 3.8 store bridge over CLI and MCP', (
   assert.strictEqual(stats.ok, true, JSON.stringify(stats));
   assert.strictEqual(stats.schema, 'graph-store-bridge/v1');
   assert.strictEqual(stats.storeSchema, 'graph-store/v1');
-  assert.strictEqual(stats.graphSchema, 'node-graph/v4');
+  assert.strictEqual(stats.graphSchema, 'node-graph/v5');
   assert.ok(stats.nodes >= 1, JSON.stringify(stats));
   assert.match(stats.graphRoot, /^sha256:[0-9a-f]{64}$/);
 
@@ -262,14 +262,14 @@ test('yuan: session CLI routes a continuity action to the selected pocket', () =
   assert.strictEqual(checkpoint.recorded, true);
 });
 
-test('yuan: CLI commands and MCP tools stay in a 14 ↔ 52 mapping', () => {
+test('yuan: CLI commands and MCP tools stay in a 15 ↔ 54 mapping', () => {
   const workspace = tmpProject('yuan-command-surface');
   parseJson(runLang(['workspace', 'init', '--name', 'surface', '--json'], workspace));
 
   const help = parseJson(runLang(['help', '--json'], workspace));
   const cliCommands = help.groups.reduce((all, group) => all.concat(group.commands.map((c) => c.command)), []);
-  assert.strictEqual(cliCommands.length, 14, 'Yuan CLI 命令数变了：' + cliCommands.join(', '));
-  assert.strictEqual(new Set(cliCommands).size, 14, 'Yuan CLI 命令名重复');
+  assert.strictEqual(cliCommands.length, 15, 'Yuan CLI 命令数变了：' + cliCommands.join(', '));
+  assert.strictEqual(new Set(cliCommands).size, 15, 'Yuan CLI 命令名重复');
   assert.ok(cliCommands.includes('pocket'), 'pocket 是 Quan 命令的唯一扇出入口');
 
   // Yuan 的 Quan 命令面必须与 Quan 的帮助表逐条一致：Yuan 落后一拍就会在这里红。
@@ -278,7 +278,7 @@ test('yuan: CLI commands and MCP tools stay in a 14 ↔ 52 mapping', () => {
   assert.deepStrictEqual(yuanGroups, quanGroups, 'lang/lib/quan-help.js 与 lib/help.js 的命令面不一致');
 
   const bridge = require(path.join(ROOT, 'lang', 'lib', 'quan-bridge'));
-  assert.strictEqual(bridge.QUAN_COMMANDS.length, 39, 'Quan pocket 命令数变了');
+  assert.strictEqual(bridge.QUAN_COMMANDS.length, 40, 'Quan pocket 命令数变了');
   for (const command of bridge.QUAN_COMMANDS) {
     const expected = 'context_pocket_pocket_' + command.tokens.join('_').replace(/-/g, '_');
     assert.strictEqual(command.toolName, expected, command.label + ' 的工具名不符合命名规则');
@@ -288,8 +288,8 @@ test('yuan: CLI commands and MCP tools stay in a 14 ↔ 52 mapping', () => {
     .filter((command) => command !== 'pocket')
     .map((command) => 'context_pocket_' + command)
     .concat(bridge.QUAN_TOOLS.map((tool) => tool.name));
-  assert.strictEqual(expectedTools.length, 52, '预期工具数应为 13 个工作区工具 + 39 个 pocket 工具');
-  assert.strictEqual(new Set(expectedTools).size, 52, '工具名重复：' + expectedTools.join(', '));
+  assert.strictEqual(expectedTools.length, 54, '预期工具数应为 14 个工作区工具 + 40 个 pocket 工具');
+  assert.strictEqual(new Set(expectedTools).size, 54, '工具名重复：' + expectedTools.join(', '));
 
   const child = spawnSync(process.execPath, [MCP], {
     cwd: workspace,
@@ -324,14 +324,14 @@ test('yuan: context --schema reports the two-layer graph contract without writin
 
   const before = parseJson(runLang(['context', '--schema', '--json'], workspace));
   assert.strictEqual(before.ok, true);
-  assert.strictEqual(before.schema, 'workspace-graph/v5');
-  assert.strictEqual(before.version, 'workspace-graph/v5');
+  assert.strictEqual(before.schema, 'workspace-graph/v6');
+  assert.strictEqual(before.version, 'workspace-graph/v6');
   assert.strictEqual(before.collected, false, '--schema 只读描述，不收集图');
-  assert.strictEqual(before.migrated, true, 'v5 起工作区图就是 node-graph/v4 投影');
+  assert.strictEqual(before.migrated, true, 'v6 起工作区图就是 node-graph/v5 投影');
   assert.deepStrictEqual(before.pockets, ['api']);
   assert.strictEqual(before.cache.exists, false);
   // 两层必须分开声明：规范层进图根，注记层不进。
-  assert.deepStrictEqual(before.layers.canonical.nodes, ['Event', 'Claim', 'Evidence', 'File']);
+  assert.deepStrictEqual(before.layers.canonical.nodes, ['Event', 'Claim', 'Evidence', 'File', 'Conflict']);
   assert.strictEqual(before.layers.canonical.graphRoot, true);
   assert.deepStrictEqual(before.layers.annotation.nodes, ['tag', 'pref', 'K']);
   assert.strictEqual(before.layers.annotation.graphRoot, false);
@@ -345,7 +345,7 @@ test('yuan: context --schema reports the two-layer graph contract without writin
 
   const after = parseJson(runLang(['context', '--schema', '--json'], workspace));
   assert.strictEqual(after.cache.exists, true);
-  assert.strictEqual(after.cache.version, 'workspace-graph/v5');
+  assert.strictEqual(after.cache.version, 'workspace-graph/v6');
   assert.strictEqual(after.cache.stale, false);
   assert.ok(after.cache.nodes >= 1, JSON.stringify(after.cache));
   // 观测到的类型必须落在声明里：词汇表写漏会在这里红。
@@ -360,7 +360,7 @@ test('yuan: context --schema reports the two-layer graph contract without writin
 
   const human = runLang(['context', '--schema'], workspace);
   assert.strictEqual(human.code, 0, human.stderr);
-  assert.match(human.stdout, /workspace-graph\/v5/);
+  assert.match(human.stdout, /workspace-graph\/v6/);
   assert.match(human.stdout, /collected: false/);
   assert.match(human.stdout, /temporal-near/);
 
@@ -395,7 +395,7 @@ test('yuan: workspace graph declares a string schema and orders by code point', 
   const cachePath = path.join(workspace, '.contextpocket', 'workspace-graph.json');
   const firstBytes = fs.readFileSync(cachePath);
   const first = JSON.parse(firstBytes.toString('utf8'));
-  assert.strictEqual(first.version, 'workspace-graph/v5', '缓存必须写字符串 schema');
+  assert.strictEqual(first.version, 'workspace-graph/v6', '缓存必须写字符串 schema');
   assert.ok(!('schema' in first) || first.schema === first.version);
 
   const { compareByCodePoint } = require(path.join(ROOT, 'lang', 'lib', 'graph-primitives'));
@@ -416,7 +416,7 @@ test('yuan: workspace graph declares a string schema and orders by code point', 
   fs.writeFileSync(cachePath, JSON.stringify(legacy, null, 2) + '\n', 'utf8');
   parseJson(runLang(['context', '--expand', '1', '--max-tokens', '4000', '--json'], workspace));
   const rebuilt = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
-  assert.strictEqual(rebuilt.version, 'workspace-graph/v5', '旧整数版本缓存必须被重建成 v5');
+  assert.strictEqual(rebuilt.version, 'workspace-graph/v6', '旧整数版本缓存必须被重建成 v6');
   assert.deepStrictEqual(rebuilt.nodes.map((n) => n.id), ids, '重建后的节点集合不能变');
 
   // 比较器本身：码点序，不是 UTF-16 码元序，也不受 ICU 影响。
@@ -1501,7 +1501,7 @@ test('yuan: MCP exposes the workspace tools and serves status over stdio', () =>
     'context_pocket_review',
     'context_pocket_workspace',
   ];
-  assert.strictEqual(tools.length, 52, 'Yuan MCP 应同时暴露工作区工具与完整 Quan pocket 命令集');
+  assert.strictEqual(tools.length, 54, 'Yuan MCP 应同时暴露工作区工具与完整 Quan pocket 命令集');
   for (const tool of workspaceTools) assert.ok(tools.includes(tool), '缺少工作区工具 ' + tool);
   assert.ok(tools.includes('context_pocket_pocket_pack'));
   assert.ok(tools.includes('context_pocket_pocket_policy'));
@@ -1586,7 +1586,7 @@ test('yuan: context --expand follows cross-pocket x-refs and caches the workspac
   assert.ok(tight.trimmed.includes('Related'), JSON.stringify(tight.trimmed));
   assert.ok(!tight.content.includes('### Graph'), 'Graph 必须随 Related 一起被裁掉：' + tight.content);
   const cache = JSON.parse(fs.readFileSync(cachePath, 'utf-8'));
-  assert.strictEqual(cache.version, 'workspace-graph/v5');
+  assert.strictEqual(cache.version, 'workspace-graph/v6');
   assert.deepStrictEqual(cache.pockets.api.crossRefs, [
     { fromT: 1, toPocket: 'web', toT: 1, date: '2026-11-02' },
   ]);
@@ -2172,7 +2172,7 @@ test('yuan: MCP workspace knowledge actions list/view/verify and context include
 });
 
 
-test('yuan: dual run on node-graph/v4 explains every difference', () => {
+test('yuan: dual run on node-graph/v5 explains every difference', () => {
   const dualrun = require(path.join(ROOT, 'scripts', 'dualrun-workspace'));
   const fixture = dualrun.makeFixture();
   let result;
@@ -2182,7 +2182,7 @@ test('yuan: dual run on node-graph/v4 explains every difference', () => {
     fs.rmSync(fixture.root, { recursive: true, force: true });
   }
 
-  assert.strictEqual(result.graphSchema, 'node-graph/v4');
+  assert.strictEqual(result.graphSchema, 'node-graph/v5');
   // 收编的判据不是「计数接近」，是「每一条差异都有解释」。
   assert.deepStrictEqual(result.alignment.unexplainedNodes, [],
     '有无法解释的节点差异：' + JSON.stringify(result.alignment.unexplainedNodes));
@@ -2284,7 +2284,7 @@ test('yuan: --as-of accepts both legacy and v4 turn ids', () => {
   assert.throws(() => wg.resolveAsOfDate(workspace, 'nope'), /--as-of must be/);
 });
 
-test('yuan: the workspace graph is a v4 projection and no longer derives the legacy vocabulary', () => {
+test('yuan: the workspace graph is a v5 projection and no longer derives the legacy vocabulary', () => {
   const source = fs.readFileSync(path.join(ROOT, 'lang', 'lib', 'workspace-graph.js'), 'utf8');
   // 收编的唯一硬判据：这两条 require 必须消失。用源码级锁，而不是「我记得删了」。
   assert.ok(!/require\(['"]\.\/workspace['"]\)[^\n]*parsePocketAll/.test(source)
@@ -2295,7 +2295,7 @@ test('yuan: the workspace graph is a v4 projection and no longer derives the leg
   assert.ok(!/function qualifyEdge\b/.test(source), 'qualifyEdge 未删除');
   assert.ok(!/function buildPreferenceNodes\b/.test(source), 'buildPreferenceNodes 未删除');
   assert.ok(!/const NODE_TYPE = \{/.test(source), 'legacy NODE_TYPE 映射表未删除');
-  // 规范层必须来自 v4 投影，不是自己再派生一套。
+  // 规范层必须来自 v5 投影，不是自己再派生一套。
   assert.match(source, /createSnapshot\(/, '规范层必须走 createSnapshot().nodeGraph');
   assert.match(source, /expandByDate/, '遍历必须复用 graph-core 的 expandByDate');
 

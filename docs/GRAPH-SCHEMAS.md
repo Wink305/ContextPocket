@@ -1,7 +1,9 @@
-# 工作区图词汇表与映射（v5 = 规范层 + 注记层）
+# 工作区图词汇表与映射（v6 = 规范层 + 注记层）
 
-> 状态：**已落地**（2026-12-10）。缓存串 `workspace-graph/v5`，口径 `node-graph/v4` +
-> `canonicalization/v2`。
+> 状态：**已落地**（3.8 收编 2026-12-10；4.0 M3 升到 `workspace-graph/v6`）。缓存串 `workspace-graph/v6`，
+> 口径 `node-graph/v5` + `canonicalization/v3`；`workspace-graph/v5` 旧缓存识别后整份重建。
+> v6 与 v5 的两层结构、注记层与映射规则不变，规范层随单口袋图追加 `Conflict` 节点与 `conflicts-with` 边
+> （见 `docs/contracts/conflict-node.v5.md`）；下文映射表中的「v4」指节点图词汇表，在 v5 中同样成立。
 > 本文回答一个问题：工作区图里每个节点、每条边落在哪一层，凭什么。
 >
 > 配套测量：`node scripts/dualrun-workspace.js`（工作区图 vs 每口袋独立投影，逐条对照）。
@@ -12,7 +14,7 @@
 
 | 层 | 内容 | 进规范字节 | 参与 `graphRoot` | 归属 |
 |---|---|---|---|---|
-| **规范层** | `Event` / `Claim` / `Evidence` / `File`，边 `affects` / `supports` / `corrects` … | 是 | 是 | 内核（与单口袋图同一套投影） |
+| **规范层** | `Event` / `Claim` / `Evidence` / `File` / `Conflict`，边 `affects` / `supports` / `corrects` / `conflicts-with` … | 是 | 是 | 内核（与单口袋图同一套投影） |
 | **注记层** | `tag` / `pref` / `K` 节点；`tagged` / `updated-in` / `x-ref` / `derived-from` 边；6 组派生边 | 否 | 否 | Yuan 独有（检索与聚合，不是断言） |
 
 **为什么必须分**：v4 的 `NODE_TYPES` / `EDGE_TYPES` 里没有 `tag`、`pref`、`K`，
@@ -118,15 +120,18 @@ Event 或 File，不允许指向 Claim**（`DECISIONS-3.8` §4.2 已批准；`re
 - `tests/lang.js`「the workspace graph is a v4 projection and no longer derives the
   legacy vocabulary」——源码级锁：`parsePocketAll` / `deriveLinks` / `qualifyNode` /
   `qualifyEdge` / `buildPreferenceNodes` / `NODE_TYPE` 全部不得出现；两个文件不得有本地 BFS。
-- `tests/lang.js`「dual run on node-graph/v4 explains every difference」——
+- `tests/lang.js`「dual run on node-graph/v5 explains every difference」——
   规范层 1:1、注记层 9 节点、六组派生边齐全、`correction` 有夹具。
 - `scripts/dualrun-workspace.js --strict`——层边界也计入待查。
 - 跨口袋 `x-ref` 拒绝 `Claim` 目标；旧整数缓存重建；缓存栅栏（内容变而 size/mtime 不变）；
-  12↔48 映射。
+  15 ↔ 54 映射。
 
 ---
 
-## 7. 实测记录（2026-12-10）
+## 7. 实测记录（2026-12-10，收编时 schema 为 `node-graph/v4` / `canonicalization/v2`）
+
+> v5/v3 下规范层节点与边数量不变（夹具无合并冲突，因此不出现 `Conflict` 节点）；新增 `Conflict` 只在
+> 合并计划物化冲突时进入规范层。
 
 ```text
 node scripts/dualrun-workspace.js

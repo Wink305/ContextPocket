@@ -30,9 +30,9 @@ context-pocket-yuan context build --query "token refresh" --max-tokens 6000
 
 `npm link` 暴露 `context-pocket-yuan` 和 `context-pocket-yuan-mcp`。MCP 客户端也可调用 `context_pocket_workspace` 的 `action=add, bootstrap=true` 初始化并登记新口袋。该包**尚未发布到 npm registry**；当前使用 Release 归档或仓库源码。
 
-## 14 个命令与 52 个 MCP 工具
+## 15 个命令与 54 个 MCP 工具
 
-Yuan 有 14 个顶层命令：13 个工作区命令（包括 `session` 连续性），加上 `pocket` 命令。其 MCP 提供 13 个工作区工具和 39 个独立命名的口袋级 Quan 工具。每个口袋级工具都要求 `pocket` 参数；CLI 与 MCP 都将操作限定到选定口袋。
+Yuan 有 15 个顶层命令：14 个工作区命令（包括 `session` 连续性与 `agent` 并发协作），加上 `pocket` 命令。其 MCP 提供 14 个工作区工具和 40 个独立命名的口袋级 Quan 工具。每个口袋级工具都要求 `pocket` 参数；CLI 与 MCP 都将操作限定到选定口袋。
 
 | 命令组 | 子命令 | 用途 |
 |---|---|---|
@@ -48,6 +48,7 @@ Yuan 有 14 个顶层命令：13 个工作区命令（包括 `session` 连续性
 | `forget` | — | 有界遗忘：显式批准后才处理 |
 | `consolidate` | — | 把多条零散记忆合并为一条有来源的结论提案 |
 | `session` | `checkpoint` / `resume` / `verify` / `list` | 任务绑定的连续性会话：检查点、恢复、校验与列举 |
+| `agent` | `dispatch` / `context` / `append` / `result` / `merge` / `status` / `conflicts` / `audit` / `cap` | 隔离代理分发、分片日志、结果提案、合并计划与审批、冲突与合并账本审计、能力令牌管理 |
 | `pocket` | `<name> <Quan command>` | 对一个已注册口袋运行完整 Quan 命令集；例如 `pocket api preflight`、`pocket api policy` |
 
 时间图与跨口袋派生边都保留来源，派生边默认关闭。分析和批量整理命令提供预览或计划；`log append` 等明确的记录命令会直接写入指定口袋。
@@ -68,7 +69,7 @@ Yuan 将 Quan 的单口袋功能与多口袋工作区能力组合在一起；Qua
 
 ## 口袋级 Quan 命令
 
-`pocket` 路由覆盖 Quan 的全部 39 个 CLI 命令；MCP 为每个命令提供独立的 `context_pocket_pocket_*` 工具。常见调用：
+`pocket` 路由覆盖 Quan 的全部 40 个 CLI 命令；MCP 为每个命令提供独立的 `context_pocket_pocket_*` 工具。常见调用：
 
 ```bash
 context-pocket-yuan pocket api pack "token refresh" --audit
@@ -130,7 +131,7 @@ ChangeSet 会绑定源文件哈希；应用前重新检查文件状态，经过�
 | 家族版本 | 3.9 |
 | 展示版本 | `3.9-yuan` |
 | 口袋格式 | v2，与 quan / xi 共用 |
-| 命令 / MCP 工具 | 14 / 52 |
+| 命令 / MCP 工具 | 15 / 54 |
 | 发布 | 3.9（3.9.7）已正式发布（`ContextPocket-3.9-Yuan`）；npm registry 未发布 |
 
 ## 该选哪个版本

@@ -20,11 +20,11 @@ function nodeById(graph, id) {
   return graph.nodes.find((node) => node.id === id);
 }
 
-test('node graph: every node carries the v4 fields, event dates and legacy ids', () => {
+test('node graph: every node carries the v5 fields, event dates and legacy ids', () => {
   const { pocketDir } = makeLinkedPocket('node-graph-shape');
   const graph = graphOf(pocketDir);
 
-  assert.strictEqual(graph.schema, 'node-graph/v4');
+  assert.strictEqual(graph.schema, 'node-graph/v5');
   assert.ok(graph.nodes.length > 0);
   for (const node of graph.nodes) {
     for (const field of NODE_FIELDS) {
