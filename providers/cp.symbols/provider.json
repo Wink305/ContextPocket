@@ -1,0 +1,16 @@
+{
+  "abi": "provider-abi/v1",
+  "id": "cp.symbols",
+  "version": "1.0.0",
+  "entry": "index.js",
+  "runtime": "node",
+  "inputs": [
+    { "role": "code", "glob": "**/*.{js,mjs,cjs,ts,tsx,mts,cts,py,go}", "maxBytes": 2097152 },
+    { "role": "tests", "glob": "{test,tests}/**/*.{js,py,go}", "maxBytes": 1048576 }
+  ],
+  "outputs": { "nodeTypes": ["Symbol"], "edgeTypes": ["affects", "depends-on"] },
+  "deterministic": true,
+  "maxStrength": "weak",
+  "sandbox": "worker",
+  "limits": { "timeoutMs": 5000, "maxNodes": 20000, "maxEdges": 40000, "maxOutputBytes": 4194304, "maxRssMb": 256 }
+}

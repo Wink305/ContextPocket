@@ -46,6 +46,7 @@
     "smoke-live": "node tests/smoke-live.js",
     "verify-format": "node scripts/verify-format.js",
     "verify-eol": "node tests/verify-eol.js",
+    "verify-shared": "node scripts/verify-shared.js",
     "release": "node scripts/release.js",
     "bench": "node scripts/bench-workspace.js"
   },
@@ -54,6 +55,7 @@
     "lib/",
     "templates/",
     "assets/",
+    "providers/",
     "docs/ARCHITECTURE.md",
     "docs/COMPATIBILITY.md",
     "docs/CONTEXT-RUNTIME.md",

@@ -1,0 +1,54 @@
+{
+  "file": "sample.go",
+  "provenance": {
+    "providerId": "cp.symbols",
+    "providerVersion": "1.0.0",
+    "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "ruleHash": "sha256:d53294b5ba7459f916aabb3d93b83a5e4d0fc54d1d524f22d1362ba15b8a9aa1",
+  "shapeDigest": "sha256:c367d6e9c9f77f052590181301f3b22c215bd22bb8d4a7b47ad24e4abd7411d5",
+  "nodes": [
+    {
+      "id": "symbol:sample.go#function:Add",
+      "label": "Add",
+      "kind": "function",
+      "startLine": 8,
+      "endLine": 10,
+      "evidenceStrength": "weak"
+    },
+    {
+      "id": "symbol:sample.go#function:Sum",
+      "label": "Sum",
+      "kind": "function",
+      "startLine": 12,
+      "endLine": 14,
+      "evidenceStrength": "weak"
+    },
+    {
+      "id": "symbol:sample.go#type:Point",
+      "label": "Point",
+      "kind": "type",
+      "startLine": 3,
+      "endLine": 6,
+      "evidenceStrength": "weak"
+    }
+  ],
+  "edges": [
+    {
+      "type": "affects",
+      "from": "file:sample.go",
+      "to": "symbol:sample.go#function:Add"
+    },
+    {
+      "type": "affects",
+      "from": "file:sample.go",
+      "to": "symbol:sample.go#function:Sum"
+    },
+    {
+      "type": "affects",
+      "from": "file:sample.go",
+      "to": "symbol:sample.go#type:Point"
+    }
+  ],
+  "forbiddenLabels": []
+}

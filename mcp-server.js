@@ -691,10 +691,30 @@ const TOOLS = [
           enum: ['view', 'rebuild', 'verify', 'show', 'path', 'impact', 'timeline', 'diff', 'lint', 'stats', 'merkle',
             'relations',
             'deps-of', 'evidence-for', 'claims-by-file', 'tests-for-claim', 'active-at', 'conflicts', 'orphans',
-            'belief', 'drift', 'dedupe', 'check', 'why-not', 'what-changed'],
-          description: 'Legacy view/rebuild/verify and graph v2 show/path/impact/timeline/diff/lint queries; relations derives 3.9 relation-source/v1 file relations (affects/tests/depends-on, weak basis only proposed); deps-of/evidence-for/claims-by-file/tests-for-claim/active-at/conflicts/orphans run the 3.9 Query IR named queries (full-scan-reference truth path); 3.10 adds belief (propagated evidence strength, belief/v1), drift (read-only lifecycle drift, memory-lifecycle/v1), dedupe (deterministic merge/downgrade/conflict proposals), check (invariant check with optional minimal core), why-not (minimal removal set for a target verdict), what-changed (attribute differences between frames, capsules, lifecycle views or contract documents).',
+            'belief', 'drift', 'dedupe', 'check', 'why-not', 'what-changed',
+            'evidence-ingest', 'test-select', 'projection', 'symbol-drift', 'evidence-list'],
+          description: 'Legacy view/rebuild/verify and graph v2 show/path/impact/timeline/diff/lint queries; relations derives 3.9 relation-source/v1 file relations (affects/tests/depends-on, weak basis only proposed); deps-of/evidence-for/claims-by-file/tests-for-claim/active-at/conflicts/orphans run the 3.9 Query IR named queries (full-scan-reference truth path); 3.10 adds belief (propagated evidence strength, belief/v1), drift (read-only lifecycle drift, memory-lifecycle/v1; with shape=true computes symbol shapeDigest drift), dedupe (deterministic merge/downgrade/conflict proposals), check (invariant check with optional minimal core), why-not (minimal removal set for a target verdict), what-changed (attribute differences between frames, capsules, lifecycle views or contract documents). 4.0 M4 adds evidence-ingest (JUnit/TAP/coverage report -> test-evidence/v1 immutable run store), test-select (test-select/v1 conservative selection), projection (Symbol provider projection into derived evidence cache), symbol-drift (shapeDigest comparison), evidence-list (stored runs and symbol set summary).',
           default: 'view',
         },
+        file: { type: 'string', description: 'evidence-ingest: path to JUnit/TAP/coverage report file' },
+        report: { type: 'string', description: 'evidence-ingest: inline report text (alternative to file/reportPath)' },
+        reportPath: { type: 'string', description: 'evidence-ingest: alias of file' },
+        format: { type: 'string', enum: ['junit', 'tap', 'coverage'], description: 'evidence-ingest: report format (inferred from extension/content when omitted)' },
+        run: { type: 'string', description: 'evidence-ingest: run label or run_<24hex> runId (deterministic when omitted)' },
+        actor: { type: 'string', description: 'evidence-ingest: actor label recorded in test-evidence/v1' },
+        sourceFile: { type: 'string', description: 'evidence-ingest: test source file path for provenance and staleness' },
+        sourceHash: { type: 'string', description: 'evidence-ingest: sha256:... source hash override' },
+        recordedAt: { type: 'string', description: 'evidence-ingest: ISO-8601 timestamp override (defaults to git HEAD commit time)' },
+        key: { type: 'string', description: 'evidence-ingest: path to PEM Ed25519 private key for optional signing' },
+        sign: { type: 'boolean', description: 'evidence-ingest: sign evidence (requires key)' },
+        replace: { type: 'boolean', description: 'evidence-ingest: explicitly replace conflicting immutable runId record' },
+        base: { type: 'string', description: 'test-select: git base ref (default HEAD)' },
+        head: { type: 'string', description: 'test-select: head label recorded in output' },
+        maxHops: { type: 'number', description: 'test-select: closure hop bound (default 3)' },
+        jobs: { type: 'number', description: 'projection: parallel shard count (1/2/4/8 allowed, clamped)' },
+        provider: { type: 'string', description: 'projection/evidence-ingest: provider id (default cp.symbols)' },
+        providerDir: { type: 'string', description: 'projection/evidence-ingest: explicit provider directory' },
+        shape: { type: 'boolean', description: 'drift: compute symbol shapeDigest drift instead of lifecycle drift' },
         whatChangedBefore: { type: 'object', description: 'what-changed only — first document (capsule / memory-lifecycle / contract)' },
         whatChangedAfter: { type: 'object', description: 'what-changed only — second document' },
         whatChangedBeforePath: { type: 'string', description: 'what-changed only — path to the first JSON document' },
@@ -706,7 +726,7 @@ const TOOLS = [
         invariants: { type: 'array', description: 'check only — inline invariants array [{id, formula}] (default: built-in DEFAULT_INVARIANTS)' },
         invariantsPath: { type: 'string', description: 'check only — path to a JSON invariants file' },
         core: { type: 'boolean', description: 'check only — compute a minimal counterexample core for violated invariants (CLI: --core)', default: false },
-        claim: { type: 'string', description: 'why-not only — claim id or selector' },
+        claim: { type: 'string', description: 'why-not: claim id or selector; evidence-ingest: comma-separated claim ids for explicit-ingested-binding verifies' },
         targetVerdict: { type: 'string', description: 'why-not only — desired derived verdict (e.g. supported, unsupported, disputed)' },
         relationType: {
           type: 'string',
@@ -3100,6 +3120,18 @@ function toolIntent(args) {
 function toolGraph(args) {
   const pocketDir = getPocketDir();
   const action = args.action === undefined ? 'view' : String(args.action);
+  if (['evidence-ingest', 'test-select', 'projection', 'symbol-drift', 'evidence-list'].includes(action) || (action === 'drift' && args.shape === true)) {
+    let payload;
+    try {
+      const fabric = require(path.join(__dirname, 'lib', 'evidence-fabric'));
+      const targetAction = action === 'drift' ? 'symbol-drift' : action;
+      payload = fabric.handleGraphEvidenceAction(targetAction, pocketDir, args);
+    } catch (error) {
+      payload = { ok: false, action, code: error.code || 'EVIDENCE_FABRIC_FAILED', error: error.message };
+    }
+    const isSelect = action === 'test-select' && payload && payload.schema === 'test-select/v1';
+    return { content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }], isError: isSelect ? false : payload.ok === false };
+  }
   if (['show', 'path', 'impact', 'timeline', 'diff', 'lint'].includes(action)) {
     const wantsGraph = ['show', 'path', 'lint'].includes(action) ||
       (action === 'impact' && !args.explain);

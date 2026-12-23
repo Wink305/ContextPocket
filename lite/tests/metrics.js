@@ -167,7 +167,9 @@ test('Lite metrics stay below the full package and exact T-id search skips unrel
     // 136 → 143：M3 Concurrency Fabric 新增 7 个 lib 模块（actor / agent-cap /
     // agent-journal / merge-kernel / merge-ledger / conflict-node / agent-merge），
     // 同样只进入 Quan/Yuan，Xi 与 Lite 基线不动。
-    ['package files', litePack.files, mainPack.files, 35, 143],
+    // 143 → 155：M4 Evidence Fabric 新增 8 个 lib 模块与 scripts/verify-shared.js，
+    // 外加 providers/ 目录 3 个文件，共 12 个新文件只进主包；Lite 35 与 Xi 基线不动。
+    ['package files', litePack.files, mainPack.files, 35, 155],
     ['cold-start module count', liteModules, mainModules, 20, null],
     // 475.4 / 82：README 收缩后是 453.9 / 77；新增 scripts/release.js（发版自动化）、
     // 3.0 转正文档、benchmark 脚本、shared/rank.js、shared/mcp-runtime.js、
@@ -261,7 +263,9 @@ test('Lite metrics stay below the full package and exact T-id search skips unrel
     // 781.2 → 795.7：M2 session-capsule 与 session-kernel 运行时模块加入 Quan/Yuan；Xi 基线 166.1 不变。
     // 795.7 → 846.9 → 849.5 → 851.5：M3 的 7 个并发/合并运行时模块、CLI/MCP 接线与帮助文本进入主包；
     // 按 npm pack 实测回填，Xi 基线 166.1 不变。
-    ['package size kB', litePack.sizeKb, mainPack.sizeKb, 166.1, 851.5],
+    // 851.5 → 896.3：M4 的 8 个 lib 模块、内置 cp.symbols provider 与 verify-shared 脚本进主包；
+    // Lite / Xi 基线 166.1 kB 不变，按 npm pack 实测回填，容差 1% 不动。
+    ['package size kB', litePack.sizeKb, mainPack.sizeKb, 166.1, 896.3],
   ];
   for (const [label, liteValue, mainValue, expectedLite, expectedMain] of measured) {
     assert.ok(liteValue < mainValue, `${label}: Lite ${liteValue} must be below full ${mainValue}`);

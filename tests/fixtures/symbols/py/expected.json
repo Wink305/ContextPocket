@@ -1,0 +1,54 @@
+{
+  "file": "sample.py",
+  "provenance": {
+    "providerId": "cp.symbols",
+    "providerVersion": "1.0.0",
+    "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "ruleHash": "sha256:d53294b5ba7459f916aabb3d93b83a5e4d0fc54d1d524f22d1362ba15b8a9aa1",
+  "shapeDigest": "sha256:3ec813f2104c13c97093e40ed20b32c83b4d217fbcd1f7f9815c72b8e08c769a",
+  "nodes": [
+    {
+      "id": "symbol:sample.py#class:Greeter",
+      "label": "Greeter",
+      "kind": "class",
+      "startLine": 5,
+      "endLine": 12,
+      "evidenceStrength": "weak"
+    },
+    {
+      "id": "symbol:sample.py#function:add",
+      "label": "add",
+      "kind": "function",
+      "startLine": 1,
+      "endLine": 2,
+      "evidenceStrength": "weak"
+    },
+    {
+      "id": "symbol:sample.py#function:top",
+      "label": "top",
+      "kind": "function",
+      "startLine": 15,
+      "endLine": 16,
+      "evidenceStrength": "weak"
+    }
+  ],
+  "edges": [
+    {
+      "type": "affects",
+      "from": "file:sample.py",
+      "to": "symbol:sample.py#class:Greeter"
+    },
+    {
+      "type": "affects",
+      "from": "file:sample.py",
+      "to": "symbol:sample.py#function:add"
+    },
+    {
+      "type": "affects",
+      "from": "file:sample.py",
+      "to": "symbol:sample.py#function:top"
+    }
+  ],
+  "forbiddenLabels": []
+}

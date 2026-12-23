@@ -1,0 +1,67 @@
+{
+  "file": "sample.ts",
+  "provenance": {
+    "providerId": "cp.symbols",
+    "providerVersion": "1.0.0",
+    "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "ruleHash": "sha256:d53294b5ba7459f916aabb3d93b83a5e4d0fc54d1d524f22d1362ba15b8a9aa1",
+  "shapeDigest": "sha256:92a0b1410bd31ee048a5d9a505a0ed5e9f846cac92967fc27525a476a964f445",
+  "nodes": [
+    {
+      "id": "symbol:sample.ts#class:Square",
+      "label": "Square",
+      "kind": "class",
+      "startLine": 10,
+      "endLine": 16,
+      "evidenceStrength": "weak"
+    },
+    {
+      "id": "symbol:sample.ts#function:squareArea",
+      "label": "squareArea",
+      "kind": "function",
+      "startLine": 7,
+      "endLine": 9,
+      "evidenceStrength": "weak"
+    },
+    {
+      "id": "symbol:sample.ts#interface:Shape",
+      "label": "Shape",
+      "kind": "interface",
+      "startLine": 2,
+      "endLine": 5,
+      "evidenceStrength": "weak"
+    },
+    {
+      "id": "symbol:sample.ts#type:Box",
+      "label": "Box",
+      "kind": "type",
+      "startLine": 6,
+      "endLine": 6,
+      "evidenceStrength": "weak"
+    }
+  ],
+  "edges": [
+    {
+      "type": "affects",
+      "from": "file:sample.ts",
+      "to": "symbol:sample.ts#class:Square"
+    },
+    {
+      "type": "affects",
+      "from": "file:sample.ts",
+      "to": "symbol:sample.ts#function:squareArea"
+    },
+    {
+      "type": "affects",
+      "from": "file:sample.ts",
+      "to": "symbol:sample.ts#interface:Shape"
+    },
+    {
+      "type": "affects",
+      "from": "file:sample.ts",
+      "to": "symbol:sample.ts#type:Box"
+    }
+  ],
+  "forbiddenLabels": []
+}

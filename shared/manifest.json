@@ -79,7 +79,15 @@
     "merge-kernel.js",
     "merge-ledger.js",
     "conflict-node.js",
-    "agent-merge.js"
+    "agent-merge.js",
+    "provider-abi.js",
+    "provider-host.js",
+    "provider-worker.js",
+    "symbol-extract.js",
+    "test-evidence.js",
+    "test-select.js",
+    "parallel-projection.js",
+    "evidence-fabric.js"
   ],
   "targets": [
     "lib",
@@ -381,6 +389,38 @@
       "lang/lib"
     ],
     "agent-merge.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "provider-abi.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "provider-host.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "provider-worker.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "symbol-extract.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "test-evidence.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "test-select.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "parallel-projection.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "evidence-fabric.js": [
       "lib",
       "lang/lib"
     ]

@@ -1442,7 +1442,8 @@ test('mcp: tools/list advertises context_pocket_graph with action/type/limit', a
   assert.deepStrictEqual(listed.inputSchema.properties.action.enum,
     ['view', 'rebuild', 'verify', 'show', 'path', 'impact', 'timeline', 'diff', 'lint', 'stats', 'merkle',
       'relations', 'deps-of', 'evidence-for', 'claims-by-file', 'tests-for-claim', 'active-at', 'conflicts', 'orphans',
-      'belief', 'drift', 'dedupe', 'check', 'why-not', 'what-changed']);
+      'belief', 'drift', 'dedupe', 'check', 'why-not', 'what-changed',
+      'evidence-ingest', 'test-select', 'projection', 'symbol-drift', 'evidence-list']);
   assert.strictEqual(listed.inputSchema.properties.limit.default, 100);
   assert.strictEqual(listed.description.length > 100, true, '描述要讲清缓存语义与三个 action');
 });

@@ -70,6 +70,58 @@ test('Yuan Quan runtime mirror is checked by its deterministic sync script', () 
   assert.match(result, /sync-yuan-quan: ok/);
 });
 
+test('shared core: dependency boundary (invariant 13) stays inside manifest or Node builtins', () => {
+  const Module = require('module');
+  const builtins = new Set(Module.builtinModules.map((m) => m.replace(/^node:/, '')));
+  const manifestSet = new Set(manifest.files);
+  const yuanOnlyDir = path.join(ROOT, 'lang', 'lib');
+  const yuanOnly = new Set(fs.readdirSync(yuanOnlyDir).filter((name) => {
+    if (!name.endsWith('.js')) return false;
+    return !fs.existsSync(path.join(ROOT, 'lib', name));
+  }));
+
+  for (const file of manifest.files) {
+    const full = path.join(ROOT, 'shared', file);
+    const text = fs.readFileSync(full, 'utf8');
+    assert.ok(!text.includes('contracts-40'), 'shared/' + file + ' 不能 require fixture 校验器 tests/contracts-40.js');
+    for (const onlyName of yuanOnly) {
+      const stem = './' + onlyName.replace(/\.js$/, '');
+      assert.ok(!text.includes("require('" + stem + "')") && !text.includes('require("' + stem + '")'),
+        'shared/' + file + ' 不能依赖 Yuan 独有模块 ' + onlyName);
+    }
+    const re = /require\(\s*['"]([^'"]+)['"]\s*\)/g;
+    let match;
+    while ((match = re.exec(text)) !== null) {
+      const spec = match[1];
+      if (spec.startsWith('.')) {
+        const resolvedAbs = path.resolve(path.dirname(full), spec);
+        const relToShared = path.relative(path.join(ROOT, 'shared'), resolvedAbs).split(path.sep).join('/');
+        assert.ok(!relToShared.startsWith('..') && !path.isAbsolute(relToShared),
+          'shared/' + file + ' 的相对依赖逃出 shared/: ' + spec);
+        const normalized = relToShared.endsWith('.js') ? relToShared : relToShared + '.js';
+        assert.ok(manifestSet.has(normalized),
+          'shared/' + file + ' 依赖的 ' + spec + '（即 ' + normalized + '）不在 shared/manifest.json 内');
+      } else {
+        const bare = spec.replace(/^node:/, '').split('/')[0];
+        assert.ok(builtins.has(bare), 'shared/' + file + ' 引用了非内置模块 ' + spec);
+      }
+    }
+  }
+
+  // Yuan 新增的 M4 独有模块必须只出现在 lang/lib/
+  for (const ownFile of ['workspace-provider.js', 'workspace-test-select.js']) {
+    assert.ok(fs.existsSync(path.join(yuanOnlyDir, ownFile)), '缺少 lang/lib/' + ownFile);
+    assert.ok(!manifestSet.has(ownFile), ownFile + ' 是 Yuan 独有模块，不能进入 shared/manifest.json');
+    assert.ok(!fs.existsSync(path.join(ROOT, 'lib', ownFile)), ownFile + ' 不应同步到 Quan lib/');
+    assert.ok(!fs.existsSync(path.join(ROOT, 'lite', 'lib', ownFile)), ownFile + ' 不应同步到 Xi lite/lib/');
+  }
+
+  // 不变量脚本本身可通过
+  const out = execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'verify-shared.js')], { cwd: ROOT, encoding: 'utf8' });
+  assert.match(out, /verify-shared ok/);
+});
+
+
 test('3.9.7 family: package names, version lines and installability are declared', () => {
   const editions = [
     ['package.json', 'context-pocket-quan', 'stable', '3.9.7'],

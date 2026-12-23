@@ -535,7 +535,7 @@ function append(pocketDir, options = {}) {
 
 // ── 4. result（结果信封是提案；只追加到自己的分片） ─────────────────────────
 
-function resultEventsOf(doc) {
+function resultEventsOf(doc, verifiedTestEvents) {
   const events = [];
   const base = doc.baseSnapshotId;
   for (const claim of doc.claims) {
@@ -555,20 +555,24 @@ function resultEventsOf(doc) {
     if (change.diffHash) value.diffHash = change.diffHash;
     events.push({ kind, target, value, actor: doc.agentId });
   }
-  for (const test of doc.testsRun) {
-    events.push({
-      kind: 'record-test',
-      target: test.testId,
-      value: {
-        runId: test.runId,
-        testId: test.testId,
-        result: test.claimedResult,
-        artifactDigest: test.artifactDigest,
-        sourceFile: test.sourceFile,
-        sourceHash: test.sourceHash,
-      },
-      actor: doc.agentId,
-    });
+  if (Array.isArray(verifiedTestEvents)) {
+    for (const item of verifiedTestEvents) events.push(item);
+  } else {
+    for (const test of doc.testsRun) {
+      events.push({
+        kind: 'record-test',
+        target: test.testId,
+        value: {
+          runId: test.runId,
+          testId: test.testId,
+          result: test.claimedResult,
+          artifactDigest: test.artifactDigest,
+          sourceFile: test.sourceFile,
+          sourceHash: test.sourceHash,
+        },
+        actor: doc.agentId,
+      });
+    }
   }
   events.push({
     kind: 'assert-note',
@@ -577,6 +581,99 @@ function resultEventsOf(doc) {
     actor: doc.agentId,
   });
   return events;
+}
+
+function resultEvidenceFile(pocketDir, resultId) {
+  return path.join(resultsDir(pocketDir), resultId + '.evidence.json');
+}
+
+/**
+ * M4 §4.4：不信任子智能体自述 claimedResult。逐 run 在宿主重读 reportFile：
+ * 必须在 cap.scope.write.files 内、字节 sha256 等于 artifactDigest，再用 test-evidence
+ * 同一解析器与 buildTestEvidence 生成规范化证据与 Test testId/result。
+ */
+function prepareVerifiedTestRuns(pocketDir, doc, cap, options) {
+  if (!doc.testsRun || doc.testsRun.length === 0) return { ok: true, events: [], evidenceDocs: [] };
+  const testEvidence = require('./test-evidence');
+  const projectRoot = options.projectRoot || options.root || path.dirname(pocketDir);
+  const allowedFiles = (cap.scope && cap.scope.write && cap.scope.write.files) || [];
+  const groups = new Map();
+  doc.testsRun.forEach((t, idx) => {
+    if (!groups.has(t.runId)) groups.set(t.runId, []);
+    groups.get(t.runId).push({ item: t, idx });
+  });
+  const byIndex = new Map();
+  const evidenceDocs = [];
+  for (const runId of Array.from(groups.keys()).sort()) {
+    const group = groups.get(runId);
+    const first = group[0].item;
+    for (const entry of group) {
+      if (entry.item.reportFile !== first.reportFile || entry.item.artifactDigest !== first.artifactDigest) {
+        return { ok: false, code: 'REPORT_RUN_MISMATCH', reason: 'testsRun items sharing runId must reference the same reportFile and artifactDigest: ' + runId };
+      }
+    }
+    const scopeHit = allowedFiles.indexOf(first.reportFile) !== -1 ||
+      allowedFiles.some((f) => typeof f === 'string' && f.endsWith('/') && first.reportFile.indexOf(f) === 0);
+    if (!scopeHit) {
+      return { ok: false, code: 'SCOPE_VIOLATION', reason: 'reportFile ' + first.reportFile + ' is outside cap scope.write.files' };
+    }
+    const reportPath = path.resolve(projectRoot, first.reportFile);
+    const rootResolved = path.resolve(projectRoot);
+    if (reportPath !== rootResolved && reportPath.indexOf(rootResolved + path.sep) !== 0) {
+      return { ok: false, code: 'REPORT_OUT_OF_SCOPE', reason: 'reportFile escapes project root: ' + first.reportFile };
+    }
+    let reportBytes;
+    try { reportBytes = fs.readFileSync(reportPath); }
+    catch (e) { return { ok: false, code: 'REPORT_UNREADABLE', reason: 'cannot read reportFile ' + first.reportFile + ': ' + e.message }; }
+    const actualDigest = 'sha256:' + crypto.createHash('sha256').update(reportBytes).digest('hex');
+    if (actualDigest !== first.artifactDigest) {
+      return { ok: false, code: 'REPORT_DIGEST_MISMATCH', reason: 'report bytes sha256 ' + actualDigest + ' != claimed artifactDigest ' + first.artifactDigest };
+    }
+    const ext = path.extname(first.reportFile).toLowerCase();
+    const format = options.reportFormat || (ext === '.xml' ? 'junit' : ext === '.tap' ? 'tap' : ext === '.json' ? 'coverage' : 'junit');
+    const parsed = testEvidence.parseReport(format, reportBytes.toString('utf8'));
+    if (!parsed.ok) return { ok: false, code: parsed.code || 'E_EVIDENCE_FORMAT', reason: parsed.message };
+    let evidence;
+    try {
+      evidence = testEvidence.buildTestEvidence(parsed.parsed, {
+        runId,
+        actor: options.actor || ('host:' + doc.agentId),
+        artifactDigest: first.artifactDigest,
+        sourceFile: first.sourceFile,
+        sourceHash: first.sourceHash,
+        format,
+        recordedAt: options.recordedAt || doc.createdAt,
+        claimIds: [],
+      });
+    } catch (e) {
+      return { ok: false, code: e.code || 'E_EVIDENCE_SCHEMA', reason: e.message };
+    }
+    evidenceDocs.push(evidence);
+    group.forEach((entry, pos) => {
+      const item = entry.item;
+      const matched = evidence.tests.find((et) => et.testId === item.testId) ||
+        (evidence.tests.length === 1 ? evidence.tests[0] : evidence.tests[pos]) ||
+        evidence.tests.find((et) => et.result === item.claimedResult) || null;
+      if (!matched) throw Object.assign(new Error('no matching testcase in report for ' + item.testId), { code: 'TEST_NOT_IN_REPORT' });
+      byIndex.set(entry.idx, {
+        kind: 'record-test',
+        target: matched.testId,
+        value: {
+          runId,
+          testId: matched.testId,
+          result: matched.result,
+          artifactDigest: first.artifactDigest,
+          sourceFile: item.sourceFile,
+          sourceHash: item.sourceHash,
+          claimedResult: item.claimedResult,
+          resultId: doc.resultId,
+        },
+        actor: doc.agentId,
+      });
+    });
+  }
+  const verifiedEvents = doc.testsRun.map((_, idx) => byIndex.get(idx));
+  return { ok: true, events: verifiedEvents, evidenceDocs };
 }
 
 function result(pocketDir, options = {}) {
@@ -606,8 +703,13 @@ function result(pocketDir, options = {}) {
   const verified = verifyCapForUse(pocketDir, cap, options);
   if (!verified.ok) return { ok: false, code: verified.code, reason: verified.reason };
 
+  let verifiedTests;
+  try { verifiedTests = prepareVerifiedTestRuns(pocketDir, doc, cap, options); }
+  catch (e) { return { ok: false, code: e.code || 'REPORT_VERIFY_FAILED', reason: e.message }; }
+  if (!verifiedTests.ok) return verifiedTests;
+
   const appendedEvents = [];
-  const derived = resultEventsOf(doc);
+  const derived = resultEventsOf(doc, verifiedTests.events);
   for (const spec of derived) {
     const op = { schema: 'memory-op/v1', kind: spec.kind, target: spec.target, value: spec.value, actor: spec.actor };
     if (spec.anchors) op.anchors = spec.anchors;
@@ -636,6 +738,11 @@ function result(pocketDir, options = {}) {
   }
   ensureDir(resultsDir(pocketDir));
   writeAtomic(resultFile(pocketDir, doc.resultId), JSON.stringify(doc, null, 2) + '\n');
+  if (verifiedTests.evidenceDocs.length > 0) {
+    writeAtomic(resultEvidenceFile(pocketDir, doc.resultId), JSON.stringify({
+      schema: 'agent-result-evidence/v1', resultId: doc.resultId, evidence: verifiedTests.evidenceDocs,
+    }, null, 2) + '\n');
+  }
   return { ok: true, resultId: doc.resultId, result: doc, events: appendedEvents, storedAt: '.contextpocket/results/' + doc.resultId + '.json' };
 }
 
@@ -858,6 +965,25 @@ function merge(pocketDir, options = {}) {
     proofForLedger.proofDigest = kernel.digestOf(withoutDigest);
 
     const applied = applyPlan(pocketDir, plan, proofForLedger, options, approver);
+    // M4 §4.4：record-test 经主线程重解析的证据在合并落地后进入 Evidence Fabric（生成 Test 节点）。
+    const evidenceMerged = { stored: 0, skipped: 0 };
+    if (applied.appliedEvents.length > 0) {
+      const appliedSet = new Set(applied.appliedEvents);
+      const resultIds = new Set();
+      for (const ev of events) {
+        if (appliedSet.has(ev.eventId) && ev.op && ev.op.kind === 'record-test' && ev.op.value && ev.op.value.resultId) {
+          resultIds.add(ev.op.value.resultId);
+        }
+      }
+      if (resultIds.size > 0) {
+        const fabric = require('./evidence-fabric');
+        for (const rid of Array.from(resultIds).sort()) {
+          const r = fabric.storeAgentResultEvidence(pocketDir, rid);
+          evidenceMerged.stored += r.stored;
+          evidenceMerged.skipped += r.skipped;
+        }
+      }
+    }
     // 更新 frontier：按事件集合的写者最大 seq
     const frontier = Object.assign({}, mergeState.coveredFrontier);
     for (const event of events) {
@@ -907,6 +1033,7 @@ function merge(pocketDir, options = {}) {
       decisions: applied.decisions,
       ledger: ledgerEntry,
       checkpoint,
+      evidence: evidenceMerged,
     });
   });
 }

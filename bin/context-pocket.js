@@ -141,6 +141,8 @@ const VALUE_OPTIONS = new Set([
   'keys-dir', 'ttl-minutes', 'max-depth', 'expires-at', 'snapshot', 'frame-id', 'trust-domain',
   'trust-ceiling', 'display-name', 'max-bytes', 'kind', 'target', 'anchors', 'files', 'evidence',
   'seen-tags', 'op-file', 'result', 'result-file', 'result-id', 'resolve', 'resolution', 'recorded-at',
+  'jobs', 'base', 'head', 'run', 'max-hops', 'root', 'report-format', 'provider', 'provider-dir',
+  'source-file', 'source-hash', 'diff-base', 'text',
 ]);
 
 // 纯开关型选项：绝不吞掉后面的裸词（旧实现会把 `--quiet rebuild` 里的
@@ -150,7 +152,7 @@ const BOOL_OPTIONS = new Set([
   'no-diff', 'quiet', 'read', 'rebuild', 'trust', 'check', 'audit', 'verify', 'version', 'v', 'with-context', 'contract', 'capsule',
   'explain', 'propose', 'strict', 'init', 'core', 'workspace',
   'compile', 'layout', 'layout-plan-only', 'no-cache', 'save', 'record',
-  'assume-concurrent', 'no-sign', 'all',
+  'assume-concurrent', 'no-sign', 'all', 'shape', 'sign', 'replace', 'parallel',
 ]);
 
 // 真实存在的两段式命令。只有落在这些组合里的第二个词才当子命令，
@@ -167,7 +169,8 @@ const SUBCOMMANDS_BY_COMMAND = {
   codemap: ['update'],
   graph: ['rebuild', 'verify', 'show', 'path', 'impact', 'timeline', 'diff', 'lint', 'stats', 'merkle',
     'deps-of', 'evidence-for', 'claims-by-file', 'tests-for-claim', 'active-at', 'conflicts', 'orphans', 'relations',
-    'belief', 'drift', 'dedupe', 'check', 'why-not', 'what-changed'],
+    'belief', 'drift', 'dedupe', 'check', 'why-not', 'what-changed',
+    'evidence', 'test-select', 'projection'],
   intent: ['open', 'list', 'close'],
   contract: ['verify'],
   frame: ['show', 'list', 'verify', 'audit', 'certify'],
@@ -2133,6 +2136,66 @@ function cmdGraph(options, sub, positional) {
   const pocketDir = ensurePocket(options);
   positional = positional || [];
 
+  // ---- graph 4.0 M4：Evidence Fabric（全部挂在既有 graph 子命令下，不新增顶层命令）----
+  if (sub === 'test-select') {
+    const fabric = require('../lib/evidence-fabric');
+    const base = options.base ||
+      (typeof options.diff === 'string' ? options.diff : null) ||
+      options['diff-base'] || positional[0] || 'HEAD';
+    const result = fabric.handleGraphEvidenceAction('test-select', pocketDir, {
+      base, head: options.head, maxHops: options['max-hops'], root: options.root,
+    });
+    if (options.json) emitJson(result, 0);
+    console.log(JSON.stringify(result, null, 2));
+    return;
+  }
+
+  if (sub === 'evidence') {
+    const fabric = require('../lib/evidence-fabric');
+    const rawKind = positional[0] || (options.file || options.text ? 'ingest' : (options.list ? 'list' : null));
+    const actionMap = { ingest: 'evidence-ingest', list: 'evidence-list', ls: 'evidence-list', drift: 'symbol-drift' };
+    const action = actionMap[rawKind];
+    if (!action) {
+      const payload = { ok: false, action: 'evidence', code: 'USAGE', error: 'usage: context-pocket-quan graph evidence <ingest|list|drift> [--file <report>] [--format junit|tap|coverage] [--run <runId>] [--provider cp.symbols]' };
+      if (options.json) emitJson(payload, 1);
+      console.error(payload.error);
+      process.exit(1);
+    }
+    const result = fabric.handleGraphEvidenceAction(action, pocketDir, Object.assign({}, options, {
+      root: options.root,
+      runId: options.run,
+      sourceFile: options['source-file'] || options['source-path'],
+      sourceHash: options['source-hash'],
+      recordedAt: options['recorded-at'] || options.now,
+      keyFile: options.key,
+    }));
+    if (options.json) emitJson(result, result.ok === false ? 1 : 0);
+    console.log(JSON.stringify(result, null, 2));
+    if (result.ok === false) process.exitCode = 1;
+    return;
+  }
+
+  if (sub === 'projection') {
+    const fabric = require('../lib/evidence-fabric');
+    const projectRoot = fabric.resolveProjectRoot(pocketDir, options.root);
+    const promise = fabric.projectSymbols(projectRoot, pocketDir, {
+      jobs: options.jobs,
+      providerId: typeof options.provider === 'string' ? options.provider : undefined,
+      providerDir: options['provider-dir'],
+      mode: options.parallel ? 'parallel' : undefined,
+    });
+    promise.then((result) => {
+      if (options.json) process.stdout.write(JSON.stringify(result) + '\n');
+      else console.log(JSON.stringify(result, null, 2));
+      if (result.ok === false) process.exitCode = 1;
+    }).catch((error) => {
+      const payload = { ok: false, action: 'projection', code: error.code || 'E_PROVIDER_CRASH', error: error.message };
+      process.stdout.write((options.json ? JSON.stringify(payload) : JSON.stringify(payload, null, 2)) + '\n');
+      process.exitCode = 1;
+    });
+    return;
+  }
+
   if (sub === 'show') {
     if (!positional[0]) { if (options.json) emitJson({ ok: false, error: 'node-id is required' }, 1); console.error('node-id is required'); process.exit(1); }
     const graph = require('../lib/graph-store-bridge').loadGraph(pocketDir).graph;
@@ -2263,6 +2326,14 @@ function cmdGraph(options, sub, positional) {
   }
 
   if (sub === 'drift') {
+    if (options.shape) {
+      const fabric = require('../lib/evidence-fabric');
+      const payload = fabric.handleGraphEvidenceAction('symbol-drift', pocketDir, { since: options.since, root: options.root });
+      if (options.json) emitJson(payload, payload.ok === false ? 1 : 0);
+      console.log(JSON.stringify(payload, null, 2));
+      if (payload.ok === false) process.exitCode = 1;
+      return;
+    }
     const driftOptions = {};
     if (options['as-of'] !== undefined && options['as-of'] !== true) driftOptions.asOf = String(options['as-of']);
     if (options.relations !== undefined && options.relations !== true) {

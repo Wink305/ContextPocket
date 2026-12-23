@@ -1,0 +1,96 @@
+{
+  "file": "sample.js",
+  "provenance": {
+    "providerId": "cp.symbols",
+    "providerVersion": "1.0.0",
+    "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "ruleHash": "sha256:d53294b5ba7459f916aabb3d93b83a5e4d0fc54d1d524f22d1362ba15b8a9aa1",
+  "shapeDigest": "sha256:abf10f973087549c8190f828db999cf135fb0993f91f65acc5a805202dca037c",
+  "nodes": [
+    {
+      "id": "symbol:sample.js#class:Calculator",
+      "label": "Calculator",
+      "kind": "class",
+      "startLine": 8,
+      "endLine": 18,
+      "evidenceStrength": "weak"
+    },
+    {
+      "id": "symbol:sample.js#const:double",
+      "label": "double",
+      "kind": "const",
+      "startLine": 7,
+      "endLine": 7,
+      "evidenceStrength": "weak"
+    },
+    {
+      "id": "symbol:sample.js#const:text",
+      "label": "text",
+      "kind": "const",
+      "startLine": 3,
+      "endLine": 3,
+      "evidenceStrength": "weak"
+    },
+    {
+      "id": "symbol:sample.js#const:util",
+      "label": "util",
+      "kind": "const",
+      "startLine": 1,
+      "endLine": 1,
+      "evidenceStrength": "weak"
+    },
+    {
+      "id": "symbol:sample.js#function:add",
+      "label": "add",
+      "kind": "function",
+      "startLine": 4,
+      "endLine": 6,
+      "evidenceStrength": "weak"
+    },
+    {
+      "id": "symbol:sample.js#function:localOnly",
+      "label": "localOnly",
+      "kind": "function",
+      "startLine": 19,
+      "endLine": 21,
+      "evidenceStrength": "weak"
+    }
+  ],
+  "edges": [
+    {
+      "type": "affects",
+      "from": "file:sample.js",
+      "to": "symbol:sample.js#class:Calculator"
+    },
+    {
+      "type": "affects",
+      "from": "file:sample.js",
+      "to": "symbol:sample.js#const:double"
+    },
+    {
+      "type": "affects",
+      "from": "file:sample.js",
+      "to": "symbol:sample.js#const:text"
+    },
+    {
+      "type": "affects",
+      "from": "file:sample.js",
+      "to": "symbol:sample.js#const:util"
+    },
+    {
+      "type": "affects",
+      "from": "file:sample.js",
+      "to": "symbol:sample.js#function:add"
+    },
+    {
+      "type": "affects",
+      "from": "file:sample.js",
+      "to": "symbol:sample.js#function:localOnly"
+    }
+  ],
+  "forbiddenLabels": [
+    "fakeCommented",
+    "fakeString"
+  ]
+}
