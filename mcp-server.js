@@ -37,6 +37,7 @@ const policy = require('./lib/policy');
 const scenarioAnalysis = require('./lib/scenario-analysis');
 const memoryDiagnostics = require('./lib/memory-diagnostics');
 const intentLedger = require('./lib/intent');
+const sessionKernel = require('./lib/session-kernel');
 
 // MCP 是常驻进程：同一个口袋的 parseAll 结果按源文件签名缓存，减少大口袋重复解析。
 // CLI 不加这行，短命进程不做额外工作。
@@ -488,6 +489,49 @@ const TOOLS = [
     },
   },
   {
+    name: 'context_pocket_session',
+    description: TOOL_DESCRIPTIONS.context_pocket_session,
+    inputSchema: {
+      type: 'object',
+      required: ['action'],
+      properties: {
+        action: {
+          type: 'string',
+          enum: ['checkpoint', 'resume', 'continuity', 'verify', 'epistemic', 'preflight'],
+          description: 'Session action; all actions are read-only unless record=true',
+        },
+        taskId: { type: 'string', description: 'Task id (task_<12 hex>)' },
+        from: { type: 'string', description: 'Task id or .ctxsession.md path' },
+        at: { type: 'string', description: 'T-block number for action=epistemic' },
+        subject: { type: 'string', description: 'Anchor or subject identifier for action=epistemic' },
+        goal: { type: 'string', description: 'Goal for a new task (action=checkpoint)' },
+        profile: { type: 'string', description: 'model-profile/v1 JSON path or "default"' },
+        record: { type: 'boolean', description: 'Explicitly append a task event or persist the derived capsule/certificate' },
+        reason: { type: 'string', description: 'Checkpoint reason (action=checkpoint)' },
+        actor: { type: 'string', description: 'Explicit event actor (write actions)' },
+        answers: {
+          type: 'array',
+          items: {
+            type: 'object',
+            required: ['questionId', 'text', 'citedAnchors'],
+            properties: {
+              questionId: { type: 'string' },
+              text: { type: 'string' },
+              citedAnchors: { type: 'array', items: { type: 'string' } },
+            },
+            additionalProperties: false,
+          },
+          description: 'Answers with citations (action=continuity)',
+        },
+        modelName: { type: 'string', description: 'Recorded model name for a continuity certificate' },
+        adapter: { type: 'string', enum: ['stub', 'mcp', 'cli'], description: 'Answer adapter for a continuity certificate' },
+        callId: { type: 'string', description: 'Recorded model call identifier' },
+        issuedAt: { type: 'string', description: 'Optional ISO-8601 certificate timestamp' },
+        issuer: { type: 'string', description: 'Certificate issuer label' },
+      },
+    },
+  },
+  {
     name: 'context_pocket_preflight',
     description: TOOL_DESCRIPTIONS.context_pocket_preflight,
     inputSchema: {
@@ -589,7 +633,7 @@ const TOOLS = [
             'relations',
             'deps-of', 'evidence-for', 'claims-by-file', 'tests-for-claim', 'active-at', 'conflicts', 'orphans',
             'belief', 'drift', 'dedupe', 'check', 'why-not', 'what-changed'],
-          description: 'Legacy view/rebuild/verify and graph v2 show/path/impact/timeline/diff/lint queries; relations derives 3.9 relation-source/v1 file relations (affects/tests/depends-on, weak basis only proposed); deps-of/evidence-for/claims-by-file/tests-for-claim/active-at/conflicts/orphans run the 3.9 Query IR named queries (full-scan-reference truth path); 3.10 adds belief (propagated evidence strength, belief/v1), drift (read-only lifecycle drift, memory-lifecycle/v1), dedupe (deterministic merge/downgrade/conflict proposals), check (invariant check with optional minimal core), why-not (minimal removal set for a target verdict), what-changed (attribute differences between two capsules, lifecycle views or contract documents).',
+          description: 'Legacy view/rebuild/verify and graph v2 show/path/impact/timeline/diff/lint queries; relations derives 3.9 relation-source/v1 file relations (affects/tests/depends-on, weak basis only proposed); deps-of/evidence-for/claims-by-file/tests-for-claim/active-at/conflicts/orphans run the 3.9 Query IR named queries (full-scan-reference truth path); 3.10 adds belief (propagated evidence strength, belief/v1), drift (read-only lifecycle drift, memory-lifecycle/v1), dedupe (deterministic merge/downgrade/conflict proposals), check (invariant check with optional minimal core), why-not (minimal removal set for a target verdict), what-changed (attribute differences between frames, capsules, lifecycle views or contract documents).',
           default: 'view',
         },
         whatChangedBefore: { type: 'object', description: 'what-changed only — first document (capsule / memory-lifecycle / contract)' },
@@ -1048,6 +1092,11 @@ const TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
+        format: {
+          type: 'string',
+          enum: ['v2'],
+          description: 'Opt in to handoff/v2 frontmatter with a session capsule pointer; omit to preserve the legacy output.',
+        },
         maxTokens: {
           type: 'number',
           description: 'Approximate token budget for the generated view. Trims optional 1 · On demand subsections and Pointers; section 0 is never trimmed. Omit for the default uncapped view.',
@@ -1453,6 +1502,9 @@ function handleToolCall(name, args) {
         break;
       case 'context_pocket_frame':
         result = toolFrame(args || {});
+        break;
+      case 'context_pocket_session':
+        result = toolSession(args || {});
         break;
       case 'context_pocket_preflight':
         result = toolPreflight(args || {});
@@ -2333,6 +2385,66 @@ function toolFrame(args) {
   } catch (e) {
     return {
       content: [{ type: 'text', text: '❌ Error: ' + (e.code ? '[' + e.code + '] ' : '') + e.message }],
+      isError: true,
+    };
+  }
+}
+
+function toolSession(args) {
+  const pocketDir = getPocketDir();
+  const common = {
+    projectDir: getProjectRoot(pocketDir),
+    taskId: args.taskId,
+    from: args.from,
+  };
+  try {
+    let payload;
+    if (args.action === 'checkpoint') {
+      payload = sessionKernel.checkpoint(pocketDir, Object.assign({}, common, {
+        goal: args.goal,
+        profile: args.profile,
+        record: args.record === true,
+        reason: args.reason,
+        actor: args.actor,
+      }));
+    } else if (args.action === 'resume') {
+      payload = sessionKernel.resume(pocketDir, Object.assign({}, common, {
+        profile: args.profile,
+        record: args.record === true,
+        actor: args.actor,
+      }));
+    } else if (args.action === 'continuity') {
+      payload = sessionKernel.continuityCheck(pocketDir, Object.assign({}, common, {
+        profile: args.profile,
+        answers: args.answers,
+        modelName: args.modelName,
+        adapter: args.adapter,
+        callId: args.callId,
+        issuedAt: args.issuedAt,
+        issuer: args.issuer,
+        record: args.record === true,
+      }));
+    } else if (args.action === 'verify') {
+      payload = sessionKernel.verify(pocketDir, common);
+    } else if (args.action === 'preflight') {
+      payload = sessionKernel.preflight(pocketDir, common);
+    } else if (args.action === 'epistemic') {
+      payload = sessionKernel.epistemic(pocketDir, Object.assign({}, common, {
+        at: args.at,
+        subject: args.subject,
+      }));
+    } else {
+      throw new Error('unknown action ' + args.action);
+    }
+    return {
+      content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }],
+      structuredContent: payload,
+      isError: payload.ok === false,
+    };
+  } catch (error) {
+    return {
+      content: [{ type: 'text', text: '❌ Error: ' + (error.code ? '[' + error.code + '] ' : '') + error.message }],
+      structuredContent: { ok: false, code: error.code || 'SESSION_ERROR', error: error.message },
       isError: true,
     };
   }
@@ -3358,6 +3470,7 @@ function toolHandoff(args = {}) {
   const pocketDir = getPocketDir();
   const maxTokens = Number(args.maxTokens);
   const result = generateHandoff(pocketDir, {
+    format: args.format,
     maxTokens: Number.isFinite(maxTokens) && maxTokens > 0 ? maxTokens : undefined,
   });
 

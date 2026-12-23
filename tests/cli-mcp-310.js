@@ -15,12 +15,13 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { spawnSync } = require('child_process');
-const { assert, test, makeLinkedPocket, tmpProject, ROOT } = require('./harness');
+const { assert, test, makePocket, makeLinkedPocket, tmpProject, ROOT } = require('./harness');
 const { bootstrap } = require(path.join(ROOT, 'lib', 'bootstrap'));
 
 const CLI = path.join(ROOT, 'bin', 'context-pocket.js');
 const MCP = path.join(ROOT, 'mcp-server.js');
 const YUAN_CLI = path.join(ROOT, 'lang', 'bin', 'context-pocket-yuan.js');
+const YUAN_MCP = path.join(ROOT, 'lang', 'mcp-server-yuan.js');
 
 function runCli(args, cwd) {
   const result = spawnSync(process.execPath, [CLI].concat(args), { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
@@ -32,13 +33,13 @@ function parseJson(result) {
   return JSON.parse(line);
 }
 
-function callMcp(cwd, name, args) {
+function callMcp(cwd, name, args, server = MCP) {
   const input = [
     JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'tests', version: '0' } } }),
     JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }),
     JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name, arguments: args } }),
   ].join('\n') + '\n';
-  const result = spawnSync(process.execPath, [MCP], { cwd, encoding: 'utf8', input, maxBuffer: 64 * 1024 * 1024, timeout: 120000 });
+  const result = spawnSync(process.execPath, [server], { cwd, encoding: 'utf8', input, maxBuffer: 64 * 1024 * 1024, timeout: 120000 });
   const lines = String(result.stdout || '').trim().split('\n').filter(Boolean);
   const reply = lines.map((line) => { try { return JSON.parse(line); } catch (e) { return null; } }).filter((m) => m && m.id === 2)[0];
   assert.ok(reply, 'MCP must answer tools/call id=2; stderr=' + String(result.stderr || '').slice(0, 400));
@@ -333,6 +334,37 @@ test('3.10 what-changed attributes capsule, lifecycle and document differences w
   assert.strictEqual(docWc.unexplained.length, 1);
   assert.strictEqual(docWc.unexplained[0].path, 'mystery');
 
+  const frameA = path.join(projectDir, 'frame-a.json');
+  const frameB = path.join(projectDir, 'frame-b.json');
+  fs.writeFileSync(frameA, JSON.stringify({
+    schema: 'context-frame/v1',
+    pages: [{ pageId: 'pg-one', contentHash: 'sha256:one', tokens: 10 }],
+    obligations: [],
+    exposed: { anchors: ['state:next#1'] },
+  }), 'utf8');
+  fs.writeFileSync(frameB, JSON.stringify({
+    schema: 'context-frame/v1',
+    pages: [
+      { pageId: 'pg-one', contentHash: 'sha256:two', tokens: 12 },
+      { pageId: 'pg-two', contentHash: 'sha256:three', tokens: 4 },
+    ],
+    obligations: [],
+    exposed: { anchors: ['state:next#1', 'state:next#2'] },
+  }), 'utf8');
+  const frameWc = parseJson(runCli([
+    'graph', 'what-changed', '--before', frameA, '--after', frameB, '--json', '--dir', projectDir,
+  ], projectDir));
+  assert.strictEqual(frameWc.kind, 'frame');
+  assert.ok(frameWc.changes.some((entry) => entry.path === 'pages.pg-two' && entry.change === 'added'));
+  assert.ok(frameWc.changes.some((entry) => entry.path === 'exposed.anchors[1]'));
+  const frameMcp = callMcp(projectDir, 'context_pocket_graph', {
+    action: 'what-changed',
+    whatChangedBefore: JSON.parse(fs.readFileSync(frameA, 'utf8')),
+    whatChangedAfter: JSON.parse(fs.readFileSync(frameB, 'utf8')),
+  });
+  assert.strictEqual(frameMcp.isError, false);
+  assert.strictEqual(frameMcp.payload.kind, 'frame');
+
   const usage = runCli(['graph', 'what-changed', '--json', '--dir', projectDir], projectDir);
   assert.strictEqual(usage.code, 1);
   assert.strictEqual(parseJson(usage).code, 'USAGE');
@@ -460,4 +492,141 @@ test('3.10 yuan: audit --drift/--conflicts and scenario --workspace stay domain-
     assert.strictEqual(entry.result.branches[0].diff.schema, 'capsule-diff/v1');
     assert.strictEqual(entry.result.branches[0].diff.removed.length, 0);
   }
+});
+
+test('4.0 m2: session checkpoint/resume is available in Quan CLI, MCP and Yuan MCP', () => {
+  const { projectDir, pocketDir } = makePocket('session-cli-mcp');
+  const goal = 'Check task continuity across a resume';
+  const logPath = path.join(pocketDir, 'log.md');
+  const originalLog = fs.readFileSync(logPath, 'utf8');
+
+  const preview = runCli([
+    'session', 'checkpoint', '--goal', goal, '--next-action', 'Continue from the recorded next action',
+    '--json', '--dir', projectDir,
+  ], projectDir);
+  assert.strictEqual(preview.code, 0, preview.stderr);
+  assert.strictEqual(parseJson(preview).wouldOpenTask, true);
+  assert.strictEqual(fs.readFileSync(logPath, 'utf8'), originalLog, 'checkpoint preview must not write');
+
+  const checkpointRun = runCli([
+    'session', 'checkpoint', '--goal', goal, '--next-action', 'Continue from the recorded next action',
+    '--record', '--json', '--dir', projectDir,
+  ], projectDir);
+  assert.strictEqual(checkpointRun.code, 0, checkpointRun.stderr);
+  const checkpoint = parseJson(checkpointRun);
+  assert.strictEqual(checkpoint.recorded, true);
+
+  const resumeRun = runCli([
+    'session', 'resume', '--task-id', checkpoint.taskId, '--json', '--dir', projectDir,
+  ], projectDir);
+  assert.strictEqual(resumeRun.code, 0, resumeRun.stderr);
+  const resumed = parseJson(resumeRun);
+  assert.strictEqual(resumed.frame.taskId, checkpoint.taskId);
+  assert.strictEqual(resumed.taskState.lifecycle.state, 'checkpointed');
+
+  const verify = callMcp(projectDir, 'context_pocket_session', {
+    action: 'verify',
+    taskId: checkpoint.taskId,
+  });
+  assert.strictEqual(verify.isError, false);
+  assert.strictEqual(verify.payload.ok, true);
+
+  const recordedResume = parseJson(runCli([
+    'session', 'resume', '--task-id', checkpoint.taskId, '--record', '--json', '--dir', projectDir,
+  ], projectDir));
+  const epistemicArgs = {
+    taskId: checkpoint.taskId,
+    at: 'T' + recordedResume.resumeEvent.tId,
+    subject: 'state:next#1',
+  };
+  const epistemicCli = runCli([
+    'session', 'epistemic', '--task-id', epistemicArgs.taskId,
+    '--at', epistemicArgs.at, '--subject', epistemicArgs.subject, '--json', '--dir', projectDir,
+  ], projectDir);
+  assert.strictEqual(epistemicCli.code, 0, epistemicCli.stderr + epistemicCli.stdout);
+  const epistemicResult = parseJson(epistemicCli);
+  assert.strictEqual(epistemicResult.status, 'known@t', JSON.stringify(epistemicResult));
+  const epistemicMcp = callMcp(projectDir, 'context_pocket_session', Object.assign({
+    action: 'epistemic',
+  }, epistemicArgs));
+  assert.strictEqual(epistemicMcp.isError, false);
+  assert.strictEqual(epistemicMcp.payload.status, 'known@t');
+  const preflightCli = runCli([
+    'session', 'preflight', '--task-id', checkpoint.taskId, '--json', '--dir', projectDir,
+  ], projectDir);
+  assert.strictEqual(preflightCli.code, 1);
+  assert.strictEqual(parseJson(preflightCli).status, 'blocked');
+  const preflightMcp = callMcp(projectDir, 'context_pocket_session', {
+    action: 'preflight',
+    taskId: checkpoint.taskId,
+  });
+  assert.strictEqual(preflightMcp.isError, true);
+  assert.strictEqual(preflightMcp.payload.status, 'blocked');
+
+  const workspace = tmpProject('session-yuan-mcp');
+  const api = makeYuanPocket(workspace, 'api');
+  const runYuan = (args) => {
+    const result = spawnSync(process.execPath, [YUAN_CLI].concat(args), {
+      cwd: workspace,
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+    });
+    return { code: result.status, stdout: result.stdout || '', stderr: result.stderr || '' };
+  };
+  parseJson(runYuan(['workspace', 'init', '--name', 'session-ws', '--json']));
+  parseJson(runYuan(['workspace', 'add', 'api', api.projectDir, '--json']));
+  const yuanCliRun = runYuan([
+    'pocket', 'api', 'session', 'checkpoint',
+    '--goal', 'Checkpoint from Yuan CLI',
+    '--record', '--json',
+  ]);
+  assert.strictEqual(yuanCliRun.code, 0, yuanCliRun.stderr);
+  const yuanCheckpoint = parseJson(yuanCliRun);
+  assert.strictEqual(yuanCheckpoint.recorded, true);
+  const yuanResumeRun = runYuan([
+    'pocket', 'api', 'session', 'resume', '--task-id', yuanCheckpoint.taskId, '--record', '--json',
+  ]);
+  assert.strictEqual(yuanResumeRun.code, 0, yuanResumeRun.stderr);
+  const yuanResume = parseJson(yuanResumeRun);
+  const yuanEpistemicRun = runYuan([
+    'pocket', 'api', 'session', 'epistemic',
+    '--task-id', yuanCheckpoint.taskId,
+    '--at', 'T' + yuanResume.resumeEvent.tId,
+    '--subject', 'state:next#1',
+    '--json',
+  ]);
+  assert.strictEqual(yuanEpistemicRun.code, 0, yuanEpistemicRun.stderr);
+  const yuanEpistemic = parseJson(yuanEpistemicRun);
+  assert.strictEqual(yuanEpistemic.status, 'known@t', JSON.stringify(yuanEpistemic));
+  const yuan = callMcp(workspace, 'context_pocket_session', {
+    action: 'checkpoint',
+    pocket: 'api',
+    goal: 'Checkpoint from Yuan MCP',
+    record: true,
+  }, YUAN_MCP);
+  assert.strictEqual(yuan.isError, false);
+  assert.strictEqual(yuan.payload.recorded, true);
+  const yuanPreflight = callMcp(workspace, 'context_pocket_session', {
+    action: 'preflight',
+    pocket: 'api',
+    taskId: yuan.payload.taskId,
+  }, YUAN_MCP);
+  assert.strictEqual(yuanPreflight.isError, true);
+  assert.strictEqual(yuanPreflight.payload.status, 'blocked');
+  const yuanMcpResume = callMcp(workspace, 'context_pocket_session', {
+    action: 'resume',
+    pocket: 'api',
+    taskId: yuan.payload.taskId,
+    record: true,
+  }, YUAN_MCP);
+  assert.strictEqual(yuanMcpResume.isError, false);
+  const yuanMcpEpistemic = callMcp(workspace, 'context_pocket_session', {
+    action: 'epistemic',
+    pocket: 'api',
+    taskId: yuan.payload.taskId,
+    at: 'T' + yuanMcpResume.payload.resumeEvent.tId,
+    subject: 'state:next#1',
+  }, YUAN_MCP);
+  assert.strictEqual(yuanMcpEpistemic.isError, false);
+  assert.strictEqual(yuanMcpEpistemic.payload.status, 'known@t');
 });

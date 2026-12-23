@@ -35,8 +35,8 @@ AI 会话会遗忘，项目记忆不该属于某个聊天供应商、账号或�
 | 版本 | 包名 / 命令 | 面向场景 | 能力范围 |
 |---|---|---|---|
 | **xi 溪** | `context-pocket-xi` | 小项目、个人轻量记忆 | 5 个核心文件；11 条 CLI 命令和 MCP 工具；不写派生缓存 |
-| **quan 泉** | `context-pocket-quan` | 通用项目记忆、跨会话协作 | 10 个核心文件；37 条 CLI 命令和 MCP 工具；索引、关系图、复核、任务上下文、工作契约、影响分析、场景分析、项目规则检查与记忆诊断 |
-| **yuan 渊** | `context-pocket-yuan` | 多口袋仓库与长期攻坚 | 12 个命令组、48 个 MCP 工具；完整 Quan 口袋级命令集，加工作区、repo map 与跨口袋能力 |
+| **quan 泉** | `context-pocket-quan` | 通用项目记忆、跨会话协作 | 10 个核心文件；39 条 CLI 命令和 MCP 工具；索引、关系图、复核、任务上下文、连续性会话、工作契约、影响分析、场景分析、项目规则检查与记忆诊断 |
+| **yuan 渊** | `context-pocket-yuan` | 多口袋仓库与长期攻坚 | 14 条 CLI 命令、52 个 MCP 工具；完整 Quan 口袋级命令集，加工作区、repo map 与跨口袋能力 |
 | **hai 海** | `context-pocket-hai` | 团队协作 | 规划中；尚无可安装命令或工具 |
 
 **Yuan 包含 Quan，并在此基础上扩展多口袋工作区。** quan 提供完整的单口袋命令集：预算化上下文编译（`pack`）、开工前预检与 Context Contract、语义检索、影响和场景分析、项目规则检查与记忆诊断。Yuan 通过 `pocket <name> <Quan command>` 将全部 Quan 命令限定到指定口袋，并增加多口袋工作区、repo map 与跨口袋操作。xi 仍保持最小接口：5 个核心文件、11 条命令、零缓存、只读查询。
@@ -104,7 +104,7 @@ MCP 客户端使用 stdio server：
 
 - [格式规范](docs/format-spec.md) — 口袋格式 v2：T-block 编号、WHEN 形状、SESSION 重建、CP-EVENT 身份、附件与知识层。
 - [迁移指南](docs/MIGRATION.md) — 版本体系、数据格式兼容性与迁移步骤。
-- [兼容性说明](docs/COMPATIBILITY.md) — 版本兼容矩阵与 Yuan 12 命令组 ↔ 48 MCP 工具映射。
+- [兼容性说明](docs/COMPATIBILITY.md) — 版本兼容矩阵与 Yuan 14 条命令 ↔ 52 个 MCP 工具映射。
 - [接手剧本](docs/handoff-scenario.md) — 跨会话 / 跨 Agent 记忆的可复现接手场景（场景说明，非 benchmark）。
 
 **路线、决策与测量**
@@ -187,7 +187,7 @@ flowchart TD
 
 - **可放心删除并重建：** BM25 索引、legacy links 缓存、`ContextPocket/assets/graph/` 与生成的 `.ctxpack.md` 回执；删除只损失一次从 Markdown 重建的时间。
 - **不要手改：** 投影产物本身，以及 `lib/`、`lang/lib/` 下的同步副本（由 `scripts/sync-core.js` 生成）；要改请改 `shared/` 后重新跑同步。
-- **三个版本共用一套内核：** quan（根目录；37 命令 / 37 MCP 工具；图内核主线）、yuan（`lang/`；12 命令组 / 48 工具；多口袋工作区与 repo map）、xi（`lite/`；11 命令 / 11 工具；零磁盘缓存的独立派生）。
+- **三个版本共用一套内核：** quan（根目录；39 命令 / 39 MCP 工具；图内核主线）、yuan（`lang/`；14 命令 / 52 工具；多口袋工作区与 repo map）、xi（`lite/`；11 命令 / 11 工具；零磁盘缓存的独立派生）。
 
 ### 节点图模型
 
@@ -241,15 +241,16 @@ flowchart TD
 | `context-pocket-quan status ` | 查看口袋状态摘要 |
 | `context-pocket-quan recall ` / `context-pocket-quan diff ` | 回看轮次或比较两轮变化 |
 | `context-pocket-quan search ` / `context-pocket-quan pack ` / `context-pocket-quan why ` | 搜证据、编译任务上下文或追溯文件 |
-| `context-pocket-quan preflight ` | 开工前门禁：工作树 + 质量 + 上下文契约 |
+| `context-pocket-quan preflight ` | 开工前门禁：工作树 + 质量 + 上下文契约 + 当前会话 |
 | `context-pocket-quan contract verify ` | 校验 `.ctxpack.md` 内嵌回执是否仍然成立 |
 | `context-pocket-quan frame ` | 查看上下文编译器帧：list / show / verify / audit / certify |
+| `context-pocket-quan session ` | 检查点、恢复、验证任务连续性会话并查询历史暴露 |
 | `context-pocket-quan graph ` / `context-pocket-quan intent ` / `context-pocket-quan check-conflicts ` | 查询 node-graph/v4 图、登记本地写入意图或检查潜在冲突 |
 | `context-pocket-quan policy ` / `context-pocket-quan scenario ` / `context-pocket-quan memory-diagnostics ` | 检查项目规则、比较隔离场景或诊断记忆问题 |
 | `context-pocket-quan log append ` / `context-pocket-quan log amend ` | 记录轮次或补充缺失小节 |
 | `context-pocket-quan absolute add ` / `context-pocket-quan req add ` / `context-pocket-quan decision add ` | 记录红线、需求或决策 |
 | `context-pocket-quan state update ` / `context-pocket-quan preferences update ` / `context-pocket-quan code-map update ` | 更新当前状态、偏好或代码地图 |
-| `context-pocket-quan handoff ` / `context-pocket-quan index ` | 生成交接或刷新检索数据 |
+| `context-pocket-quan handoff ` / `context-pocket-quan index ` | 生成交接（`--format v2` 可选加入会话指针）或刷新检索数据 |
 | `context-pocket-quan distill ` / `context-pocket-quan import ` / `context-pocket-quan merge ` | 提出知识、导入记录或合并口袋 |
 | `context-pocket-quan hub ` / `context-pocket-quan archive ` / `context-pocket-quan repair ` / `context-pocket-quan migrate ` | 管理项目登记、历史与口袋格式 |
 

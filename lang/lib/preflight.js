@@ -10,9 +10,13 @@
  * 这里只建一次快照，其余全部注入。
  */
 
+const fs = require('fs');
+const path = require('path');
 const { createSnapshot } = require('./memory-snapshot');
 const { checkMemoryQuality } = require('./memory-quality');
 const { buildContract } = require('./context-pack');
+const taskState = require('./task-state');
+const sessionKernel = require('./session-kernel');
 
 const PREFLIGHT_SCHEMA = 'context-preflight/v1';
 
@@ -35,7 +39,36 @@ function buildPreflight(pocketDir, task, options = {}) {
       : options.backgroundProvider,
   }));
 
-  return {
+  const sessionDir = sessionKernel.sessionsDir(pocketDir);
+  let session = null;
+  if (fs.existsSync(sessionDir)
+    && fs.readdirSync(sessionDir).some((name) => name.endsWith('.ctxsession.md'))) {
+    let state;
+    try {
+      state = taskState.deriveTaskState(pocketDir, null, {
+        projectDir: options.projectDir,
+        snapshot,
+      });
+    } catch (error) {
+      if (!error || error.code !== 'TASK_NOT_FOUND') throw error;
+    }
+    if (state) {
+      const capsulePath = path.join(sessionDir, state.taskId + '.ctxsession.md');
+      if (fs.existsSync(capsulePath)) {
+        session = sessionKernel.preflight(pocketDir, {
+          projectDir: options.projectDir,
+          taskId: state.taskId,
+          snapshot,
+        });
+      }
+    }
+  }
+  const severity = { GO: 0, ASK: 1, STOP: 2 };
+  const verdicts = [contract.verdict];
+  if (session) verdicts.push(session.verdict);
+  const verdict = verdicts.sort((a, b) => severity[b] - severity[a])[0];
+  const reasonCodes = [...new Set(contract.reasonCodes.concat(session ? session.reasonCodes : []))];
+  const report = {
     schema: PREFLIGHT_SCHEMA,
     task: typeof task === 'string' && task.trim() ? task.trim() : null,
     snapshotId: snapshot.snapshotId,
@@ -43,9 +76,11 @@ function buildPreflight(pocketDir, task, options = {}) {
     quality,
     contract,
     // 一句话判定：preflight 的消费方（Agent / CI）先看这个，再看细节。
-    verdict: contract.verdict,
-    reasonCodes: contract.reasonCodes,
+    verdict,
+    reasonCodes,
   };
+  if (session) report.session = session;
+  return report;
 }
 
 module.exports = { buildPreflight, PREFLIGHT_SCHEMA };

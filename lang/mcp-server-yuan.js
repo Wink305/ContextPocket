@@ -315,6 +315,46 @@ const TOOLS = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'context_pocket_session',
+    description: TOOL_DESCRIPTIONS.context_pocket_session,
+    inputSchema: {
+      type: 'object',
+      required: ['action'],
+      properties: {
+        action: { type: 'string', enum: ['checkpoint', 'resume', 'continuity', 'verify', 'epistemic', 'preflight'] },
+        pocket: { type: 'string', description: 'Target pocket name (required unless the workspace has one)' },
+        taskId: { type: 'string', description: 'Task id (task_<12 hex>)' },
+        from: { type: 'string', description: 'Task id or .ctxsession.md path' },
+        at: { type: 'string', description: 'T-block number for action=epistemic' },
+        subject: { type: 'string', description: 'Anchor or subject identifier for action=epistemic' },
+        goal: { type: 'string', description: 'Goal for a new task (checkpoint)' },
+        profile: { type: 'string', description: 'model-profile/v1 JSON path or "default"' },
+        record: { type: 'boolean', description: 'Explicitly append a task event or persist derived artifacts' },
+        reason: { type: 'string', description: 'Checkpoint reason' },
+        actor: { type: 'string', description: 'Explicit event actor' },
+        answers: {
+          type: 'array',
+          items: {
+            type: 'object',
+            required: ['questionId', 'text', 'citedAnchors'],
+            properties: {
+              questionId: { type: 'string' },
+              text: { type: 'string' },
+              citedAnchors: { type: 'array', items: { type: 'string' } },
+            },
+            additionalProperties: false,
+          },
+        },
+        model: { type: 'string' },
+        adapter: { type: 'string', enum: ['stub', 'mcp', 'cli'] },
+        callId: { type: 'string' },
+        issuedAt: { type: 'string' },
+        issuer: { type: 'string' },
+      },
+      additionalProperties: false,
+    },
+  },
 ];
 
 function workspaceRoot(args, mustExist = true) {
@@ -629,10 +669,59 @@ function toolFrame(args) {
   };
 }
 
+function toolSession(args) {
+  const root = workspaceRoot(args);
+  const manifest = readManifest(root);
+  const requested = String(args.pocket || '').trim();
+  let pocket = requested;
+  if (pocket) {
+    if (!manifest.pockets.some((entry) => entry.name === pocket)) {
+      throw new Error('Pocket not found in workspace: ' + pocket);
+    }
+  } else if (manifest.pockets.length === 1) {
+    pocket = manifest.pockets[0].name;
+  } else {
+    throw new Error('session needs pocket (workspace has '
+      + manifest.pockets.length + ' pockets: '
+      + manifest.pockets.map((entry) => entry.name).join(', ') + ')');
+  }
+  const optionValues = {
+    taskId: args.taskId,
+    from: args.from,
+    at: args.at,
+    subject: args.subject,
+    goal: args.goal,
+    profile: args.profile,
+    record: args.record,
+    reason: args.reason,
+    actor: args.actor,
+    answers: args.answers === undefined ? undefined : JSON.stringify(args.answers),
+    model: args.model,
+    adapter: args.adapter,
+    callId: args.callId,
+    issuedAt: args.issuedAt,
+    issuer: args.issuer,
+  };
+  const result = runQuanTool(root, 'context_pocket_pocket_session', {
+    pocket,
+    positionals: [args.action],
+    options: optionValues,
+  });
+  const text = (result.stdout || '') + (result.stderr || '');
+  let payload;
+  try { payload = JSON.parse(String(result.stdout || '').trim()); } catch (e) { payload = null; }
+  return {
+    content: [{ type: 'text', text: text.trim() || JSON.stringify({ ok: result.code === 0 }) }],
+    structuredContent: payload,
+    isError: result.code !== 0,
+  };
+}
+
 function callTool(name, args) {
   try {
     let result;
     if (name === 'context_pocket_frame') return toolFrame(args || {});
+    if (name === 'context_pocket_session') return toolSession(args || {});
     if (name.indexOf('context_pocket_pocket_') === 0) {
       result = runQuanTool(workspaceRoot(args || {}), name, args || {});
       const text = (result.stdout || '') + (result.stderr || '');

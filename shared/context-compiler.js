@@ -11,6 +11,7 @@
 const path = require('path');
 const crypto = require('crypto');
 const { canonicalJson, createSnapshot } = require('./memory-snapshot');
+const { TASK_ID_RE } = require('./event-id');
 const { estimateTokens } = require('./budget');
 const merkle = require('./merkle');
 const { loadProfile, profileDigest } = require('./model-profile');
@@ -20,6 +21,7 @@ const layoutMod = require('./context-layout');
 const intentMod = require('./context-intent');
 const linkMod = require('./context-link');
 const cacheMod = require('./context-cache');
+const { deriveControlQuestions } = require('./continuity');
 
 const CIR_SCHEMA = 'cir/v1';
 const TASK_KINDS = ['fix', 'implement', 'research', 'review', 'test', 'docs', 'other'];
@@ -451,6 +453,68 @@ function buildPages(pocketDir, snapshot, obligations, coverResult, obligationNod
   };
 }
 
+function addTaskControlPages(pocketDir, taskState, builtPages, effectiveTokens) {
+  const questions = deriveControlQuestions(taskState);
+  if (questions.length === 0) return;
+  const used = builtPages.pages.reduce((sum, page) => sum + page.tokens, 0);
+  let remaining = effectiveTokens - used;
+  const added = [];
+  const omissions = [];
+  let pinnedTokens = 0;
+  let pinnedQuestionOverBudget = false;
+  for (const question of questions) {
+    const pinned = question.kind === 'hard-constraint' || question.kind === 'open-question';
+    const slot = pinned ? 'pinned_head' : 'dynamic_tail';
+    const content = canonicalJson({
+      id: question.id,
+      kind: question.kind,
+      text: question.text,
+      sourceAnchors: question.sourceAnchors,
+      expectedAnchors: question.expectedAnchors,
+      minCitations: question.minCitations,
+    });
+    const tokens = estimateTokens(content);
+    if (pinned && remaining < tokens) {
+      pinnedTokens += tokens;
+      pinnedQuestionOverBudget = true;
+      omissions.push({ ref: 'task-question:' + question.id, reason: 'budget', tokens });
+      continue;
+    }
+    if (!pinned && remaining < tokens) {
+      omissions.push({ ref: 'task-question:' + question.id, reason: 'budget', tokens });
+      continue;
+    }
+    added.push({
+      pageId: pageId('session', question.id),
+      kind: pinned ? 'pinned' : 'dynamic',
+      slot,
+      anchor: {
+        pocket: path.basename(pocketDir),
+        file: 'log.md',
+        block: 'task:' + taskState.taskId,
+      },
+      contentHash: sha256(content),
+      tokens,
+      truncated: false,
+      obligationIds: [],
+      source: 'task-state/' + taskState.taskId,
+    });
+    remaining -= tokens;
+    if (pinned) pinnedTokens += tokens;
+    builtPages.exposedAnchors.push(...question.sourceAnchors, ...question.expectedAnchors);
+  }
+  const slotOrder = new Map(SLOT_ORDER.map((slot, index) => [slot, index]));
+  builtPages.pages = builtPages.pages.concat(added).sort((a, b) =>
+    (slotOrder.get(a.slot || 'evidence_body') - slotOrder.get(b.slot || 'evidence_body'))
+    || compareStr(a.pageId, b.pageId));
+  builtPages.omissions = builtPages.omissions.concat(omissions);
+  builtPages.exposedAnchors = Array.from(new Set(builtPages.exposedAnchors)).sort(compareStr);
+  builtPages.pinnedTokens += pinnedTokens;
+  if (builtPages.pinnedTokens > effectiveTokens || pinnedQuestionOverBudget) {
+    builtPages.pinnedOverBudget = true;
+  }
+}
+
 function compile(pocketDir, task, options = {}) {
   const goal = normalizeText(task);
   if (!goal) throw compilerError('EMPTY_TASK', 'task is required');
@@ -490,7 +554,19 @@ function compile(pocketDir, task, options = {}) {
   const intentBody = Object.assign({}, intentBuilt.intent);
   const intentDigest = intentBuilt.intentDigest;
   delete intentBody.intentDigest;
-  const taskId = intentBuilt.taskId;
+  const taskId = options.taskId === undefined ? intentBuilt.taskId : options.taskId;
+  if (!TASK_ID_RE.test(String(taskId))) throw compilerError('BAD_TASK_ID', 'taskId must be task_<12 lowercase hex>');
+  const taskProjection = options.taskState || null;
+  if (taskProjection) {
+    const taskStateModule = require('./task-state');
+    const taskErrors = taskStateModule.validateTaskState(taskProjection);
+    if (taskErrors.length > 0) throw compilerError('BAD_TASK_STATE', taskErrors[0].code + ': ' + taskErrors[0].message);
+    if (taskProjection.taskId !== taskId) throw compilerError('TASK_ID_MISMATCH', 'task state and compiled frame must use the same taskId');
+    if (normalizeText(taskProjection.goal.text) !== goal) throw compilerError('TASK_GOAL_MISMATCH', 'compiled task must match the task-state goal');
+    if (taskProjection.snapshot.sourceSnapshotHash !== snapshot.memoryDigest) {
+      throw compilerError('STALE_TASK_STATE', 'task state snapshot differs from the compiler snapshot');
+    }
+  }
   const queryDigest = intentBuilt.queryDigest;
   const graph = snapshot.nodeGraph || { nodes: [], edges: [] };
   const rootInfo = merkle.graphRootOf(graph);
@@ -513,7 +589,7 @@ function compile(pocketDir, task, options = {}) {
     profileDigest: profileInfo.profileDigest,
     backend,
   });
-  const cached = options.cache === true ? cacheMod.readCirCache(pocketDir, cacheKey) : null;
+  const cached = options.cache === true && !taskProjection ? cacheMod.readCirCache(pocketDir, cacheKey) : null;
   let obligations;
   let coverResult;
   let built;
@@ -550,6 +626,16 @@ function compile(pocketDir, task, options = {}) {
     obligations = cover.deriveObligations(pocketDir, snapshot, intentBody, {
       changedFiles: options.changedFiles || (options.intent && options.intent.changedFiles),
     });
+    if (taskProjection) {
+      const byId = new Map(obligations.map((obligation) => [obligation.id, obligation]));
+      for (const pinned of taskProjection.obligations.filter((obligation) => obligation.pinned)) {
+        const obligation = byId.get(pinned.id);
+        if (!obligation) {
+          throw compilerError('TASK_PINNED_MISSING', 'task-state pinned obligation is absent from the compiled snapshot: ' + pinned.id);
+        }
+        obligation.priority = 'P0';
+      }
+    }
     // P2 resolve / P3 link / P4 type
     built = buildCirNodes(pocketDir, snapshot, obligations, options);
     nodes = built.nodes;
@@ -575,7 +661,7 @@ function compile(pocketDir, task, options = {}) {
       discharges,
       diagnostics,
     };
-    if (options.cache === true) {
+    if (options.cache === true && !taskProjection) {
       const nodeIds = {};
       for (const [obId, node] of built.obligationNode.entries()) if (node) nodeIds[obId] = node.id;
       cacheMod.writeCirCache(pocketDir, cacheKey, {
@@ -594,6 +680,7 @@ function compile(pocketDir, task, options = {}) {
   // P6 rank / P7 budget
   const builtPages = buildPages(pocketDir, snapshot, obligations, coverResult, built.obligationNode, nodes,
     profile, effectiveTokens, options);
+  if (taskProjection) addTaskControlPages(pocketDir, taskProjection, builtPages, effectiveTokens);
   const frameObligations = builtPages.obligations;
   const missing = builtPages.missing;
   const coveredRows = [];

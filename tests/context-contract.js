@@ -18,6 +18,8 @@ const {
 } = require(path.join(ROOT, 'lib', 'context-contract'));
 const { createSnapshot } = require(path.join(ROOT, 'lib', 'memory-snapshot'));
 const { buildPreflight } = require(path.join(ROOT, 'lib', 'preflight'));
+const sessionKernel = require(path.join(ROOT, 'lib', 'session-kernel'));
+const taskState = require(path.join(ROOT, 'lib', 'task-state'));
 const { verifyReceiptV2 } = require(path.join(ROOT, 'lib', 'graph-receipt'));
 const writer = require(path.join(ROOT, 'lib', 'writer'));
 
@@ -447,6 +449,103 @@ test('context contract: preflight reports working tree, quality and contract fro
   // 同一快照：三个结论的 snapshotId 必须一致，否则它们描述的不是同一时刻。
   assert.strictEqual(report.quality.snapshotId, report.snapshotId);
   assert.strictEqual(report.contract.snapshotId, report.snapshotId);
+});
+
+test('context contract: preflight folds in current session gates without changing no-session output', () => {
+  const plain = makePocket('contract-preflight-no-session');
+  const plainReport = buildPreflight(plain.pocketDir, 'task', { projectDir: plain.projectDir });
+  assert.strictEqual(plainReport.session, undefined);
+  assert.strictEqual(plainReport.verdict, plainReport.contract.verdict);
+  assert.deepStrictEqual(plainReport.reasonCodes, plainReport.contract.reasonCodes);
+
+  const stale = makePocket('contract-preflight-stale-session');
+  const staleCheckpoint = sessionKernel.checkpoint(stale.pocketDir, {
+    projectDir: stale.projectDir,
+    goal: 'Keep session preflight current',
+    record: true,
+  });
+  fs.appendFileSync(path.join(stale.pocketDir, 'state.md'), '\n\n## Drift\nchanged\n', 'utf8');
+  const staleReport = buildPreflight(stale.pocketDir, 'task', { projectDir: stale.projectDir });
+  assert.strictEqual(staleReport.session.taskId, staleCheckpoint.taskId);
+  assert.strictEqual(staleReport.verdict, 'ASK');
+  assert.ok(staleReport.reasonCodes.includes('SESSION_STALE'));
+
+  const pinned = makePocket('contract-preflight-pinned-session');
+  const pinnedCheckpoint = sessionKernel.checkpoint(pinned.pocketDir, {
+    projectDir: pinned.projectDir,
+    goal: 'Keep pinned obligations stable',
+    record: true,
+  });
+  writer.addAbsoluteEntry(pinned.pocketDir, {
+    text: 'Never expose customer credentials.',
+    gist: 'Protect credentials',
+  });
+  const pinnedReport = buildPreflight(pinned.pocketDir, 'task', { projectDir: pinned.projectDir });
+  assert.strictEqual(pinnedReport.session.taskId, pinnedCheckpoint.taskId);
+  assert.strictEqual(pinnedReport.session.verdict, 'STOP');
+  assert.ok(pinnedReport.reasonCodes.includes('SESSION_PINNED_STALE'));
+
+  const gap = makePocket('contract-preflight-session-gap');
+  const gapTask = taskState.createTask(gap.pocketDir, {
+    goal: 'Require a gap decision',
+    gaps: [{
+      id: 'G1',
+      kind: 'missing-evidence',
+      text: 'Source unavailable.',
+      accepted: false,
+      anchor: 'state:next#2',
+    }],
+  });
+  sessionKernel.checkpoint(gap.pocketDir, {
+    projectDir: gap.projectDir,
+    taskId: gapTask.taskId,
+    record: true,
+  });
+  const gapReport = buildPreflight(gap.pocketDir, 'task', { projectDir: gap.projectDir });
+  assert.strictEqual(gapReport.verdict, 'STOP');
+  assert.ok(gapReport.reasonCodes.includes('SESSION_BLOCKING_GAP'));
+
+  const advisoryGap = makePocket('contract-preflight-session-advisory-gap');
+  const advisoryTask = taskState.createTask(advisoryGap.pocketDir, {
+    goal: 'Ask before proceeding with a nonblocking gap',
+    gaps: [{
+      id: 'G2',
+      kind: 'missing-evidence',
+      text: 'Optional source unavailable.',
+      accepted: false,
+      blocking: false,
+      anchor: 'state:next#2',
+    }],
+  });
+  sessionKernel.checkpoint(advisoryGap.pocketDir, {
+    projectDir: advisoryGap.projectDir,
+    taskId: advisoryTask.taskId,
+    record: true,
+  });
+  const advisoryReport = buildPreflight(advisoryGap.pocketDir, 'task', {
+    projectDir: advisoryGap.projectDir,
+  });
+  assert.strictEqual(advisoryReport.verdict, 'ASK');
+  assert.ok(advisoryReport.reasonCodes.includes('SESSION_NONBLOCKING_GAP'));
+
+  const question = makePocket('contract-preflight-session-question');
+  const questionTask = taskState.createTask(question.pocketDir, {
+    goal: 'Require a control answer',
+    openQuestions: [{
+      id: 'Q1',
+      blocking: true,
+      text: 'Which path is approved?',
+      anchor: 'state:next#2',
+    }],
+  });
+  sessionKernel.checkpoint(question.pocketDir, {
+    projectDir: question.projectDir,
+    taskId: questionTask.taskId,
+    record: true,
+  });
+  const questionReport = buildPreflight(question.pocketDir, 'task', { projectDir: question.projectDir });
+  assert.strictEqual(questionReport.verdict, 'ASK');
+  assert.ok(questionReport.reasonCodes.includes('SESSION_CONTROL_QUESTIONS'));
 });
 
 test('context contract: v2 pocket stays readable and contract-compatible', () => {

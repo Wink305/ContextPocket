@@ -27,6 +27,8 @@ const crypto = require('crypto');
 
 const EVENT_ID_PREFIX = 'evt_';
 const EVENT_ID_RE = /^evt_[0-9a-f]{32}$/;
+const TASK_ID_RE = /^task_[0-9a-f]{12}$/;
+const TASK_KINDS = ['task-open', 'checkpoint', 'resume', 'block', 'gap-accept', 'abandon'];
 
 /**
  * 结构行本体。
@@ -34,6 +36,7 @@ const EVENT_ID_RE = /^evt_[0-9a-f]{32}$/;
  * eventId → parent → at，写出时稳定。
  */
 const CP_EVENT_RE = /^---\s*CP-EVENT:\s*(.+?)\s*---\s*$/;
+const CP_TASK_RE = /^---\s*CP-TASK:\s*(.+?)\s*---\s*$/;
 
 const IDENTITY_EXPLICIT = 'explicit';
 const IDENTITY_LEGACY = 'legacy-derived';
@@ -109,6 +112,54 @@ function eventLine(meta) {
   if (isValidEventId(data.parentEventId)) parts.push('parent: ' + data.parentEventId);
   if (data.at) parts.push('at: ' + data.at);
   return '--- ' + parts.join(' | ') + ' ---';
+}
+
+/**
+ * Encode task-event data in a forward-compatible structural line. Older parsers
+ * ignore the line; newer readers treat it as metadata attached to its T-block.
+ */
+function taskEventLine(meta) {
+  const data = meta || {};
+  if (typeof data.taskId !== 'string' || !TASK_ID_RE.test(data.taskId)) {
+    throw new TypeError('CP-TASK requires a task_<12hex> taskId');
+  }
+  if (TASK_KINDS.indexOf(data.kind) === -1) {
+    throw new TypeError('CP-TASK kind is invalid');
+  }
+  const payload = data.data === undefined ? {} : data.data;
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    throw new TypeError('CP-TASK data must be an object');
+  }
+  const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  return '--- CP-TASK: ' + data.taskId + ' | kind: ' + data.kind + ' | data: ' + encoded + ' ---';
+}
+
+/**
+ * Parse a CP-TASK line. Malformed or unknown events are ignored, matching the
+ * CP-EVENT forward-compatibility rule.
+ */
+function parseTaskEventLine(line) {
+  const match = CP_TASK_RE.exec(String(line || ''));
+  if (!match) return null;
+  const chunks = match[1].split('|');
+  const taskId = chunks.shift().trim();
+  if (!TASK_ID_RE.test(taskId)) return null;
+  const fields = {};
+  for (const chunk of chunks) {
+    const idx = chunk.indexOf(':');
+    if (idx === -1) continue;
+    const key = chunk.slice(0, idx).trim().toLowerCase();
+    const value = chunk.slice(idx + 1).trim();
+    if (key) fields[key] = value;
+  }
+  if (TASK_KINDS.indexOf(fields.kind) === -1 || typeof fields.data !== 'string') return null;
+  try {
+    const data = JSON.parse(Buffer.from(fields.data, 'base64url').toString('utf8'));
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+    return { taskId, kind: fields.kind, data };
+  } catch (e) {
+    return null;
+  }
 }
 
 /**
@@ -192,6 +243,9 @@ module.exports = {
   EVENT_ID_PREFIX,
   EVENT_ID_RE,
   CP_EVENT_RE,
+  CP_TASK_RE,
+  TASK_ID_RE,
+  TASK_KINDS,
   IDENTITY_EXPLICIT,
   IDENTITY_LEGACY,
   generateEventId,
@@ -200,6 +254,8 @@ module.exports = {
   isoLocal,
   parseEventLine,
   eventLine,
+  taskEventLine,
+  parseTaskEventLine,
   legacyEventIdForBlock,
   applyIdentity,
   findDuplicateEventIds,

@@ -15,6 +15,7 @@ const layoutMod = require(path.join(ROOT, 'shared', 'context-layout'));
 const profileMod = require(path.join(ROOT, 'shared', 'model-profile'));
 const capsuleMod = require(path.join(ROOT, 'shared', 'context-capsule'));
 const { createSnapshot } = require(path.join(ROOT, 'shared', 'memory-snapshot'));
+const { createTask, deriveTaskState } = require(path.join(ROOT, 'shared', 'task-state'));
 const contracts = require('./contracts-40');
 
 function addRedLine(pocketDir, gist, body) {
@@ -83,6 +84,45 @@ test('compiler: GO with covered P0/P1 and contract-valid CIR/frame/certificate/l
   // 确定性：同输入同字节。
   const again = compiler.compile(pocketDir, '修复登录超时', { projectDir });
   assert.strictEqual(JSON.stringify(again), JSON.stringify(result), 'compile must be deterministic');
+});
+
+test('compiler: caller-supplied task identity binds the frame without changing defaults', () => {
+  const { projectDir, pocketDir } = makeCompilerPocket('m1-task-id-binding');
+  const generated = compiler.compile(pocketDir, '修复登录超时', { projectDir });
+  const bound = compiler.compile(pocketDir, '修复登录超时', {
+    projectDir,
+    taskId: 'task_0123456789ab',
+  });
+  assert.notStrictEqual(generated.taskId, 'task_0123456789ab');
+  assert.strictEqual(bound.taskId, 'task_0123456789ab');
+  assert.strictEqual(bound.frame.taskId, 'task_0123456789ab');
+  assert.throws(() => compiler.compile(pocketDir, '修复登录超时', {
+    projectDir,
+    taskId: 'not-a-task',
+  }), { code: 'BAD_TASK_ID' });
+});
+
+test('compiler: task-state pinned obligations remain pinned and force STOP when over budget', () => {
+  const { projectDir, pocketDir } = makeCompilerPocket('m2-compiler-pinned');
+  const opened = createTask(pocketDir, { goal: '修复登录超时' });
+  const state = deriveTaskState(pocketDir, opened.taskId, { projectDir });
+  const expectedPinned = state.obligations.filter((item) => item.pinned).map((item) => item.id);
+  assert.ok(expectedPinned.length > 0, 'fixture should derive at least one pinned obligation');
+
+  const result = compiler.compile(pocketDir, state.goal.text, {
+    projectDir,
+    taskId: opened.taskId,
+    taskState: state,
+    maxTokens: 1,
+  });
+  const framePinned = result.frame.obligations.filter((item) => item.priority === 'P0').map((item) => item.id);
+  assert.deepStrictEqual(framePinned, expectedPinned);
+  assert.strictEqual(result.verdict, 'STOP');
+  assert.strictEqual(result.code, 'HARD_CONSTRAINT_OVER_BUDGET');
+  for (const id of expectedPinned) {
+    const page = result.frame.pages.find((item) => item.obligationIds.includes(id));
+    assert.ok(page && page.kind === 'pinned' && page.truncated === false, id + ' must not be clipped');
+  }
 });
 
 test('compiler: STOP on missing P0 still emits verifiable frame and certificate', () => {

@@ -1370,7 +1370,7 @@ function frameArgs(args) {
   return result;
 }
 
-function framePocketName(root, requested) {
+function pocketNameFor(root, requested, command) {
   const manifest = readManifest(root);
   const name = String(requested || '').trim();
   if (name) {
@@ -1380,7 +1380,7 @@ function framePocketName(root, requested) {
     return name;
   }
   if (manifest.pockets.length === 1) return manifest.pockets[0].name;
-  throw new Error('frame needs --pocket <name> (workspace has '
+  throw new Error(command + ' needs --pocket <name> (workspace has '
     + manifest.pockets.length + ' pockets: '
     + manifest.pockets.map((pocket) => pocket.name).join(', ') + ')');
 }
@@ -1390,9 +1390,22 @@ function cmdPocketFrame(options) {
     ? { dir: options['workspace-dir'] }
     : options;
   const root = workspaceRootFor(workspaceOptions);
-  const pocket = framePocketName(root, options.pocket);
+  const pocket = pocketNameFor(root, options.pocket, 'frame');
   const forwarded = frameArgs(process.argv.slice(3));
   const result = runQuanCli(root, pocket, ['frame'].concat(forwarded));
+  if (result.stdout) process.stdout.write(result.stdout);
+  if (result.stderr) process.stderr.write(result.stderr);
+  if (result.code !== 0) process.exitCode = result.code;
+}
+
+function cmdPocketSession(options) {
+  const workspaceOptions = options['workspace-dir']
+    ? { dir: options['workspace-dir'] }
+    : options;
+  const root = workspaceRootFor(workspaceOptions);
+  const pocket = pocketNameFor(root, options.pocket, 'session');
+  const forwarded = frameArgs(process.argv.slice(3));
+  const result = runQuanCli(root, pocket, ['session'].concat(forwarded));
   if (result.stdout) process.stdout.write(result.stdout);
   if (result.stderr) process.stderr.write(result.stderr);
   if (result.code !== 0) process.exitCode = result.code;
@@ -1428,6 +1441,7 @@ function main() {
       return;
     }
     if (command === 'frame') { cmdPocketFrame(options); return; }
+    if (command === 'session') { cmdPocketSession(options); return; }
     if (command === 'workspace') { cmdWorkspace(options); return; }
     if (command === 'map') { cmdMap(options); return; }
     if (command === 'context') { cmdContext(options); return; }

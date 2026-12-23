@@ -9,14 +9,21 @@ const WRITE = process.argv.includes('--write');
 const MODULES = [
   'bootstrap.js',
   'context-pack.js',
+  'capsule-diff.js',
   'distill.js',
   'formatter.js',
   'hooks.js',
   'importer.js',
   'knowledge.js',
   'preflight.js',
+  'writer.js',
   'semantic-retrieval.js',
+  'continuity.js',
+  'event-id.js',
+  'session-capsule.js',
+  'session-kernel.js',
   'sync.js',
+  'task-state.js',
 ];
 
 const pairs = MODULES.map((file) => ({

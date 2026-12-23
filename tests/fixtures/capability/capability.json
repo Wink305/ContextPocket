@@ -1,5 +1,5 @@
 {
-  "family": "3.8",
+  "family": "4.0 M2",
   "note": "命令名与 MCP 工具名是对外兼容面；summary / description 不计入，措辞变化不该让本文件变红。Yuan 的单口袋能力按 `context_pocket_<x>` → `context_pocket_pocket_<x>` 的命名规则继承 Quan，`yuan.workspaceOnly` 是工作区级工具，不属于 Quan 的能力面。",
   "editions": {
     "quan": {
@@ -36,6 +36,7 @@
         "review",
         "scenario",
         "search <kw>",
+        "session",
         "state update",
         "status",
         "sync",
@@ -76,6 +77,7 @@
         "context_pocket_review",
         "context_pocket_scenario",
         "context_pocket_search",
+        "context_pocket_session",
         "context_pocket_state_update",
         "context_pocket_status",
         "context_pocket_sync",
@@ -126,6 +128,7 @@
         "pocket",
         "recap",
         "review",
+        "session",
         "workspace"
       ],
       "tools": [
@@ -170,6 +173,7 @@
         "context_pocket_pocket_review",
         "context_pocket_pocket_scenario",
         "context_pocket_pocket_search",
+        "context_pocket_pocket_session",
         "context_pocket_pocket_state_update",
         "context_pocket_pocket_status",
         "context_pocket_pocket_sync",
@@ -178,6 +182,7 @@
         "context_pocket_pocket_why",
         "context_pocket_recap",
         "context_pocket_review",
+        "context_pocket_session",
         "context_pocket_workspace"
       ]
     }
@@ -197,6 +202,7 @@
       "context_pocket_merge",
       "context_pocket_recap",
       "context_pocket_review",
+      "context_pocket_session",
       "context_pocket_workspace"
     ]
   }

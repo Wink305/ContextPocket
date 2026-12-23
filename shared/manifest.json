@@ -12,6 +12,10 @@
     "capsule-diff.js",
     "dedupe.js",
     "task-outcome.js",
+    "task-state.js",
+    "continuity.js",
+    "session-capsule.js",
+    "session-kernel.js",
     "invariant-check.js",
     "edition.js",
     "event-id.js",
@@ -124,13 +128,32 @@
       "lib",
       "lang/lib"
     ],
+    "task-state.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "continuity.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "session-capsule.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "session-kernel.js": [
+      "lib",
+      "lang/lib"
+    ],
     "invariant-check.js": [
       "lib",
       "lang/lib"
     ],
     "event-id.js": [
       "lib",
-      "lite/lib",
+      "lang/lib"
+    ],
+    "parser.js": [
+      "lib",
       "lang/lib"
     ],
     "files.js": [

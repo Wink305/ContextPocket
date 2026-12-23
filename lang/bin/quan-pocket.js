@@ -69,7 +69,9 @@ const contextFrame = require('../lib/context-frame');
 const contextCover = require('../lib/context-cover');
 const contextProfile = require('../lib/model-profile');
 const memorySnapshot = require('../lib/memory-snapshot');
-const { buildPreflight } = require('../lib/preflight');const { reviewMemory } = require('../lib/memory-ir');
+const { buildPreflight } = require('../lib/preflight');
+const { reviewMemory } = require('../lib/memory-ir');
+const sessionKernel = require('../lib/session-kernel');
 const { checkMemoryQuality } = require('../lib/memory-quality');
 const { previewChangeSet, applyChangeSet } = require('../lib/memory-changeset');
 const { listChangedFiles, listDiffFiles } = require('../lib/working-tree');
@@ -123,7 +125,7 @@ const {
 //   --gist -weird        → gist 的值是 "-weird"（旧实现把它当新 flag，值丢失）
 //   --key --value        → key 是布尔 true，不会被误喂下一个 flag
 const VALUE_OPTIONS = new Set([
-  'action', 'append-summary', 'approve', 'attachments', 'author', 'basis', 'candidate', 'changeset', 'commits', 'conflicts', 'consequences',
+  'action', 'append-summary', 'approve', 'attachments', 'author', 'basis', 'candidate', 'changeset', 'commits', 'conflicts', 'consequences', 'format',
   'context', 'decision', 'decisions', 'dir', 'drift-last-n', 'f', 'file', 'file-path',
   'expand',   'from', 'gist', 'id', 'impl', 'key', 'keyword', 'keep-last', 'language', 'last-n', 'limit', 'max-chars', 'max-tokens', 'diff-base', 'edition-mode',
   'mode', 'next-step', 'offset', 'options', 'pitfall', 'pitfalls', 'preferences', 'project-type', 'rank', 'recent-keep', 'rollback', 'source', 'claim', 'ttl', 'depth', 'max-nodes', 'max-visited', 'as-of', 'scope', 'contract-a', 'contract-b',
@@ -131,6 +133,8 @@ const VALUE_OPTIONS = new Set([
   'since', 'status', 'summary', 'supersedes', 't', 't-a', 't-b', 't-id', 'tags', 'task', 'text', 'title', 'to', 'truncate', 'type', 'uncertain',
   'until', 'user', 'value', 'when', 'gitignore', 'out', 'hard-budget-ratio',
   'mutate', 'outcome', 'capsule-file', 'baseline', 'max-independent', 'max-paths',
+  'answers', 'call-id', 'goal', 'issuer', 'model', 'reason', 'task-id', 'actor',
+  'adapter', 'issued-at', 'next-action',
   'before', 'after', 'relations', 'backend', 'profile', 'accept-gap', 'level', 'obligation',
 ]);
 
@@ -140,7 +144,7 @@ const BOOL_OPTIONS = new Set([
   'apply-refs', 'apply', 'auto', 'auto-suggest', 'candidates', 'diff', 'drift', 'dry-run', 'force', 'full', 'help', 'h', 'include-archive', 'interactive', 'json', 'list', 'list-only', 'no-conflict-check', 'no-hub', 'no-index', 'semantic',
   'no-diff', 'quiet', 'read', 'rebuild', 'trust', 'check', 'audit', 'verify', 'version', 'v', 'with-context', 'contract', 'capsule',
   'explain', 'propose', 'strict', 'init', 'core', 'workspace',
-  'compile', 'layout', 'layout-plan-only', 'no-cache', 'save',
+  'compile', 'layout', 'layout-plan-only', 'no-cache', 'save', 'record',
 ]);
 
 // 真实存在的两段式命令。只有落在这些组合里的第二个词才当子命令，
@@ -161,6 +165,7 @@ const SUBCOMMANDS_BY_COMMAND = {
   intent: ['open', 'list', 'close'],
   contract: ['verify'],
   frame: ['show', 'list', 'verify', 'audit', 'certify'],
+  session: ['checkpoint', 'resume', 'continuity', 'verify', 'epistemic', 'preflight'],
 };
 
 function isKnownOption(token) {
@@ -1621,6 +1626,88 @@ function cmdFrame(options, sub, positional) {
       return;
     }
     throw new Error('UNKNOWN_SUBCOMMAND: frame ' + sub);
+  } catch (e) {
+    failJson(options, e.message);
+    console.error(colorize('\n  ❌ Error:', 'red') + ' ' + e.message);
+    console.error('');
+    process.exit(1);
+  }
+}
+
+function cmdSession(options, sub, positional) {
+  const pocketDir = ensurePocket(options);
+  const args = positional || [];
+  const first = args[0];
+  const taskId = options['task-id']
+    || (/^task_[0-9a-f]{12}$/.test(String(first || '')) ? first : undefined);
+  const from = options.from || (first && !/^task_[0-9a-f]{12}$/.test(String(first)) ? first : undefined);
+  const profile = resolveProfileOption(options);
+  try {
+    let result;
+    if (sub === 'checkpoint') {
+      const goal = textOption(options, 'goal')
+        || (!taskId && args.length ? args.join(' ') : undefined);
+      const nextAction = textOption(options, 'next-action');
+      result = sessionKernel.checkpoint(pocketDir, {
+        projectDir: getProjectRoot(pocketDir),
+        taskId,
+        goal,
+        profile,
+        record: options.record === true,
+        reason: textOption(options, 'reason'),
+        actor: textOption(options, 'actor'),
+        out: textOption(options, 'out'),
+        nextActions: nextAction ? [{ id: 'N1', text: nextAction, anchor: 'state:next#1' }] : undefined,
+      });
+    } else if (sub === 'resume') {
+      result = sessionKernel.resume(pocketDir, {
+        projectDir: getProjectRoot(pocketDir),
+        taskId,
+        from,
+        profile,
+        record: options.record === true,
+        actor: textOption(options, 'actor'),
+        diff: options.diff === true,
+      });
+    } else if (sub === 'continuity') {
+      result = sessionKernel.continuityCheck(pocketDir, {
+        projectDir: getProjectRoot(pocketDir),
+        taskId,
+        from,
+        profile,
+        answers: textOption(options, 'answers'),
+        modelName: textOption(options, 'model'),
+        adapter: textOption(options, 'adapter'),
+        callId: textOption(options, 'call-id'),
+        issuedAt: textOption(options, 'issued-at'),
+        issuer: textOption(options, 'issuer'),
+        record: options.record === true,
+      });
+    } else if (sub === 'verify') {
+      result = sessionKernel.verify(pocketDir, {
+        projectDir: getProjectRoot(pocketDir),
+        taskId,
+        from,
+      });
+    } else if (sub === 'preflight') {
+      result = sessionKernel.preflight(pocketDir, {
+        projectDir: getProjectRoot(pocketDir),
+        taskId,
+        from,
+      });
+    } else if (sub === 'epistemic') {
+      result = sessionKernel.epistemic(pocketDir, {
+        projectDir: getProjectRoot(pocketDir),
+        taskId,
+        at: textOption(options, 'at'),
+        subject: textOption(options, 'subject'),
+      });
+    } else {
+      throw new Error('UNKNOWN_SUBCOMMAND: session ' + (sub || '(missing action)'));
+    }
+    if (options.json) emitJson(result, result.ok ? 0 : 1);
+    console.log(JSON.stringify(result, null, 2));
+    if (!result.ok) process.exitCode = 1;
   } catch (e) {
     failJson(options, e.message);
     console.error(colorize('\n  ❌ Error:', 'red') + ' ' + e.message);
@@ -3301,7 +3388,16 @@ function cmdHandoff(options) {
     return;
   }
 
+  const format = textOption(options, 'format');
+  if (format && format !== 'v2') {
+    const message = 'handoff --format supports only v2';
+    if (options.json) emitJson({ ok: false, action: 'handoff', code: 'INVALID_HANDOFF_FORMAT', error: message }, 1);
+    console.error(colorize('\n  ❌ Error:', 'red') + ' ' + message + '\n');
+    process.exitCode = 1;
+    return;
+  }
   const result = generateHandoff(pocketDir, {
+    format,
     maxTokens: intOption(options['max-tokens'], undefined),
   });
 
@@ -4850,6 +4946,16 @@ function main() {
       return;
     }
     cmdFrame(args.options, sub, args.positional);
+    return;
+  }
+
+  // session — 显式 checkpoint、只读 resume 与连续性校验
+  if (cmd === 'session') {
+    if (args.options.help || args.options.h) {
+      console.log(commandHelp('session'));
+      return;
+    }
+    cmdSession(args.options, sub, args.positional);
     return;
   }
 

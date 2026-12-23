@@ -24,7 +24,7 @@ const {
 const { SESSION_LINE_RE } = require('./constants');
 const { estimateTokens, applyHandoffBudget } = require('./budget');
 const { WHEN_LINE_RE, parseWhen, parseWhenLine, whenLine, nowStamp, todayDate, formatSupportsWhen } = require('./when');
-const { generateEventId, eventLine, isoLocal } = require('./event-id');
+const { generateEventId, isValidEventId, eventLine, taskEventLine, isoLocal } = require('./event-id');
 
 /**
  * 这个口袋能不能承载 v2+ 的结构行。
@@ -195,7 +195,18 @@ function appendLogBlock(pocketDir, options) {
   // 稳定身份（3.7）：新块一律带 CP-EVENT，T 号从此只是显示序号。
   // 与 WHEN 行同一族语法、同一版本门槛 —— v1 的 pocket 不该出现 v2 的结构行。
   // 身份必须在写入时定下来：事后再补就等于承认"当时没记住身份"。
-  const eventId = structuralLinesAllowed(pocketDir) ? generateEventId() : null;
+  const taskMeta = options.taskMeta || null;
+  if (taskMeta && !structuralLinesAllowed(pocketDir)) {
+    const error = new Error('SESSION_REQUIRES_FORMAT_V2: migrate the pocket before recording task events');
+    error.code = 'SESSION_REQUIRES_FORMAT_V2';
+    throw error;
+  }
+  const eventId = structuralLinesAllowed(pocketDir)
+    ? (options.eventId || generateEventId())
+    : null;
+  if (options.eventId && !isValidEventId(options.eventId)) {
+    throw new TypeError('eventId must be evt_<32 lowercase hex>');
+  }
   if (eventId) {
     blockContent += eventLine({
       eventId,
@@ -203,6 +214,7 @@ function appendLogBlock(pocketDir, options) {
       at: options.eventAt || isoLocal(),
     }) + '\n';
   }
+  if (taskMeta) blockContent += taskEventLine(taskMeta) + '\n';
   blockContent += '\n';
 
   // 各小节按 AMENDABLE_SECTIONS 的规范顺序输出（有内容才加）。
@@ -935,6 +947,9 @@ function parseTreeLines(block, maxDepth = 2, maxEntries = 40) {
 }
 
 function generateHandoff(pocketDir, opts = {}) {
+  if (opts.format !== undefined && opts.format !== 'v2') {
+    throw new Error('handoff format must be v2 when specified');
+  }
   const data = require('./parser').parseAll(pocketDir);
   const handoffPath = require('./handoff-path');
   const today = getTodayStr();
@@ -1103,6 +1118,35 @@ function generateHandoff(pocketDir, opts = {}) {
   content += '- Detail: `recall T<n>` · `search <kw> --expand 2` · `why <file>` · `diff Ta Tb`.\n';
   content += '- ContextPocket is already active — keep recording every turn.\n';
 
+  let session = null;
+  if (opts.format === 'v2') {
+    const taskBlocks = require('./parser').parseLogAll(pocketDir).blocks || [];
+    const latestTaskEvent = taskBlocks.slice().reverse()
+      .find((block) => block.taskMeta && block.taskMeta.taskId);
+    const taskId = latestTaskEvent && latestTaskEvent.taskMeta.taskId;
+    const sessionPath = taskId ? '.contextpocket/sessions/' + taskId + '.ctxsession.md' : null;
+    if (sessionPath && fs.existsSync(path.join(pocketDir, sessionPath))) {
+      session = { taskId, path: sessionPath };
+    }
+    const frontmatter = [
+      '---',
+      'schema: "handoff/v2"',
+      'session: ' + JSON.stringify(session),
+      '---',
+      '',
+    ].join('\n');
+    content = frontmatter + content;
+    if (session) {
+      content = content.replace(
+        '## 0 · Start here (read this, then act)\n',
+        '## 0 · Start here (read this, then act)\n'
+          + '### Continuity Kernel\n'
+          + '- Task: `' + session.taskId + '`\n'
+          + '- Session capsule: [' + session.path + '](' + session.path + ')\n\n'
+      );
+    }
+  }
+
   const lineCount = content.split('\n').length;
   if (lineCount > 80) content += '- (budget note: ' + lineCount + ' lines; per-section caps applied — archive old turns if this keeps growing)\n';
 
@@ -1123,6 +1167,7 @@ function generateHandoff(pocketDir, opts = {}) {
     estimatedTokens: budget ? budget.estimatedTokens : estimateTokens(content),
     trimmed: budget ? budget.trimmed : [],
     overBudget: budget ? budget.overBudget : false,
+    ...(opts.format === 'v2' ? { session } : {}),
   };
 }
 

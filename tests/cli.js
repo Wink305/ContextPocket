@@ -12,6 +12,7 @@ const { assert, test, makePocket, makeLinkedPocket, makeV1Pocket, tmpProject, RO
 
 const CLI = path.join(ROOT, 'bin', 'context-pocket.js');
 const { HELP_COL } = require(path.join(ROOT, 'lib', 'help'));
+const sessionKernel = require(path.join(ROOT, 'lib', 'session-kernel'));
 
 function runCli(args, dir) {
   const argv = [...args];
@@ -622,7 +623,7 @@ test('cli: status --json reports the archive threshold it reads', () => {
 test('cli: help --json lists every command, and the docs list them too', () => {
   const json = parseJsonLine(runCli(['help', '--json']));
   const commands = json.groups.reduce((acc, g) => acc.concat(g.commands.map((c) => c.command)), []);
-  assert.strictEqual(commands.length, 38, 'help 与 main() 分发的命令数必须一致：\n' + commands.join(', '));
+  assert.strictEqual(commands.length, 39, 'help 与 main() 分发的命令数必须一致：\n' + commands.join(', '));
   assert.ok(!commands.some((c) => c === 'help'), 'help 自己不进清单');
 
   // 人类版与 JSON 版由同一张表渲染，两者不能漂移
@@ -1724,6 +1725,27 @@ test('cli: handoff --max-tokens trims only optional sections and reports the bud
   assert.match(trimmed, /🔒 Red lines/, '红线区永不裁');
   assert.ok(!trimmed.includes('### Code Map'), 'Code Map 是最先被裁的可选小节：\n' + trimmed);
   assert.match(trimmed, /token budget: ~\d+ \/ 60 tokens/);
+});
+
+test('cli: handoff v2 is opt-in and rejects unsupported formats', () => {
+  const { projectDir, pocketDir } = makePocket('cli-handoff-v2');
+  const checkpoint = sessionKernel.checkpoint(pocketDir, {
+    projectDir,
+    goal: 'Keep an explicit handoff pointer',
+    record: true,
+  });
+
+  const legacy = parseJsonLine(runCli(['handoff', '--json'], pocketDir));
+  assert.strictEqual(legacy.handoff.session, undefined);
+  assert.ok(!fs.readFileSync(path.join(pocketDir, 'handoff.md'), 'utf-8').includes('handoff/v2'));
+
+  const v2 = parseJsonLine(runCli(['handoff', '--format', 'v2', '--json'], pocketDir));
+  assert.strictEqual(v2.handoff.session.taskId, checkpoint.taskId);
+  assert.ok(fs.readFileSync(path.join(pocketDir, 'handoff.md'), 'utf-8').includes('schema: "handoff/v2"'));
+
+  const unsupported = runCli(['handoff', '--format', 'v1', '--json'], pocketDir);
+  assert.strictEqual(unsupported.code, 1);
+  assert.strictEqual(parseJsonLine(unsupported).code, 'INVALID_HANDOFF_FORMAT');
 });
 
 test('cli: merge report lists and prints the generated reports', () => {
