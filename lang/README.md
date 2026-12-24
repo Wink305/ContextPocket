@@ -30,9 +30,9 @@ context-pocket-yuan context build --query "token refresh" --max-tokens 6000
 
 `npm link` 暴露 `context-pocket-yuan` 和 `context-pocket-yuan-mcp`。MCP 客户端也可调用 `context_pocket_workspace` 的 `action=add, bootstrap=true` 初始化并登记新口袋。该包**尚未发布到 npm registry**；当前使用 Release 归档或仓库源码。
 
-## 15 个命令与 54 个 MCP 工具
+## 15 个命令与 55 个 MCP 工具
 
-Yuan 有 15 个顶层命令：14 个工作区命令（包括 `session` 连续性与 `agent` 并发协作），加上 `pocket` 命令。其 MCP 提供 14 个工作区工具和 40 个独立命名的口袋级 Quan 工具。每个口袋级工具都要求 `pocket` 参数；CLI 与 MCP 都将操作限定到选定口袋。
+Yuan 有 15 个顶层命令：14 个工作区命令（包括 `session` 连续性与 `agent` 并发协作），加上 `pocket` 命令。其 MCP 提供 14 个工作区工具和 41 个独立命名的口袋级 Quan 工具。每个口袋级工具都要求 `pocket` 参数；CLI 与 MCP 都将操作限定到选定口袋。
 
 | 命令组 | 子命令 | 用途 |
 |---|---|---|
@@ -69,7 +69,7 @@ Yuan 将 Quan 的单口袋功能与多口袋工作区能力组合在一起；Qua
 
 ## 口袋级 Quan 命令
 
-`pocket` 路由覆盖 Quan 的全部 40 个 CLI 命令；MCP 为每个命令提供独立的 `context_pocket_pocket_*` 工具。常见调用：
+`pocket` 路由覆盖 Quan 的全部 41 个 CLI 命令（含 `proof` 交换证明）；MCP 为每个命令提供独立的 `context_pocket_pocket_*` 工具。常见调用：
 
 ```bash
 context-pocket-yuan pocket api pack "token refresh" --audit

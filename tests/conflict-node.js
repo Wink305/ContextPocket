@@ -227,3 +227,65 @@ test('conflict node: node-graph/v5 only shows Conflict nodes and conflicts-with 
   assert.ok(afterGraph.stats.byType.Conflict >= 1);
   assert.ok(afterGraph.stats.edgesByType['conflicts-with'] >= 2);
 });
+
+// ============================================================
+// M5：跨信任域 / 导入冲突映射（import-conflict）
+// ============================================================
+
+test('conflict node (M5): cross-trust-domain maps to import-conflict and proof import materializes one truth', () => {
+  const proofImport = require(path.join(ROOT, 'shared', 'proof-import'));
+  assert.strictEqual(conflictNode.KIND_TO_PROVENANCE['cross-trust-domain'], 'import-conflict');
+  assert.ok(conflictNode.CONFLICT_PROV_KINDS.includes('import-conflict'));
+
+  const e1 = makeEvent(wid(1), 1, { kind: 'assert-claim', target: 'claim:x', value: { text: 'A', strength: 'inferred' } });
+  const e2 = makeEvent(wid(2), 1, { kind: 'assert-claim', target: 'claim:x', value: { text: 'B', strength: 'inferred' } });
+  const mc = {
+    conflictId: 'mc_import000001',
+    kind: 'cross-trust-domain',
+    target: 'event:T1',
+    witnessEventIds: [e1.eventId, e2.eventId],
+    sides: [
+      { ref: 'event:T1', digest: 'sha256:' + '1'.repeat(64) },
+      { ref: 'import:pkt_0123456789abcdef01234567:event:T1', digest: 'sha256:' + '2'.repeat(64) },
+    ],
+    rule: 'import-conflict/v1',
+    resolution: 'pending',
+  };
+  const wrapper = conflictNode.conflictNodeFromMergeConflict(mc, { planId: PLAN_ID, recordedAt: FIXED_TIME });
+  assert.strictEqual(wrapper.node.provenance.kind, 'import-conflict');
+  assert.strictEqual(wrapper.node.type, 'Conflict');
+  assert.deepStrictEqual(conflictNode.validateConflictNode(wrapper), []);
+  assert.deepStrictEqual(contracts.validateConflictNode(wrapper), []);
+  assert.strictEqual(wrapper.edges.length, 2);
+  for (const edge of wrapper.edges) {
+    assert.strictEqual(edge.from, wrapper.node.id, 'conflicts-with edge from must be the Conflict node');
+    assert.strictEqual(edge.type, 'conflicts-with');
+    assert.strictEqual(edge.basis, 'detected');
+    assert.strictEqual(edge.evidenceStrength, 'weak');
+    assert.ok(wrapper.node.provenance.sides.some((side) => side.ref === edge.to));
+  }
+  assert.strictEqual(JSON.stringify(wrapper), JSON.stringify(conflictNode.conflictNodeFromMergeConflict(mc, { planId: PLAN_ID, recordedAt: FIXED_TIME })));
+  assert.strictEqual(wrapper.node.id, conflictNode.conflictIdForMergeConflict(mc));
+
+  // 导入路径与物化器同源：provenance.kind=import-conflict、from 恒为 Conflict、边 basis=detected。
+  const packetId = 'pkt_0123456789abcdef01234567';
+  const packet = {
+    createdAt: FIXED_TIME,
+    graphRoot: 'sha256:' + 'a'.repeat(64),
+    nodes: [{ id: 'event:T1', label: 'incoming T1', contentHash: 'sha256:' + '3'.repeat(64) }],
+  };
+  const localGraph = { nodes: [{ id: 'event:T1', label: 'local T1', contentHash: 'sha256:' + '4'.repeat(64) }] };
+  const conflicts = proofImport.detectImportConflicts(packet, localGraph, packetId);
+  assert.strictEqual(conflicts.length, 1);
+  const imported = conflicts[0];
+  assert.strictEqual(imported.schema, conflictNode.CONFLICT_NODE_SCHEMA);
+  assert.strictEqual(imported.node.provenance.kind, 'import-conflict');
+  assert.strictEqual(imported.node.provenance.rule, 'import-conflict/v1');
+  assert.strictEqual(imported.node.provenance.mergeConflictId, 'mc_0123456789ab_eventT1');
+  assert.deepStrictEqual(conflictNode.validateConflictNode(imported), []);
+  assert.deepStrictEqual(contracts.validateConflictNode(imported), []);
+  assert.ok(imported.edges.every((edge) => edge.from === imported.node.id && edge.type === 'conflicts-with' && edge.basis === 'detected'));
+  assert.ok(imported.edges.every((edge) => imported.node.provenance.sides.some((side) => side.ref === edge.to)));
+  // 唯一真相表示：导入节点本身不变成 Conflict，也不在普通节点之间直接连 conflicts-with。
+  assert.ok(!packet.nodes.some((n) => n.type === 'Conflict'));
+});

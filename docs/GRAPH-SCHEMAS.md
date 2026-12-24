@@ -124,7 +124,7 @@ Event 或 File，不允许指向 Claim**（`DECISIONS-3.8` §4.2 已批准；`re
   规范层 1:1、注记层 9 节点、六组派生边齐全、`correction` 有夹具。
 - `scripts/dualrun-workspace.js --strict`——层边界也计入待查。
 - 跨口袋 `x-ref` 拒绝 `Claim` 目标；旧整数缓存重建；缓存栅栏（内容变而 size/mtime 不变）；
-  15 ↔ 54 映射。
+  15 ↔ 55 映射。
 
 ---
 

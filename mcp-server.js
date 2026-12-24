@@ -591,6 +591,56 @@ const TOOLS = [
     },
   },
   {
+    name: 'context_pocket_proof',
+    description: TOOL_DESCRIPTIONS.context_pocket_proof,
+    inputSchema: {
+      type: 'object',
+      required: ['action'],
+      properties: {
+        action: { type: 'string', enum: ['export', 'verify', 'import', 'promote'], description: 'Proof action: export / verify / import / promote (proof-packet/v1 experimental)' },
+        root: { description: 'Root node id or array of ids for export' },
+        roots: { type: 'array', items: { type: 'string' }, description: 'Root node ids for export' },
+        claim: { type: 'string', description: 'Root claim node id for export' },
+        maxHops: { type: 'integer', minimum: 0, description: 'Closure hop bound (default 2)' },
+        budget: { type: 'object', description: 'Selection budget {maxNodes, maxEdges}' },
+        pinnedIds: { type: 'array', items: { type: 'string' }, description: 'Extra node ids treated as pinned during minimization' },
+        redactions: { type: 'array', items: {}, description: 'Redaction ids or {nodeId, reason} objects' },
+        redact: { type: 'array', items: {}, description: 'Alias for redactions' },
+        redactReason: { type: 'string', enum: ['pii', 'secret', 'third-party', 'policy'], description: 'Default redaction reason (default policy)' },
+        frames: { type: 'array', items: {}, description: 'Inline frame bodies or {frame, certificate} objects' },
+        sessions: { type: 'array', items: {}, description: 'Inline session capsule bodies or wrappers' },
+        receipts: { type: 'array', items: { type: 'object' }, description: 'Inline receipt v1/v2 objects' },
+        coverage: { type: 'object', description: 'Inline coverage certificate object' },
+        frameFiles: { type: 'array', items: { type: 'string' }, description: 'Frame artifact JSON paths or saved frame ids' },
+        sessionFiles: { type: 'array', items: { type: 'string' }, description: 'Session capsule paths or task ids' },
+        receiptFiles: { type: 'array', items: { type: 'string' }, description: 'Receipt JSON file paths' },
+        externalRefs: { type: 'array', items: { type: 'object' }, description: 'Explicit cross-packet external references' },
+        sign: { type: 'boolean', description: 'Sign packet with Ed25519 (domain-separated)' },
+        signingKey: { type: 'string', description: 'Path to Ed25519 private key file for signing' },
+        keysDir: { type: 'string', description: 'Key directory override for local actor signing key' },
+        actorId: { type: 'string', description: 'Issuer actor id (or local signing actor)' },
+        workspace: { type: 'string', description: 'Issuer workspace label' },
+        scopePockets: { type: 'array', items: { type: 'string' }, description: 'Packet scope.pockets list' },
+        trustDomains: { type: 'array', items: { type: 'string' }, description: 'Packet scope.trustDomains list' },
+        hideSourceRoot: { type: 'boolean', description: 'Set sourceGraphRoot/sourceLeafCount to null for high-sensitivity exports' },
+        canaries: { type: 'array', items: { type: 'string' }, description: 'Extra canary strings that must not appear in exported bytes' },
+        createdAt: { type: 'string', description: 'Deterministic ISO-8601 createdAt override (tests/reproducible exports)' },
+        packet: { type: 'object', description: 'Packet object for verify or import' },
+        file: { type: 'string', description: 'Packet file path (.ctxproof JSON or .ctxproof.md) for verify or import' },
+        text: { type: 'string', description: 'Raw packet text for verify or import' },
+        key: { type: 'string', description: 'Pinned public key (base64url / keyId / hex / PEM or JSON key file path)' },
+        packetId: { type: 'string', description: 'Imported packet id (pkt_<24 hex>) for promote' },
+        actor: { type: 'string', description: 'Signed human approver actor id for promote' },
+        approve: { type: 'boolean', description: 'Explicit human approval flag required for promote' },
+        approverRecord: { type: 'object', description: 'Explicit signed human actor record (alternative to actor lookup)' },
+        anchor: { description: 'Local anchor string or array of anchors required for promote' },
+        anchors: { type: 'array', items: { type: 'string' }, description: 'Alias for anchor list' },
+        pocketDir: { type: 'string', description: 'Explicit pocket directory override (otherwise resolved from cwd)' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'context_pocket_preflight',
     description: TOOL_DESCRIPTIONS.context_pocket_preflight,
     inputSchema: {
@@ -1588,6 +1638,9 @@ function handleToolCall(name, args) {
       case 'context_pocket_agent':
         result = toolAgent(args || {});
         break;
+      case 'context_pocket_proof':
+        result = toolProof(args || {});
+        break;
       case 'context_pocket_preflight':
         result = toolPreflight(args || {});
         break;
@@ -2353,6 +2406,47 @@ function mcpReadFrameArtifact(pocketDir, idOrFile) {
     throw error;
   }
   return JSON.parse(fs.readFileSync(file, 'utf8'));
+}
+
+function toolProof(args) {
+  const proofPacket = require('./lib/proof-packet');
+  const proofVerify = require('./lib/proof-verify');
+  const proofImport = require('./lib/proof-import');
+  const wrap = (payload, isError) => ({ content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }], structuredContent: payload, isError: !!isError });
+  const action = args.action || 'verify';
+  try {
+    if (action === 'verify') {
+      const doc = args.packet || (args.text ? proofPacket.parsePacketText(args.text) : proofPacket.readPacketFile(args.file));
+      const pin = args.key ? proofPacket.parseKeyPin(args.key) : undefined;
+      const result = proofVerify.verifyProofPacket(doc, { pin });
+      return wrap(Object.assign({ action: 'proof-verify', status: proofPacket.PACKET_STATUS, exitCode: proofVerify.exitCodeFor(result) }, result), !result.ok);
+    }
+    const pocketDir = args.pocketDir || getPocketDir();
+    if (action === 'export') {
+      const graph = require('./lib/graph-store-bridge').loadGraph(pocketDir).graph;
+      const built = proofPacket.buildProofPacket(Object.assign({}, args, {
+        graph, pocketDir, loadPayload: true,
+        privateKey: args.signingKey ? require('./lib/actor').readKeyFile(args.signingKey).privateKey : undefined,
+      }));
+      if (!built.ok) return wrap(Object.assign({ action: 'proof-export' }, built), true);
+      return wrap({ ok: true, action: 'proof-export', status: proofPacket.PACKET_STATUS, packetId: built.packetId, packet: built.packet, text: built.text, markdown: built.markdown, redactionReport: built.redactionReport, selection: built.selection }, false);
+    }
+    if (action === 'import') {
+      const input = args.packet || (args.text ? proofPacket.parsePacketText(args.text) : args.file);
+      const keyPin = args.key ? proofPacket.parseKeyPin(args.key) : undefined;
+      const res = proofImport.importProof(pocketDir, input, { key: keyPin });
+      return wrap(res.ok
+        ? { ok: true, action: 'proof-import', packetId: res.packetId, imported: res.imported, duplicate: res.duplicate, status: res.record.status, trust: res.trust, conflicts: (res.conflicts || []).length, quarantine: proofImport.renderQuarantineBlock(res.record) }
+        : Object.assign({ action: 'proof-import' }, res), !res.ok);
+    }
+    if (action === 'promote') {
+      const res = proofImport.promoteImport(pocketDir, args.packetId, { approve: args.approve === true, actor: args.actor, approverRecord: args.approverRecord, anchor: args.anchor || args.anchors });
+      return wrap(Object.assign({ action: 'proof-promote' }, res), !res.ok);
+    }
+    return wrap({ ok: false, action: 'proof', error: 'unknown action ' + action + ' (expected export | verify | import | promote)' }, true);
+  } catch (e) {
+    return wrap({ ok: false, action: 'proof-' + action, code: e.code || 'PROOF_MCP_ERROR', error: e.message }, true);
+  }
 }
 
 function toolFrame(args) {

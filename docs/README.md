@@ -17,7 +17,7 @@
 | [GRAPH-SCHEMAS.md](GRAPH-SCHEMAS.md) | 工作区图 v6 规范层 / 注记层口径、legacy → v5 逐条映射、派生边与测试清单 |
 | [GRAPH-VERIFICATION.md](GRAPH-VERIFICATION.md) | 图缓存三级验证、读 / 写路径保证、`graphRoot` 覆盖范围、`graph verify --deep` 接法 |
 | [CONTEXT-RUNTIME.md](CONTEXT-RUNTIME.md) | 上下文编译、证据快照、Context Contract（GO/ASK/STOP）、回执与校验、语义检索 provider 契约 |
-| [COMPATIBILITY.md](COMPATIBILITY.md) | 版本兼容矩阵、Yuan 15 命令 ↔ 54 MCP 工具映射 |
+| [COMPATIBILITY.md](COMPATIBILITY.md) | 版本兼容矩阵、Yuan 15 命令 ↔ 55 MCP 工具映射 |
 | [MIGRATION.md](MIGRATION.md) | 版本体系、数据格式兼容性与迁移步骤 |
 | [FAQ.md](FAQ.md) | 深入边缘问题 FAQ |
 | [handoff-scenario.md](handoff-scenario.md) | 跨对话 / 跨 Agent 记忆的可复现接手剧本（场景说明，非 benchmark） |

@@ -20,6 +20,8 @@ const { assert, test, makePocket, ROOT } = require('./harness');
 const receipt = require(path.join(ROOT, 'shared', 'graph-receipt'));
 const merkle = require(path.join(ROOT, 'shared', 'merkle'));
 const prim = require(path.join(ROOT, 'shared', 'graph-primitives'));
+const proofPacket = require(path.join(ROOT, 'shared', 'proof-packet'));
+const proofVerify = require(path.join(ROOT, 'shared', 'proof-verify'));
 const { buildContract } = require(path.join(ROOT, 'lib', 'context-pack'));
 const {
   parseCtxpack, verifyCtxpack, renderCtxpack,
@@ -387,4 +389,122 @@ test('receipt v2: frozen v4/v2 receipts still verify while the mainline speaks v
   tampered.graphRoot = 'sha256:' + '0'.repeat(64);
   const tamperedResult = receipt.verifyReceipt(tampered);
   assert.strictEqual(tamperedResult.ok, false);
+});
+
+// ============================================================
+// M5：证明包内嵌回执离线验证与冻结 v4/v2 兼容 profile 回归
+// ============================================================
+
+test('receipt v2 (M5): proof-packet offline verifier agrees with graph-receipt on v1 / v2 / frozen v4-v2 dispatch', () => {
+  const { graph, contract } = realContract('receipt-m5-dispatch', '初版索引');
+  const ids = graph.nodes.map((node) => node.id).slice(0, 2);
+  const v1 = v1Of(contract);
+  const main = receipt.upgradeReceipt(v1, { graph, proofNodeIds: ids });
+  const frozen = clone(main);
+  frozen.graphSchema = 'node-graph/v4';
+  frozen.projectionVersion = 'node-graph/v4';
+  frozen.canonicalization = 'canonicalization/v2';
+
+  assert.strictEqual(receipt.verifyReceipt(v1).ok, true);
+  assert.strictEqual(receipt.verifyReceipt(main, { proofNodeIds: ids }).ok, true);
+  assert.strictEqual(receipt.verifyReceipt(frozen, { proofNodeIds: ids }).ok, true);
+
+  const built = proofPacket.buildProofPacket({
+    graph,
+    roots: [graph.nodes[0].id],
+    minimize: false,
+    receipts: [v1, main, frozen],
+    createdAt: '2026-06-15T08:30:00.000Z',
+  });
+  assert.strictEqual(built.ok, true, JSON.stringify(built));
+  assert.strictEqual(built.packet.attestations.receipts.length, 3);
+  const verified = proofVerify.verifyProofPacket(built.packet);
+  assert.strictEqual(verified.ok, true, JSON.stringify(verified.errors));
+  assert.ok(verified.checks.includes('payload'));
+  const storedFrozen = built.packet.attestations.receipts.find((r) => r.v === 2 && r.graphSchema === 'node-graph/v4');
+  assert.ok(storedFrozen, 'frozen v4/v2 receipt survives packet packing untouched');
+  assert.strictEqual(storedFrozen.canonicalization, 'canonicalization/v2');
+  assert.strictEqual(storedFrozen.projectionVersion, 'node-graph/v4');
+
+  // 篡改矩阵：graph-receipt 与 proof-verify 两套离线验证器必须同时拒绝（错误码不同，结论一致）。
+  const tamperCases = [
+    ['v2-wrong-root', Object.assign({}, main, { graphRoot: 'sha256:' + '0'.repeat(64) })],
+    ['v2-wrong-leafCount', Object.assign({}, main, { leafCount: main.leafCount + 1 })],
+    ['v2-proof-sibling', (() => { const r = clone(main); r.proofs[0].siblings[0] = 'sha256:' + '1'.repeat(64); return r; })()],
+    ['v2-kernel-v1', Object.assign({}, main, { kernel: 'v1' })],
+    ['v2-unknown-v', Object.assign({}, main, { v: 3 })],
+    ['v2-projection-mismatch', Object.assign({}, main, { projectionVersion: 'node-graph/v4' })],
+    ['v2-mixed-profile', Object.assign({}, main, { graphSchema: 'node-graph/v4', canonicalization: 'canonicalization/v3', projectionVersion: 'node-graph/v4' })],
+    ['frozen-wrong-root', Object.assign({}, frozen, { graphRoot: 'sha256:' + '2'.repeat(64) })],
+    ['frozen-mixed-profile', Object.assign({}, frozen, { canonicalization: 'canonicalization/v3' })],
+    ['v1-downgrade-with-graphRoot', Object.assign({}, v1, { graphRoot: main.graphRoot })],
+    ['v1-bad-verdict', Object.assign({}, v1, { verdict: 'MAYBE' })],
+    ['v1-claims-v2-without-fields', Object.assign({}, v1, { v: 2 })],
+  ];
+  for (const [name, bad] of tamperCases) {
+    const g = receipt.verifyReceipt(bad);
+    assert.strictEqual(g.ok, false, 'graph-receipt must reject ' + name);
+    const b = proofPacket.buildProofPacket({
+      graph, roots: [graph.nodes[0].id], minimize: false, receipts: [bad],
+      createdAt: '2026-06-15T08:30:00.000Z',
+    });
+    assert.strictEqual(b.ok, true, 'packet builder stores receipts verbatim: ' + name);
+    const p = proofVerify.verifyProofPacket(b.packet);
+    assert.strictEqual(p.ok, false, 'proof-verify must reject ' + name);
+  }
+});
+
+test('receipt v2 (M5): frozen v4/v2 compatibility fixture verifies offline inside proof-packet and tampering is rejected', () => {
+  const COMPAT = require('./fixtures/receipts/v4-v2-compat.json');
+  const frozen = COMPAT.receipt;
+  assert.strictEqual(COMPAT.graphSchema, 'node-graph/v4');
+  assert.strictEqual(COMPAT.canonicalization, 'canonicalization/v2');
+  const direct = receipt.verifyReceipt(frozen);
+  assert.strictEqual(direct.ok, true, JSON.stringify(direct));
+  assert.strictEqual(direct.v, RECEIPT_V2);
+
+  const graph = {
+    nodes: [{
+      id: 'event:T1', type: 'Event', label: 't1', scope: 'pocket', status: 'active',
+      evidenceStrength: 'strong', source: 'log.md#T1', provenance: { origin: 'local' },
+    }],
+    edges: [],
+  };
+  const buildWith = (receiptDoc) => proofPacket.buildProofPacket({
+    graph, roots: ['event:T1'], minimize: false, receipts: [receiptDoc],
+    createdAt: '2026-06-15T08:30:00.000Z',
+  });
+  const built = buildWith(frozen);
+  assert.strictEqual(built.ok, true, JSON.stringify(built));
+  const okRes = proofVerify.verifyProofPacket(built.packet);
+  assert.strictEqual(okRes.ok, true, JSON.stringify(okRes.errors));
+  assert.ok(okRes.checks.includes('payload'));
+
+  // v4/v2 冻结 profile 在证明包内同样按 (graphSchema, canonicalization) 分派：混合 profile 拒绝。
+  const mixed = clone(frozen);
+  mixed.canonicalization = 'canonicalization/v3';
+  assert.strictEqual(receipt.verifyReceipt(mixed).ok, false);
+  assert.strictEqual(proofVerify.verifyProofPacket(buildWith(mixed).packet).ok, false);
+
+  // 回执证明篡改：两边都拒绝。
+  const badProof = clone(frozen);
+  badProof.proofs[0].siblings[0] = 'sha256:' + '0'.repeat(64);
+  assert.strictEqual(receipt.verifyReceipt(badProof).ok, false);
+  const badProofRes = proofVerify.verifyProofPacket(buildWith(badProof).packet);
+  assert.strictEqual(badProofRes.ok, false);
+  assert.ok(badProofRes.errors.some((e) => e.code === 'PROOF_INVALID'));
+
+  // 根不一致：两边都拒绝。
+  const badRoot = clone(frozen);
+  badRoot.graphRoot = 'sha256:' + 'f'.repeat(64);
+  assert.strictEqual(receipt.verifyReceipt(badRoot).ok, false);
+  assert.strictEqual(proofVerify.verifyProofPacket(buildWith(badRoot).packet).ok, false);
+
+  // v1 降级伪装（带 v2 专属字段却不声明 v2）：两边都拒绝。
+  const downgraded = clone(frozen);
+  delete downgraded.v;
+  assert.strictEqual(receipt.verifyReceipt(downgraded).code, 'E_RECEIPT_DOWNGRADE');
+  const downgradedRes = proofVerify.verifyProofPacket(buildWith(downgraded).packet);
+  assert.strictEqual(downgradedRes.ok, false);
+  assert.ok(downgradedRes.errors.some((e) => e.code === 'PROOF_INVALID'));
 });

@@ -1,0 +1,1051 @@
+{
+  "schema": "m5-proof-vectors/v1",
+  "status": "experimental",
+  "note": "Deterministic M5 Exchange Fabric test vectors (Ed25519 test-only key from fixed SHA-256 seed). Regenerate with node scripts/generate-m5-vectors.js.",
+  "seedHex": "702edeba25c0805851009b1c60ead83984ee4d90d3d03eee07183ce389ae77b8",
+  "privateKeyPem": "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIHAu3rolwIBYUQCbHGDq2DmE7k2Q09A+7gcYPOOJrne4\n-----END PRIVATE KEY-----\n",
+  "publicKey": "h-8Z5EMevhHKm0OTlyyVNYAcS5-mRE78OF2SQX0JaPI",
+  "keyId": "ed25519:3c36dfde9aa1f3aa",
+  "buildOptions": {
+    "roots": [
+      "claim:cve-fixed"
+    ],
+    "minimize": false,
+    "maxHops": 2,
+    "budget": {
+      "maxNodes": 200,
+      "maxEdges": 400
+    },
+    "redactions": [
+      {
+        "nodeId": "ev:review",
+        "reason": "secret"
+      },
+      {
+        "nodeId": "decision:upgrade-path",
+        "reason": "third-party"
+      }
+    ],
+    "hideSourceRoot": false,
+    "createdAt": "2026-06-15T08:30:00.000Z",
+    "actorId": "human_m5vector01",
+    "workspace": "ws_m5_vectors",
+    "scopePockets": [
+      "default"
+    ],
+    "trustDomains": [
+      "td:public-test"
+    ],
+    "sign": true
+  },
+  "graph": {
+    "nodes": [
+      {
+        "id": "claim:cve-fixed",
+        "type": "Claim",
+        "label": "CVE-2026-0001 fixed by upgrading parser to 2.4.1",
+        "source": "m5-vector-fixture",
+        "scope": "pocket",
+        "status": "active",
+        "evidenceStrength": "strong",
+        "provenance": {
+          "fixture": "m5"
+        }
+      },
+      {
+        "id": "ev:unit-test",
+        "type": "Evidence",
+        "label": "unit test parser-cve.test.js passed",
+        "source": "m5-vector-fixture",
+        "scope": "pocket",
+        "status": "active",
+        "evidenceStrength": "verified",
+        "provenance": {
+          "fixture": "m5"
+        }
+      },
+      {
+        "id": "ev:review",
+        "type": "Evidence",
+        "label": "independent security review signed off",
+        "source": "m5-vector-fixture",
+        "scope": "pocket",
+        "status": "active",
+        "evidenceStrength": "verified",
+        "provenance": {
+          "fixture": "m5"
+        }
+      },
+      {
+        "id": "ev:refute-old",
+        "type": "Evidence",
+        "label": "old parser 2.4.0 still vulnerable (superseded)",
+        "source": "m5-vector-fixture",
+        "scope": "pocket",
+        "status": "superseded",
+        "evidenceStrength": "weak",
+        "provenance": {
+          "fixture": "m5"
+        }
+      },
+      {
+        "id": "constraint:no-breaking-api",
+        "type": "Constraint",
+        "label": "public parse() signature must not change",
+        "source": "m5-vector-fixture",
+        "scope": "pocket",
+        "status": "active",
+        "evidenceStrength": "verified",
+        "provenance": {
+          "fixture": "m5"
+        }
+      },
+      {
+        "id": "decision:upgrade-path",
+        "type": "Decision",
+        "label": "upgrade via compatibility shim layer",
+        "source": "m5-vector-fixture",
+        "scope": "pocket",
+        "status": "active",
+        "evidenceStrength": "strong",
+        "provenance": {
+          "fixture": "m5"
+        }
+      },
+      {
+        "id": "secret:customer-token",
+        "type": "Evidence",
+        "label": "confidential customer tenant identifier",
+        "source": "m5-vector-fixture",
+        "scope": "pocket",
+        "status": "active",
+        "evidenceStrength": "weak",
+        "provenance": {
+          "fixture": "m5"
+        }
+      },
+      {
+        "id": "ev:performance-note",
+        "type": "Evidence",
+        "label": "benchmark overhead within 3 percent",
+        "source": "m5-vector-fixture",
+        "scope": "pocket",
+        "status": "active",
+        "evidenceStrength": "weak",
+        "provenance": {
+          "fixture": "m5"
+        }
+      },
+      {
+        "id": "noise:unrelated-a",
+        "type": "Evidence",
+        "label": "unrelated styling tweak",
+        "source": "m5-vector-fixture",
+        "scope": "pocket",
+        "status": "active",
+        "evidenceStrength": "inferred",
+        "provenance": {
+          "fixture": "m5"
+        }
+      },
+      {
+        "id": "noise:unrelated-b",
+        "type": "Evidence",
+        "label": "unrelated doc typo",
+        "source": "m5-vector-fixture",
+        "scope": "pocket",
+        "status": "active",
+        "evidenceStrength": "inferred",
+        "provenance": {
+          "fixture": "m5"
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "ev:unit-test",
+        "to": "claim:cve-fixed",
+        "type": "supports",
+        "source": "m5-vector-fixture",
+        "evidenceStrength": "strong",
+        "scope": "pocket",
+        "span": "intra",
+        "basis": "declared"
+      },
+      {
+        "from": "ev:review",
+        "to": "claim:cve-fixed",
+        "type": "supports",
+        "source": "m5-vector-fixture",
+        "evidenceStrength": "strong",
+        "scope": "pocket",
+        "span": "intra",
+        "basis": "declared"
+      },
+      {
+        "from": "ev:refute-old",
+        "to": "claim:cve-fixed",
+        "type": "refutes",
+        "source": "m5-vector-fixture",
+        "evidenceStrength": "strong",
+        "scope": "pocket",
+        "span": "intra",
+        "basis": "declared"
+      },
+      {
+        "from": "constraint:no-breaking-api",
+        "to": "decision:upgrade-path",
+        "type": "assumed-in",
+        "source": "m5-vector-fixture",
+        "evidenceStrength": "strong",
+        "scope": "pocket",
+        "span": "intra",
+        "basis": "declared"
+      },
+      {
+        "from": "decision:upgrade-path",
+        "to": "claim:cve-fixed",
+        "type": "implements",
+        "source": "m5-vector-fixture",
+        "evidenceStrength": "strong",
+        "scope": "pocket",
+        "span": "intra",
+        "basis": "declared"
+      },
+      {
+        "from": "ev:performance-note",
+        "to": "decision:upgrade-path",
+        "type": "supports",
+        "source": "m5-vector-fixture",
+        "evidenceStrength": "strong",
+        "scope": "pocket",
+        "span": "intra",
+        "basis": "declared"
+      },
+      {
+        "from": "secret:customer-token",
+        "to": "ev:review",
+        "type": "depends-on",
+        "source": "m5-vector-fixture",
+        "evidenceStrength": "strong",
+        "scope": "pocket",
+        "span": "intra",
+        "basis": "declared"
+      },
+      {
+        "from": "noise:unrelated-a",
+        "to": "noise:unrelated-b",
+        "type": "depends-on",
+        "source": "m5-vector-fixture",
+        "evidenceStrength": "strong",
+        "scope": "pocket",
+        "span": "intra",
+        "basis": "declared"
+      }
+    ]
+  },
+  "packet": {
+    "packetVersion": "proof-packet/v1",
+    "graphSchema": "node-graph/v5",
+    "workspaceSchema": "workspace-graph/v6",
+    "canonicalization": "canonicalization/v3",
+    "graphRoot": "sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676",
+    "leafCount": 6,
+    "sourceGraphRoot": "sha256:88e620f3f3105cc4d43bb5ead91952d016a5a6e5111e74083b187b163db566f6",
+    "sourceLeafCount": 10,
+    "createdAt": "2026-06-15T08:30:00.000Z",
+    "issuer": {
+      "actorId": "human_m5vector01",
+      "displayName": "ContextPocket Issuer",
+      "workspace": "ws_m5_vectors",
+      "pockets": [
+        "default"
+      ]
+    },
+    "scope": {
+      "pockets": [
+        "default"
+      ],
+      "asOf": null,
+      "includeDerived": false,
+      "trustDomains": [
+        "td:public-test"
+      ]
+    },
+    "selection": {
+      "policy": "minimal-sufficient-subgraph/v1",
+      "roots": [
+        "claim:cve-fixed"
+      ],
+      "queryDigest": "sha256:775d5ac7001b0e40d1e6c8934f21a1342caed6a647d0d2fe583da6b98bb45b1b",
+      "maxHops": 2,
+      "budget": {
+        "maxNodes": 200,
+        "maxEdges": 400
+      },
+      "trimmed": []
+    },
+    "externalRefs": [],
+    "nodes": [
+      {
+        "id": "claim:cve-fixed",
+        "type": "Claim",
+        "contentHash": "sha256:94f7881026a0496fe0b78170034194d284013e949bd1d5a9988e6c923e5fbe4c",
+        "source": "m5-vector-fixture",
+        "recordedAt": null,
+        "occurredAt": null,
+        "validFrom": null,
+        "validTo": null,
+        "scope": "pocket",
+        "status": "active",
+        "evidenceStrength": "strong",
+        "provenance": {
+          "fixture": "m5"
+        },
+        "legacyId": null,
+        "label": "CVE-2026-0001 fixed by upgrading parser to 2.4.1"
+      },
+      {
+        "id": "constraint:no-breaking-api",
+        "type": "Constraint",
+        "contentHash": "sha256:3d20f27ae3c37b18c44593b46130dcbb1f94b973371c13367cf4e3dfa6861ad2",
+        "source": "m5-vector-fixture",
+        "recordedAt": null,
+        "occurredAt": null,
+        "validFrom": null,
+        "validTo": null,
+        "scope": "pocket",
+        "status": "active",
+        "evidenceStrength": "verified",
+        "provenance": {
+          "fixture": "m5"
+        },
+        "legacyId": null,
+        "label": "public parse() signature must not change"
+      },
+      {
+        "id": "ev:performance-note",
+        "type": "Evidence",
+        "contentHash": "sha256:89a9f9951b12bccdcdb5aa34c590b059d179f84c2ac9b0c7dfae3440c38bbc62",
+        "source": "m5-vector-fixture",
+        "recordedAt": null,
+        "occurredAt": null,
+        "validFrom": null,
+        "validTo": null,
+        "scope": "pocket",
+        "status": "active",
+        "evidenceStrength": "weak",
+        "provenance": {
+          "fixture": "m5"
+        },
+        "legacyId": null,
+        "label": "benchmark overhead within 3 percent"
+      },
+      {
+        "id": "ev:refute-old",
+        "type": "Evidence",
+        "contentHash": "sha256:04b28d5e86261f7e3f9c7c57f3e9f1c9fc596ae4a9919e4436ee1427fe960a4c",
+        "source": "m5-vector-fixture",
+        "recordedAt": null,
+        "occurredAt": null,
+        "validFrom": null,
+        "validTo": null,
+        "scope": "pocket",
+        "status": "superseded",
+        "evidenceStrength": "weak",
+        "provenance": {
+          "fixture": "m5"
+        },
+        "legacyId": null,
+        "label": "old parser 2.4.0 still vulnerable (superseded)"
+      },
+      {
+        "id": "ev:unit-test",
+        "type": "Evidence",
+        "contentHash": "sha256:a544c378b9994d4cb677b11be9468a7f3c321ea05eebcdec61606d098f767649",
+        "source": "m5-vector-fixture",
+        "recordedAt": null,
+        "occurredAt": null,
+        "validFrom": null,
+        "validTo": null,
+        "scope": "pocket",
+        "status": "active",
+        "evidenceStrength": "verified",
+        "provenance": {
+          "fixture": "m5"
+        },
+        "legacyId": null,
+        "label": "unit test parser-cve.test.js passed"
+      },
+      {
+        "id": "secret:customer-token",
+        "type": "Evidence",
+        "contentHash": "sha256:bfa1400b818c970ada4b0b03cf140f30aa7b9fb09f35beae23616175d3856289",
+        "source": "m5-vector-fixture",
+        "recordedAt": null,
+        "occurredAt": null,
+        "validFrom": null,
+        "validTo": null,
+        "scope": "pocket",
+        "status": "active",
+        "evidenceStrength": "weak",
+        "provenance": {
+          "fixture": "m5"
+        },
+        "legacyId": null,
+        "label": "confidential customer tenant identifier"
+      }
+    ],
+    "edges": [
+      {
+        "from": "ev:refute-old",
+        "to": "claim:cve-fixed",
+        "type": "refutes",
+        "source": "m5-vector-fixture",
+        "evidenceStrength": "strong",
+        "scope": "pocket",
+        "recordedAt": null,
+        "occurredAt": null,
+        "span": "intra",
+        "basis": "declared",
+        "validFrom": null,
+        "validTo": null,
+        "provenance": null
+      },
+      {
+        "from": "ev:unit-test",
+        "to": "claim:cve-fixed",
+        "type": "supports",
+        "source": "m5-vector-fixture",
+        "evidenceStrength": "strong",
+        "scope": "pocket",
+        "recordedAt": null,
+        "occurredAt": null,
+        "span": "intra",
+        "basis": "declared",
+        "validFrom": null,
+        "validTo": null,
+        "provenance": null
+      }
+    ],
+    "proofs": [
+      {
+        "kind": "inclusion",
+        "nodeId": "claim:cve-fixed",
+        "artifact": {
+          "schema": "graph-proof/v1",
+          "canonicalization": "canonicalization/v3",
+          "graphSchema": "node-graph/v5",
+          "kind": "inclusion",
+          "nodeId": "claim:cve-fixed",
+          "root": "sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676",
+          "leafCount": 6,
+          "index": 0,
+          "leafHash": "sha256:549fd00edd0839f6ca492b216f741651946b353fac02498b7f8d8b2816809e64",
+          "siblings": [
+            "sha256:a212adf678d54303ed7251df857c5b586507a37d97f7dd3159ddda1330d478b5",
+            "sha256:906e8ed50defe94bb18d17777c340208b1170c4c1e3f3fdc35d4ed4412bf0e2b",
+            "sha256:0495e6962ebfc17dc1c0c15225931c72dd540b552436ffe64225a7f1f1174123"
+          ]
+        }
+      },
+      {
+        "kind": "inclusion",
+        "nodeId": "constraint:no-breaking-api",
+        "artifact": {
+          "schema": "graph-proof/v1",
+          "canonicalization": "canonicalization/v3",
+          "graphSchema": "node-graph/v5",
+          "kind": "inclusion",
+          "nodeId": "constraint:no-breaking-api",
+          "root": "sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676",
+          "leafCount": 6,
+          "index": 1,
+          "leafHash": "sha256:a212adf678d54303ed7251df857c5b586507a37d97f7dd3159ddda1330d478b5",
+          "siblings": [
+            "sha256:549fd00edd0839f6ca492b216f741651946b353fac02498b7f8d8b2816809e64",
+            "sha256:906e8ed50defe94bb18d17777c340208b1170c4c1e3f3fdc35d4ed4412bf0e2b",
+            "sha256:0495e6962ebfc17dc1c0c15225931c72dd540b552436ffe64225a7f1f1174123"
+          ]
+        }
+      },
+      {
+        "kind": "inclusion",
+        "nodeId": "ev:performance-note",
+        "artifact": {
+          "schema": "graph-proof/v1",
+          "canonicalization": "canonicalization/v3",
+          "graphSchema": "node-graph/v5",
+          "kind": "inclusion",
+          "nodeId": "ev:performance-note",
+          "root": "sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676",
+          "leafCount": 6,
+          "index": 2,
+          "leafHash": "sha256:d800298a464a1c9932095db7295ea5c078996e7fce252d834312e9b5bca77747",
+          "siblings": [
+            "sha256:bc372df383640eed7a416e1c4efcaa56fb57c8100a5431b3ff060295b268c6d1",
+            "sha256:3701de94c5847b6c42083028226978e8c10767ce36b35bc01ac7796e6a2a2362",
+            "sha256:0495e6962ebfc17dc1c0c15225931c72dd540b552436ffe64225a7f1f1174123"
+          ]
+        }
+      },
+      {
+        "kind": "inclusion",
+        "nodeId": "ev:refute-old",
+        "artifact": {
+          "schema": "graph-proof/v1",
+          "canonicalization": "canonicalization/v3",
+          "graphSchema": "node-graph/v5",
+          "kind": "inclusion",
+          "nodeId": "ev:refute-old",
+          "root": "sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676",
+          "leafCount": 6,
+          "index": 3,
+          "leafHash": "sha256:bc372df383640eed7a416e1c4efcaa56fb57c8100a5431b3ff060295b268c6d1",
+          "siblings": [
+            "sha256:d800298a464a1c9932095db7295ea5c078996e7fce252d834312e9b5bca77747",
+            "sha256:3701de94c5847b6c42083028226978e8c10767ce36b35bc01ac7796e6a2a2362",
+            "sha256:0495e6962ebfc17dc1c0c15225931c72dd540b552436ffe64225a7f1f1174123"
+          ]
+        }
+      },
+      {
+        "kind": "inclusion",
+        "nodeId": "ev:unit-test",
+        "artifact": {
+          "schema": "graph-proof/v1",
+          "canonicalization": "canonicalization/v3",
+          "graphSchema": "node-graph/v5",
+          "kind": "inclusion",
+          "nodeId": "ev:unit-test",
+          "root": "sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676",
+          "leafCount": 6,
+          "index": 4,
+          "leafHash": "sha256:aac69e2b73c949ad358bd4b49d1ad6d5cc623e1e977618c584e7d2206a586a2d",
+          "siblings": [
+            "sha256:9d320932a3b4a9b9ee10e66b960f03ed8729f33613839c0e6ba8b147e277bfa8",
+            "sha256:1a431f1c8597f964e01a51ca3700d65ea786f3765aed73e6b048b2a761348cfa",
+            "sha256:59417e728bfbcc1a35b683890b1b4967e2d9eb5ee7619aef9e6836055a03edad"
+          ]
+        }
+      },
+      {
+        "kind": "inclusion",
+        "nodeId": "secret:customer-token",
+        "artifact": {
+          "schema": "graph-proof/v1",
+          "canonicalization": "canonicalization/v3",
+          "graphSchema": "node-graph/v5",
+          "kind": "inclusion",
+          "nodeId": "secret:customer-token",
+          "root": "sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676",
+          "leafCount": 6,
+          "index": 5,
+          "leafHash": "sha256:9d320932a3b4a9b9ee10e66b960f03ed8729f33613839c0e6ba8b147e277bfa8",
+          "siblings": [
+            "sha256:aac69e2b73c949ad358bd4b49d1ad6d5cc623e1e977618c584e7d2206a586a2d",
+            "sha256:1a431f1c8597f964e01a51ca3700d65ea786f3765aed73e6b048b2a761348cfa",
+            "sha256:59417e728bfbcc1a35b683890b1b4967e2d9eb5ee7619aef9e6836055a03edad"
+          ]
+        }
+      }
+    ],
+    "redactions": [
+      {
+        "nodeId": "decision:upgrade-path",
+        "reason": "third-party",
+        "exclusionProof": {
+          "schema": "graph-proof/v1",
+          "canonicalization": "canonicalization/v3",
+          "graphSchema": "node-graph/v5",
+          "kind": "exclusion",
+          "nodeId": "decision:upgrade-path",
+          "root": "sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676",
+          "leafCount": 6,
+          "predecessor": {
+            "kind": "inclusion",
+            "nodeId": "constraint:no-breaking-api",
+            "index": 1,
+            "leafHash": "sha256:a212adf678d54303ed7251df857c5b586507a37d97f7dd3159ddda1330d478b5",
+            "siblings": [
+              "sha256:549fd00edd0839f6ca492b216f741651946b353fac02498b7f8d8b2816809e64",
+              "sha256:906e8ed50defe94bb18d17777c340208b1170c4c1e3f3fdc35d4ed4412bf0e2b",
+              "sha256:0495e6962ebfc17dc1c0c15225931c72dd540b552436ffe64225a7f1f1174123"
+            ],
+            "root": "sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676"
+          },
+          "successor": {
+            "kind": "inclusion",
+            "nodeId": "ev:performance-note",
+            "index": 2,
+            "leafHash": "sha256:d800298a464a1c9932095db7295ea5c078996e7fce252d834312e9b5bca77747",
+            "siblings": [
+              "sha256:bc372df383640eed7a416e1c4efcaa56fb57c8100a5431b3ff060295b268c6d1",
+              "sha256:3701de94c5847b6c42083028226978e8c10767ce36b35bc01ac7796e6a2a2362",
+              "sha256:0495e6962ebfc17dc1c0c15225931c72dd540b552436ffe64225a7f1f1174123"
+            ],
+            "root": "sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676"
+          }
+        }
+      },
+      {
+        "nodeId": "ev:review",
+        "reason": "secret",
+        "exclusionProof": {
+          "schema": "graph-proof/v1",
+          "canonicalization": "canonicalization/v3",
+          "graphSchema": "node-graph/v5",
+          "kind": "exclusion",
+          "nodeId": "ev:review",
+          "root": "sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676",
+          "leafCount": 6,
+          "predecessor": {
+            "kind": "inclusion",
+            "nodeId": "ev:refute-old",
+            "index": 3,
+            "leafHash": "sha256:bc372df383640eed7a416e1c4efcaa56fb57c8100a5431b3ff060295b268c6d1",
+            "siblings": [
+              "sha256:d800298a464a1c9932095db7295ea5c078996e7fce252d834312e9b5bca77747",
+              "sha256:3701de94c5847b6c42083028226978e8c10767ce36b35bc01ac7796e6a2a2362",
+              "sha256:0495e6962ebfc17dc1c0c15225931c72dd540b552436ffe64225a7f1f1174123"
+            ],
+            "root": "sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676"
+          },
+          "successor": {
+            "kind": "inclusion",
+            "nodeId": "ev:unit-test",
+            "index": 4,
+            "leafHash": "sha256:aac69e2b73c949ad358bd4b49d1ad6d5cc623e1e977618c584e7d2206a586a2d",
+            "siblings": [
+              "sha256:9d320932a3b4a9b9ee10e66b960f03ed8729f33613839c0e6ba8b147e277bfa8",
+              "sha256:1a431f1c8597f964e01a51ca3700d65ea786f3765aed73e6b048b2a761348cfa",
+              "sha256:59417e728bfbcc1a35b683890b1b4967e2d9eb5ee7619aef9e6836055a03edad"
+            ],
+            "root": "sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676"
+          }
+        }
+      }
+    ],
+    "frames": [],
+    "sessions": [],
+    "attestations": {
+      "coverage": null,
+      "receipts": []
+    },
+    "signature": {
+      "alg": "Ed25519",
+      "keyId": "ed25519:3c36dfde9aa1f3aa",
+      "publicKey": "h-8Z5EMevhHKm0OTlyyVNYAcS5-mRE78OF2SQX0JaPI",
+      "sig": "ejMISmr3mK6QBAEAoGAbe41MrzJJ3Z-XjTz2npKoCXMVaSrdSLzGKWz2p3g8DYFls0rflElW8jYWtYUSn2PTBg"
+    }
+  },
+  "unsignedPacket": {
+    "packetVersion": "proof-packet/v1",
+    "graphSchema": "node-graph/v5",
+    "workspaceSchema": "workspace-graph/v6",
+    "canonicalization": "canonicalization/v3",
+    "graphRoot": "sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676",
+    "leafCount": 6,
+    "sourceGraphRoot": "sha256:88e620f3f3105cc4d43bb5ead91952d016a5a6e5111e74083b187b163db566f6",
+    "sourceLeafCount": 10,
+    "createdAt": "2026-06-15T08:30:00.000Z",
+    "issuer": {
+      "actorId": "human_m5vector01",
+      "displayName": "ContextPocket Issuer",
+      "workspace": "ws_m5_vectors",
+      "pockets": [
+        "default"
+      ]
+    },
+    "scope": {
+      "pockets": [
+        "default"
+      ],
+      "asOf": null,
+      "includeDerived": false,
+      "trustDomains": [
+        "td:public-test"
+      ]
+    },
+    "selection": {
+      "policy": "minimal-sufficient-subgraph/v1",
+      "roots": [
+        "claim:cve-fixed"
+      ],
+      "queryDigest": "sha256:775d5ac7001b0e40d1e6c8934f21a1342caed6a647d0d2fe583da6b98bb45b1b",
+      "maxHops": 2,
+      "budget": {
+        "maxNodes": 200,
+        "maxEdges": 400
+      },
+      "trimmed": []
+    },
+    "externalRefs": [],
+    "nodes": [
+      {
+        "id": "claim:cve-fixed",
+        "type": "Claim",
+        "contentHash": "sha256:94f7881026a0496fe0b78170034194d284013e949bd1d5a9988e6c923e5fbe4c",
+        "source": "m5-vector-fixture",
+        "recordedAt": null,
+        "occurredAt": null,
+        "validFrom": null,
+        "validTo": null,
+        "scope": "pocket",
+        "status": "active",
+        "evidenceStrength": "strong",
+        "provenance": {
+          "fixture": "m5"
+        },
+        "legacyId": null,
+        "label": "CVE-2026-0001 fixed by upgrading parser to 2.4.1"
+      },
+      {
+        "id": "constraint:no-breaking-api",
+        "type": "Constraint",
+        "contentHash": "sha256:3d20f27ae3c37b18c44593b46130dcbb1f94b973371c13367cf4e3dfa6861ad2",
+        "source": "m5-vector-fixture",
+        "recordedAt": null,
+        "occurredAt": null,
+        "validFrom": null,
+        "validTo": null,
+        "scope": "pocket",
+        "status": "active",
+        "evidenceStrength": "verified",
+        "provenance": {
+          "fixture": "m5"
+        },
+        "legacyId": null,
+        "label": "public parse() signature must not change"
+      },
+      {
+        "id": "ev:performance-note",
+        "type": "Evidence",
+        "contentHash": "sha256:89a9f9951b12bccdcdb5aa34c590b059d179f84c2ac9b0c7dfae3440c38bbc62",
+        "source": "m5-vector-fixture",
+        "recordedAt": null,
+        "occurredAt": null,
+        "validFrom": null,
+        "validTo": null,
+        "scope": "pocket",
+        "status": "active",
+        "evidenceStrength": "weak",
+        "provenance": {
+          "fixture": "m5"
+        },
+        "legacyId": null,
+        "label": "benchmark overhead within 3 percent"
+      },
+      {
+        "id": "ev:refute-old",
+        "type": "Evidence",
+        "contentHash": "sha256:04b28d5e86261f7e3f9c7c57f3e9f1c9fc596ae4a9919e4436ee1427fe960a4c",
+        "source": "m5-vector-fixture",
+        "recordedAt": null,
+        "occurredAt": null,
+        "validFrom": null,
+        "validTo": null,
+        "scope": "pocket",
+        "status": "superseded",
+        "evidenceStrength": "weak",
+        "provenance": {
+          "fixture": "m5"
+        },
+        "legacyId": null,
+        "label": "old parser 2.4.0 still vulnerable (superseded)"
+      },
+      {
+        "id": "ev:unit-test",
+        "type": "Evidence",
+        "contentHash": "sha256:a544c378b9994d4cb677b11be9468a7f3c321ea05eebcdec61606d098f767649",
+        "source": "m5-vector-fixture",
+        "recordedAt": null,
+        "occurredAt": null,
+        "validFrom": null,
+        "validTo": null,
+        "scope": "pocket",
+        "status": "active",
+        "evidenceStrength": "verified",
+        "provenance": {
+          "fixture": "m5"
+        },
+        "legacyId": null,
+        "label": "unit test parser-cve.test.js passed"
+      },
+      {
+        "id": "secret:customer-token",
+        "type": "Evidence",
+        "contentHash": "sha256:bfa1400b818c970ada4b0b03cf140f30aa7b9fb09f35beae23616175d3856289",
+        "source": "m5-vector-fixture",
+        "recordedAt": null,
+        "occurredAt": null,
+        "validFrom": null,
+        "validTo": null,
+        "scope": "pocket",
+        "status": "active",
+        "evidenceStrength": "weak",
+        "provenance": {
+          "fixture": "m5"
+        },
+        "legacyId": null,
+        "label": "confidential customer tenant identifier"
+      }
+    ],
+    "edges": [
+      {
+        "from": "ev:refute-old",
+        "to": "claim:cve-fixed",
+        "type": "refutes",
+        "source": "m5-vector-fixture",
+        "evidenceStrength": "strong",
+        "scope": "pocket",
+        "recordedAt": null,
+        "occurredAt": null,
+        "span": "intra",
+        "basis": "declared",
+        "validFrom": null,
+        "validTo": null,
+        "provenance": null
+      },
+      {
+        "from": "ev:unit-test",
+        "to": "claim:cve-fixed",
+        "type": "supports",
+        "source": "m5-vector-fixture",
+        "evidenceStrength": "strong",
+        "scope": "pocket",
+        "recordedAt": null,
+        "occurredAt": null,
+        "span": "intra",
+        "basis": "declared",
+        "validFrom": null,
+        "validTo": null,
+        "provenance": null
+      }
+    ],
+    "proofs": [
+      {
+        "kind": "inclusion",
+        "nodeId": "claim:cve-fixed",
+        "artifact": {
+          "schema": "graph-proof/v1",
+          "canonicalization": "canonicalization/v3",
+          "graphSchema": "node-graph/v5",
+          "kind": "inclusion",
+          "nodeId": "claim:cve-fixed",
+          "root": "sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676",
+          "leafCount": 6,
+          "index": 0,
+          "leafHash": "sha256:549fd00edd0839f6ca492b216f741651946b353fac02498b7f8d8b2816809e64",
+          "siblings": [
+            "sha256:a212adf678d54303ed7251df857c5b586507a37d97f7dd3159ddda1330d478b5",
+            "sha256:906e8ed50defe94bb18d17777c340208b1170c4c1e3f3fdc35d4ed4412bf0e2b",
+            "sha256:0495e6962ebfc17dc1c0c15225931c72dd540b552436ffe64225a7f1f1174123"
+          ]
+        }
+      },
+      {
+        "kind": "inclusion",
+        "nodeId": "constraint:no-breaking-api",
+        "artifact": {
+          "schema": "graph-proof/v1",
+          "canonicalization": "canonicalization/v3",
+          "graphSchema": "node-graph/v5",
+          "kind": "inclusion",
+          "nodeId": "constraint:no-breaking-api",
+          "root": "sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676",
+          "leafCount": 6,
+          "index": 1,
+          "leafHash": "sha256:a212adf678d54303ed7251df857c5b586507a37d97f7dd3159ddda1330d478b5",
+          "siblings": [
+            "sha256:549fd00edd0839f6ca492b216f741651946b353fac02498b7f8d8b2816809e64",
+            "sha256:906e8ed50defe94bb18d17777c340208b1170c4c1e3f3fdc35d4ed4412bf0e2b",
+            "sha256:0495e6962ebfc17dc1c0c15225931c72dd540b552436ffe64225a7f1f1174123"
+          ]
+        }
+      },
+      {
+        "kind": "inclusion",
+        "nodeId": "ev:performance-note",
+        "artifact": {
+          "schema": "graph-proof/v1",
+          "canonicalization": "canonicalization/v3",
+          "graphSchema": "node-graph/v5",
+          "kind": "inclusion",
+          "nodeId": "ev:performance-note",
+          "root": "sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676",
+          "leafCount": 6,
+          "index": 2,
+          "leafHash": "sha256:d800298a464a1c9932095db7295ea5c078996e7fce252d834312e9b5bca77747",
+          "siblings": [
+            "sha256:bc372df383640eed7a416e1c4efcaa56fb57c8100a5431b3ff060295b268c6d1",
+            "sha256:3701de94c5847b6c42083028226978e8c10767ce36b35bc01ac7796e6a2a2362",
+            "sha256:0495e6962ebfc17dc1c0c15225931c72dd540b552436ffe64225a7f1f1174123"
+          ]
+        }
+      },
+      {
+        "kind": "inclusion",
+        "nodeId": "ev:refute-old",
+        "artifact": {
+          "schema": "graph-proof/v1",
+          "canonicalization": "canonicalization/v3",
+          "graphSchema": "node-graph/v5",
+          "kind": "inclusion",
+          "nodeId": "ev:refute-old",
+          "root": "sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676",
+          "leafCount": 6,
+          "index": 3,
+          "leafHash": "sha256:bc372df383640eed7a416e1c4efcaa56fb57c8100a5431b3ff060295b268c6d1",
+          "siblings": [
+            "sha256:d800298a464a1c9932095db7295ea5c078996e7fce252d834312e9b5bca77747",
+            "sha256:3701de94c5847b6c42083028226978e8c10767ce36b35bc01ac7796e6a2a2362",
+            "sha256:0495e6962ebfc17dc1c0c15225931c72dd540b552436ffe64225a7f1f1174123"
+          ]
+        }
+      },
+      {
+        "kind": "inclusion",
+        "nodeId": "ev:unit-test",
+        "artifact": {
+          "schema": "graph-proof/v1",
+          "canonicalization": "canonicalization/v3",
+          "graphSchema": "node-graph/v5",
+          "kind": "inclusion",
+          "nodeId": "ev:unit-test",
+          "root": "sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676",
+          "leafCount": 6,
+          "index": 4,
+          "leafHash": "sha256:aac69e2b73c949ad358bd4b49d1ad6d5cc623e1e977618c584e7d2206a586a2d",
+          "siblings": [
+            "sha256:9d320932a3b4a9b9ee10e66b960f03ed8729f33613839c0e6ba8b147e277bfa8",
+            "sha256:1a431f1c8597f964e01a51ca3700d65ea786f3765aed73e6b048b2a761348cfa",
+            "sha256:59417e728bfbcc1a35b683890b1b4967e2d9eb5ee7619aef9e6836055a03edad"
+          ]
+        }
+      },
+      {
+        "kind": "inclusion",
+        "nodeId": "secret:customer-token",
+        "artifact": {
+          "schema": "graph-proof/v1",
+          "canonicalization": "canonicalization/v3",
+          "graphSchema": "node-graph/v5",
+          "kind": "inclusion",
+          "nodeId": "secret:customer-token",
+          "root": "sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676",
+          "leafCount": 6,
+          "index": 5,
+          "leafHash": "sha256:9d320932a3b4a9b9ee10e66b960f03ed8729f33613839c0e6ba8b147e277bfa8",
+          "siblings": [
+            "sha256:aac69e2b73c949ad358bd4b49d1ad6d5cc623e1e977618c584e7d2206a586a2d",
+            "sha256:1a431f1c8597f964e01a51ca3700d65ea786f3765aed73e6b048b2a761348cfa",
+            "sha256:59417e728bfbcc1a35b683890b1b4967e2d9eb5ee7619aef9e6836055a03edad"
+          ]
+        }
+      }
+    ],
+    "redactions": [
+      {
+        "nodeId": "decision:upgrade-path",
+        "reason": "third-party",
+        "exclusionProof": {
+          "schema": "graph-proof/v1",
+          "canonicalization": "canonicalization/v3",
+          "graphSchema": "node-graph/v5",
+          "kind": "exclusion",
+          "nodeId": "decision:upgrade-path",
+          "root": "sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676",
+          "leafCount": 6,
+          "predecessor": {
+            "kind": "inclusion",
+            "nodeId": "constraint:no-breaking-api",
+            "index": 1,
+            "leafHash": "sha256:a212adf678d54303ed7251df857c5b586507a37d97f7dd3159ddda1330d478b5",
+            "siblings": [
+              "sha256:549fd00edd0839f6ca492b216f741651946b353fac02498b7f8d8b2816809e64",
+              "sha256:906e8ed50defe94bb18d17777c340208b1170c4c1e3f3fdc35d4ed4412bf0e2b",
+              "sha256:0495e6962ebfc17dc1c0c15225931c72dd540b552436ffe64225a7f1f1174123"
+            ],
+            "root": "sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676"
+          },
+          "successor": {
+            "kind": "inclusion",
+            "nodeId": "ev:performance-note",
+            "index": 2,
+            "leafHash": "sha256:d800298a464a1c9932095db7295ea5c078996e7fce252d834312e9b5bca77747",
+            "siblings": [
+              "sha256:bc372df383640eed7a416e1c4efcaa56fb57c8100a5431b3ff060295b268c6d1",
+              "sha256:3701de94c5847b6c42083028226978e8c10767ce36b35bc01ac7796e6a2a2362",
+              "sha256:0495e6962ebfc17dc1c0c15225931c72dd540b552436ffe64225a7f1f1174123"
+            ],
+            "root": "sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676"
+          }
+        }
+      },
+      {
+        "nodeId": "ev:review",
+        "reason": "secret",
+        "exclusionProof": {
+          "schema": "graph-proof/v1",
+          "canonicalization": "canonicalization/v3",
+          "graphSchema": "node-graph/v5",
+          "kind": "exclusion",
+          "nodeId": "ev:review",
+          "root": "sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676",
+          "leafCount": 6,
+          "predecessor": {
+            "kind": "inclusion",
+            "nodeId": "ev:refute-old",
+            "index": 3,
+            "leafHash": "sha256:bc372df383640eed7a416e1c4efcaa56fb57c8100a5431b3ff060295b268c6d1",
+            "siblings": [
+              "sha256:d800298a464a1c9932095db7295ea5c078996e7fce252d834312e9b5bca77747",
+              "sha256:3701de94c5847b6c42083028226978e8c10767ce36b35bc01ac7796e6a2a2362",
+              "sha256:0495e6962ebfc17dc1c0c15225931c72dd540b552436ffe64225a7f1f1174123"
+            ],
+            "root": "sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676"
+          },
+          "successor": {
+            "kind": "inclusion",
+            "nodeId": "ev:unit-test",
+            "index": 4,
+            "leafHash": "sha256:aac69e2b73c949ad358bd4b49d1ad6d5cc623e1e977618c584e7d2206a586a2d",
+            "siblings": [
+              "sha256:9d320932a3b4a9b9ee10e66b960f03ed8729f33613839c0e6ba8b147e277bfa8",
+              "sha256:1a431f1c8597f964e01a51ca3700d65ea786f3765aed73e6b048b2a761348cfa",
+              "sha256:59417e728bfbcc1a35b683890b1b4967e2d9eb5ee7619aef9e6836055a03edad"
+            ],
+            "root": "sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676"
+          }
+        }
+      }
+    ],
+    "frames": [],
+    "sessions": [],
+    "attestations": {
+      "coverage": null,
+      "receipts": []
+    }
+  },
+  "ctxproofText": "{\"attestations\":{\"coverage\":null,\"receipts\":[]},\"canonicalization\":\"canonicalization/v3\",\"createdAt\":\"2026-06-15T08:30:00.000Z\",\"edges\":[{\"basis\":\"declared\",\"evidenceStrength\":\"strong\",\"from\":\"ev:refute-old\",\"occurredAt\":null,\"provenance\":null,\"recordedAt\":null,\"scope\":\"pocket\",\"source\":\"m5-vector-fixture\",\"span\":\"intra\",\"to\":\"claim:cve-fixed\",\"type\":\"refutes\",\"validFrom\":null,\"validTo\":null},{\"basis\":\"declared\",\"evidenceStrength\":\"strong\",\"from\":\"ev:unit-test\",\"occurredAt\":null,\"provenance\":null,\"recordedAt\":null,\"scope\":\"pocket\",\"source\":\"m5-vector-fixture\",\"span\":\"intra\",\"to\":\"claim:cve-fixed\",\"type\":\"supports\",\"validFrom\":null,\"validTo\":null}],\"externalRefs\":[],\"frames\":[],\"graphRoot\":\"sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676\",\"graphSchema\":\"node-graph/v5\",\"issuer\":{\"actorId\":\"human_m5vector01\",\"displayName\":\"ContextPocket Issuer\",\"pockets\":[\"default\"],\"workspace\":\"ws_m5_vectors\"},\"leafCount\":6,\"nodes\":[{\"contentHash\":\"sha256:94f7881026a0496fe0b78170034194d284013e949bd1d5a9988e6c923e5fbe4c\",\"evidenceStrength\":\"strong\",\"id\":\"claim:cve-fixed\",\"label\":\"CVE-2026-0001 fixed by upgrading parser to 2.4.1\",\"legacyId\":null,\"occurredAt\":null,\"provenance\":{\"fixture\":\"m5\"},\"recordedAt\":null,\"scope\":\"pocket\",\"source\":\"m5-vector-fixture\",\"status\":\"active\",\"type\":\"Claim\",\"validFrom\":null,\"validTo\":null},{\"contentHash\":\"sha256:3d20f27ae3c37b18c44593b46130dcbb1f94b973371c13367cf4e3dfa6861ad2\",\"evidenceStrength\":\"verified\",\"id\":\"constraint:no-breaking-api\",\"label\":\"public parse() signature must not change\",\"legacyId\":null,\"occurredAt\":null,\"provenance\":{\"fixture\":\"m5\"},\"recordedAt\":null,\"scope\":\"pocket\",\"source\":\"m5-vector-fixture\",\"status\":\"active\",\"type\":\"Constraint\",\"validFrom\":null,\"validTo\":null},{\"contentHash\":\"sha256:89a9f9951b12bccdcdb5aa34c590b059d179f84c2ac9b0c7dfae3440c38bbc62\",\"evidenceStrength\":\"weak\",\"id\":\"ev:performance-note\",\"label\":\"benchmark overhead within 3 percent\",\"legacyId\":null,\"occurredAt\":null,\"provenance\":{\"fixture\":\"m5\"},\"recordedAt\":null,\"scope\":\"pocket\",\"source\":\"m5-vector-fixture\",\"status\":\"active\",\"type\":\"Evidence\",\"validFrom\":null,\"validTo\":null},{\"contentHash\":\"sha256:04b28d5e86261f7e3f9c7c57f3e9f1c9fc596ae4a9919e4436ee1427fe960a4c\",\"evidenceStrength\":\"weak\",\"id\":\"ev:refute-old\",\"label\":\"old parser 2.4.0 still vulnerable (superseded)\",\"legacyId\":null,\"occurredAt\":null,\"provenance\":{\"fixture\":\"m5\"},\"recordedAt\":null,\"scope\":\"pocket\",\"source\":\"m5-vector-fixture\",\"status\":\"superseded\",\"type\":\"Evidence\",\"validFrom\":null,\"validTo\":null},{\"contentHash\":\"sha256:a544c378b9994d4cb677b11be9468a7f3c321ea05eebcdec61606d098f767649\",\"evidenceStrength\":\"verified\",\"id\":\"ev:unit-test\",\"label\":\"unit test parser-cve.test.js passed\",\"legacyId\":null,\"occurredAt\":null,\"provenance\":{\"fixture\":\"m5\"},\"recordedAt\":null,\"scope\":\"pocket\",\"source\":\"m5-vector-fixture\",\"status\":\"active\",\"type\":\"Evidence\",\"validFrom\":null,\"validTo\":null},{\"contentHash\":\"sha256:bfa1400b818c970ada4b0b03cf140f30aa7b9fb09f35beae23616175d3856289\",\"evidenceStrength\":\"weak\",\"id\":\"secret:customer-token\",\"label\":\"confidential customer tenant identifier\",\"legacyId\":null,\"occurredAt\":null,\"provenance\":{\"fixture\":\"m5\"},\"recordedAt\":null,\"scope\":\"pocket\",\"source\":\"m5-vector-fixture\",\"status\":\"active\",\"type\":\"Evidence\",\"validFrom\":null,\"validTo\":null}],\"packetVersion\":\"proof-packet/v1\",\"proofs\":[{\"artifact\":{\"canonicalization\":\"canonicalization/v3\",\"graphSchema\":\"node-graph/v5\",\"index\":0,\"kind\":\"inclusion\",\"leafCount\":6,\"leafHash\":\"sha256:549fd00edd0839f6ca492b216f741651946b353fac02498b7f8d8b2816809e64\",\"nodeId\":\"claim:cve-fixed\",\"root\":\"sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676\",\"schema\":\"graph-proof/v1\",\"siblings\":[\"sha256:a212adf678d54303ed7251df857c5b586507a37d97f7dd3159ddda1330d478b5\",\"sha256:906e8ed50defe94bb18d17777c340208b1170c4c1e3f3fdc35d4ed4412bf0e2b\",\"sha256:0495e6962ebfc17dc1c0c15225931c72dd540b552436ffe64225a7f1f1174123\"]},\"kind\":\"inclusion\",\"nodeId\":\"claim:cve-fixed\"},{\"artifact\":{\"canonicalization\":\"canonicalization/v3\",\"graphSchema\":\"node-graph/v5\",\"index\":1,\"kind\":\"inclusion\",\"leafCount\":6,\"leafHash\":\"sha256:a212adf678d54303ed7251df857c5b586507a37d97f7dd3159ddda1330d478b5\",\"nodeId\":\"constraint:no-breaking-api\",\"root\":\"sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676\",\"schema\":\"graph-proof/v1\",\"siblings\":[\"sha256:549fd00edd0839f6ca492b216f741651946b353fac02498b7f8d8b2816809e64\",\"sha256:906e8ed50defe94bb18d17777c340208b1170c4c1e3f3fdc35d4ed4412bf0e2b\",\"sha256:0495e6962ebfc17dc1c0c15225931c72dd540b552436ffe64225a7f1f1174123\"]},\"kind\":\"inclusion\",\"nodeId\":\"constraint:no-breaking-api\"},{\"artifact\":{\"canonicalization\":\"canonicalization/v3\",\"graphSchema\":\"node-graph/v5\",\"index\":2,\"kind\":\"inclusion\",\"leafCount\":6,\"leafHash\":\"sha256:d800298a464a1c9932095db7295ea5c078996e7fce252d834312e9b5bca77747\",\"nodeId\":\"ev:performance-note\",\"root\":\"sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676\",\"schema\":\"graph-proof/v1\",\"siblings\":[\"sha256:bc372df383640eed7a416e1c4efcaa56fb57c8100a5431b3ff060295b268c6d1\",\"sha256:3701de94c5847b6c42083028226978e8c10767ce36b35bc01ac7796e6a2a2362\",\"sha256:0495e6962ebfc17dc1c0c15225931c72dd540b552436ffe64225a7f1f1174123\"]},\"kind\":\"inclusion\",\"nodeId\":\"ev:performance-note\"},{\"artifact\":{\"canonicalization\":\"canonicalization/v3\",\"graphSchema\":\"node-graph/v5\",\"index\":3,\"kind\":\"inclusion\",\"leafCount\":6,\"leafHash\":\"sha256:bc372df383640eed7a416e1c4efcaa56fb57c8100a5431b3ff060295b268c6d1\",\"nodeId\":\"ev:refute-old\",\"root\":\"sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676\",\"schema\":\"graph-proof/v1\",\"siblings\":[\"sha256:d800298a464a1c9932095db7295ea5c078996e7fce252d834312e9b5bca77747\",\"sha256:3701de94c5847b6c42083028226978e8c10767ce36b35bc01ac7796e6a2a2362\",\"sha256:0495e6962ebfc17dc1c0c15225931c72dd540b552436ffe64225a7f1f1174123\"]},\"kind\":\"inclusion\",\"nodeId\":\"ev:refute-old\"},{\"artifact\":{\"canonicalization\":\"canonicalization/v3\",\"graphSchema\":\"node-graph/v5\",\"index\":4,\"kind\":\"inclusion\",\"leafCount\":6,\"leafHash\":\"sha256:aac69e2b73c949ad358bd4b49d1ad6d5cc623e1e977618c584e7d2206a586a2d\",\"nodeId\":\"ev:unit-test\",\"root\":\"sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676\",\"schema\":\"graph-proof/v1\",\"siblings\":[\"sha256:9d320932a3b4a9b9ee10e66b960f03ed8729f33613839c0e6ba8b147e277bfa8\",\"sha256:1a431f1c8597f964e01a51ca3700d65ea786f3765aed73e6b048b2a761348cfa\",\"sha256:59417e728bfbcc1a35b683890b1b4967e2d9eb5ee7619aef9e6836055a03edad\"]},\"kind\":\"inclusion\",\"nodeId\":\"ev:unit-test\"},{\"artifact\":{\"canonicalization\":\"canonicalization/v3\",\"graphSchema\":\"node-graph/v5\",\"index\":5,\"kind\":\"inclusion\",\"leafCount\":6,\"leafHash\":\"sha256:9d320932a3b4a9b9ee10e66b960f03ed8729f33613839c0e6ba8b147e277bfa8\",\"nodeId\":\"secret:customer-token\",\"root\":\"sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676\",\"schema\":\"graph-proof/v1\",\"siblings\":[\"sha256:aac69e2b73c949ad358bd4b49d1ad6d5cc623e1e977618c584e7d2206a586a2d\",\"sha256:1a431f1c8597f964e01a51ca3700d65ea786f3765aed73e6b048b2a761348cfa\",\"sha256:59417e728bfbcc1a35b683890b1b4967e2d9eb5ee7619aef9e6836055a03edad\"]},\"kind\":\"inclusion\",\"nodeId\":\"secret:customer-token\"}],\"redactions\":[{\"exclusionProof\":{\"canonicalization\":\"canonicalization/v3\",\"graphSchema\":\"node-graph/v5\",\"kind\":\"exclusion\",\"leafCount\":6,\"nodeId\":\"decision:upgrade-path\",\"predecessor\":{\"index\":1,\"kind\":\"inclusion\",\"leafHash\":\"sha256:a212adf678d54303ed7251df857c5b586507a37d97f7dd3159ddda1330d478b5\",\"nodeId\":\"constraint:no-breaking-api\",\"root\":\"sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676\",\"siblings\":[\"sha256:549fd00edd0839f6ca492b216f741651946b353fac02498b7f8d8b2816809e64\",\"sha256:906e8ed50defe94bb18d17777c340208b1170c4c1e3f3fdc35d4ed4412bf0e2b\",\"sha256:0495e6962ebfc17dc1c0c15225931c72dd540b552436ffe64225a7f1f1174123\"]},\"root\":\"sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676\",\"schema\":\"graph-proof/v1\",\"successor\":{\"index\":2,\"kind\":\"inclusion\",\"leafHash\":\"sha256:d800298a464a1c9932095db7295ea5c078996e7fce252d834312e9b5bca77747\",\"nodeId\":\"ev:performance-note\",\"root\":\"sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676\",\"siblings\":[\"sha256:bc372df383640eed7a416e1c4efcaa56fb57c8100a5431b3ff060295b268c6d1\",\"sha256:3701de94c5847b6c42083028226978e8c10767ce36b35bc01ac7796e6a2a2362\",\"sha256:0495e6962ebfc17dc1c0c15225931c72dd540b552436ffe64225a7f1f1174123\"]}},\"nodeId\":\"decision:upgrade-path\",\"reason\":\"third-party\"},{\"exclusionProof\":{\"canonicalization\":\"canonicalization/v3\",\"graphSchema\":\"node-graph/v5\",\"kind\":\"exclusion\",\"leafCount\":6,\"nodeId\":\"ev:review\",\"predecessor\":{\"index\":3,\"kind\":\"inclusion\",\"leafHash\":\"sha256:bc372df383640eed7a416e1c4efcaa56fb57c8100a5431b3ff060295b268c6d1\",\"nodeId\":\"ev:refute-old\",\"root\":\"sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676\",\"siblings\":[\"sha256:d800298a464a1c9932095db7295ea5c078996e7fce252d834312e9b5bca77747\",\"sha256:3701de94c5847b6c42083028226978e8c10767ce36b35bc01ac7796e6a2a2362\",\"sha256:0495e6962ebfc17dc1c0c15225931c72dd540b552436ffe64225a7f1f1174123\"]},\"root\":\"sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676\",\"schema\":\"graph-proof/v1\",\"successor\":{\"index\":4,\"kind\":\"inclusion\",\"leafHash\":\"sha256:aac69e2b73c949ad358bd4b49d1ad6d5cc623e1e977618c584e7d2206a586a2d\",\"nodeId\":\"ev:unit-test\",\"root\":\"sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676\",\"siblings\":[\"sha256:9d320932a3b4a9b9ee10e66b960f03ed8729f33613839c0e6ba8b147e277bfa8\",\"sha256:1a431f1c8597f964e01a51ca3700d65ea786f3765aed73e6b048b2a761348cfa\",\"sha256:59417e728bfbcc1a35b683890b1b4967e2d9eb5ee7619aef9e6836055a03edad\"]}},\"nodeId\":\"ev:review\",\"reason\":\"secret\"}],\"scope\":{\"asOf\":null,\"includeDerived\":false,\"pockets\":[\"default\"],\"trustDomains\":[\"td:public-test\"]},\"selection\":{\"budget\":{\"maxEdges\":400,\"maxNodes\":200},\"maxHops\":2,\"policy\":\"minimal-sufficient-subgraph/v1\",\"queryDigest\":\"sha256:775d5ac7001b0e40d1e6c8934f21a1342caed6a647d0d2fe583da6b98bb45b1b\",\"roots\":[\"claim:cve-fixed\"],\"trimmed\":[]},\"sessions\":[],\"signature\":{\"alg\":\"Ed25519\",\"keyId\":\"ed25519:3c36dfde9aa1f3aa\",\"publicKey\":\"h-8Z5EMevhHKm0OTlyyVNYAcS5-mRE78OF2SQX0JaPI\",\"sig\":\"ejMISmr3mK6QBAEAoGAbe41MrzJJ3Z-XjTz2npKoCXMVaSrdSLzGKWz2p3g8DYFls0rflElW8jYWtYUSn2PTBg\"},\"sourceGraphRoot\":\"sha256:88e620f3f3105cc4d43bb5ead91952d016a5a6e5111e74083b187b163db566f6\",\"sourceLeafCount\":10,\"workspaceSchema\":\"workspace-graph/v6\"}\n",
+  "unsignedCtxproofText": "{\"attestations\":{\"coverage\":null,\"receipts\":[]},\"canonicalization\":\"canonicalization/v3\",\"createdAt\":\"2026-06-15T08:30:00.000Z\",\"edges\":[{\"basis\":\"declared\",\"evidenceStrength\":\"strong\",\"from\":\"ev:refute-old\",\"occurredAt\":null,\"provenance\":null,\"recordedAt\":null,\"scope\":\"pocket\",\"source\":\"m5-vector-fixture\",\"span\":\"intra\",\"to\":\"claim:cve-fixed\",\"type\":\"refutes\",\"validFrom\":null,\"validTo\":null},{\"basis\":\"declared\",\"evidenceStrength\":\"strong\",\"from\":\"ev:unit-test\",\"occurredAt\":null,\"provenance\":null,\"recordedAt\":null,\"scope\":\"pocket\",\"source\":\"m5-vector-fixture\",\"span\":\"intra\",\"to\":\"claim:cve-fixed\",\"type\":\"supports\",\"validFrom\":null,\"validTo\":null}],\"externalRefs\":[],\"frames\":[],\"graphRoot\":\"sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676\",\"graphSchema\":\"node-graph/v5\",\"issuer\":{\"actorId\":\"human_m5vector01\",\"displayName\":\"ContextPocket Issuer\",\"pockets\":[\"default\"],\"workspace\":\"ws_m5_vectors\"},\"leafCount\":6,\"nodes\":[{\"contentHash\":\"sha256:94f7881026a0496fe0b78170034194d284013e949bd1d5a9988e6c923e5fbe4c\",\"evidenceStrength\":\"strong\",\"id\":\"claim:cve-fixed\",\"label\":\"CVE-2026-0001 fixed by upgrading parser to 2.4.1\",\"legacyId\":null,\"occurredAt\":null,\"provenance\":{\"fixture\":\"m5\"},\"recordedAt\":null,\"scope\":\"pocket\",\"source\":\"m5-vector-fixture\",\"status\":\"active\",\"type\":\"Claim\",\"validFrom\":null,\"validTo\":null},{\"contentHash\":\"sha256:3d20f27ae3c37b18c44593b46130dcbb1f94b973371c13367cf4e3dfa6861ad2\",\"evidenceStrength\":\"verified\",\"id\":\"constraint:no-breaking-api\",\"label\":\"public parse() signature must not change\",\"legacyId\":null,\"occurredAt\":null,\"provenance\":{\"fixture\":\"m5\"},\"recordedAt\":null,\"scope\":\"pocket\",\"source\":\"m5-vector-fixture\",\"status\":\"active\",\"type\":\"Constraint\",\"validFrom\":null,\"validTo\":null},{\"contentHash\":\"sha256:89a9f9951b12bccdcdb5aa34c590b059d179f84c2ac9b0c7dfae3440c38bbc62\",\"evidenceStrength\":\"weak\",\"id\":\"ev:performance-note\",\"label\":\"benchmark overhead within 3 percent\",\"legacyId\":null,\"occurredAt\":null,\"provenance\":{\"fixture\":\"m5\"},\"recordedAt\":null,\"scope\":\"pocket\",\"source\":\"m5-vector-fixture\",\"status\":\"active\",\"type\":\"Evidence\",\"validFrom\":null,\"validTo\":null},{\"contentHash\":\"sha256:04b28d5e86261f7e3f9c7c57f3e9f1c9fc596ae4a9919e4436ee1427fe960a4c\",\"evidenceStrength\":\"weak\",\"id\":\"ev:refute-old\",\"label\":\"old parser 2.4.0 still vulnerable (superseded)\",\"legacyId\":null,\"occurredAt\":null,\"provenance\":{\"fixture\":\"m5\"},\"recordedAt\":null,\"scope\":\"pocket\",\"source\":\"m5-vector-fixture\",\"status\":\"superseded\",\"type\":\"Evidence\",\"validFrom\":null,\"validTo\":null},{\"contentHash\":\"sha256:a544c378b9994d4cb677b11be9468a7f3c321ea05eebcdec61606d098f767649\",\"evidenceStrength\":\"verified\",\"id\":\"ev:unit-test\",\"label\":\"unit test parser-cve.test.js passed\",\"legacyId\":null,\"occurredAt\":null,\"provenance\":{\"fixture\":\"m5\"},\"recordedAt\":null,\"scope\":\"pocket\",\"source\":\"m5-vector-fixture\",\"status\":\"active\",\"type\":\"Evidence\",\"validFrom\":null,\"validTo\":null},{\"contentHash\":\"sha256:bfa1400b818c970ada4b0b03cf140f30aa7b9fb09f35beae23616175d3856289\",\"evidenceStrength\":\"weak\",\"id\":\"secret:customer-token\",\"label\":\"confidential customer tenant identifier\",\"legacyId\":null,\"occurredAt\":null,\"provenance\":{\"fixture\":\"m5\"},\"recordedAt\":null,\"scope\":\"pocket\",\"source\":\"m5-vector-fixture\",\"status\":\"active\",\"type\":\"Evidence\",\"validFrom\":null,\"validTo\":null}],\"packetVersion\":\"proof-packet/v1\",\"proofs\":[{\"artifact\":{\"canonicalization\":\"canonicalization/v3\",\"graphSchema\":\"node-graph/v5\",\"index\":0,\"kind\":\"inclusion\",\"leafCount\":6,\"leafHash\":\"sha256:549fd00edd0839f6ca492b216f741651946b353fac02498b7f8d8b2816809e64\",\"nodeId\":\"claim:cve-fixed\",\"root\":\"sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676\",\"schema\":\"graph-proof/v1\",\"siblings\":[\"sha256:a212adf678d54303ed7251df857c5b586507a37d97f7dd3159ddda1330d478b5\",\"sha256:906e8ed50defe94bb18d17777c340208b1170c4c1e3f3fdc35d4ed4412bf0e2b\",\"sha256:0495e6962ebfc17dc1c0c15225931c72dd540b552436ffe64225a7f1f1174123\"]},\"kind\":\"inclusion\",\"nodeId\":\"claim:cve-fixed\"},{\"artifact\":{\"canonicalization\":\"canonicalization/v3\",\"graphSchema\":\"node-graph/v5\",\"index\":1,\"kind\":\"inclusion\",\"leafCount\":6,\"leafHash\":\"sha256:a212adf678d54303ed7251df857c5b586507a37d97f7dd3159ddda1330d478b5\",\"nodeId\":\"constraint:no-breaking-api\",\"root\":\"sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676\",\"schema\":\"graph-proof/v1\",\"siblings\":[\"sha256:549fd00edd0839f6ca492b216f741651946b353fac02498b7f8d8b2816809e64\",\"sha256:906e8ed50defe94bb18d17777c340208b1170c4c1e3f3fdc35d4ed4412bf0e2b\",\"sha256:0495e6962ebfc17dc1c0c15225931c72dd540b552436ffe64225a7f1f1174123\"]},\"kind\":\"inclusion\",\"nodeId\":\"constraint:no-breaking-api\"},{\"artifact\":{\"canonicalization\":\"canonicalization/v3\",\"graphSchema\":\"node-graph/v5\",\"index\":2,\"kind\":\"inclusion\",\"leafCount\":6,\"leafHash\":\"sha256:d800298a464a1c9932095db7295ea5c078996e7fce252d834312e9b5bca77747\",\"nodeId\":\"ev:performance-note\",\"root\":\"sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676\",\"schema\":\"graph-proof/v1\",\"siblings\":[\"sha256:bc372df383640eed7a416e1c4efcaa56fb57c8100a5431b3ff060295b268c6d1\",\"sha256:3701de94c5847b6c42083028226978e8c10767ce36b35bc01ac7796e6a2a2362\",\"sha256:0495e6962ebfc17dc1c0c15225931c72dd540b552436ffe64225a7f1f1174123\"]},\"kind\":\"inclusion\",\"nodeId\":\"ev:performance-note\"},{\"artifact\":{\"canonicalization\":\"canonicalization/v3\",\"graphSchema\":\"node-graph/v5\",\"index\":3,\"kind\":\"inclusion\",\"leafCount\":6,\"leafHash\":\"sha256:bc372df383640eed7a416e1c4efcaa56fb57c8100a5431b3ff060295b268c6d1\",\"nodeId\":\"ev:refute-old\",\"root\":\"sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676\",\"schema\":\"graph-proof/v1\",\"siblings\":[\"sha256:d800298a464a1c9932095db7295ea5c078996e7fce252d834312e9b5bca77747\",\"sha256:3701de94c5847b6c42083028226978e8c10767ce36b35bc01ac7796e6a2a2362\",\"sha256:0495e6962ebfc17dc1c0c15225931c72dd540b552436ffe64225a7f1f1174123\"]},\"kind\":\"inclusion\",\"nodeId\":\"ev:refute-old\"},{\"artifact\":{\"canonicalization\":\"canonicalization/v3\",\"graphSchema\":\"node-graph/v5\",\"index\":4,\"kind\":\"inclusion\",\"leafCount\":6,\"leafHash\":\"sha256:aac69e2b73c949ad358bd4b49d1ad6d5cc623e1e977618c584e7d2206a586a2d\",\"nodeId\":\"ev:unit-test\",\"root\":\"sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676\",\"schema\":\"graph-proof/v1\",\"siblings\":[\"sha256:9d320932a3b4a9b9ee10e66b960f03ed8729f33613839c0e6ba8b147e277bfa8\",\"sha256:1a431f1c8597f964e01a51ca3700d65ea786f3765aed73e6b048b2a761348cfa\",\"sha256:59417e728bfbcc1a35b683890b1b4967e2d9eb5ee7619aef9e6836055a03edad\"]},\"kind\":\"inclusion\",\"nodeId\":\"ev:unit-test\"},{\"artifact\":{\"canonicalization\":\"canonicalization/v3\",\"graphSchema\":\"node-graph/v5\",\"index\":5,\"kind\":\"inclusion\",\"leafCount\":6,\"leafHash\":\"sha256:9d320932a3b4a9b9ee10e66b960f03ed8729f33613839c0e6ba8b147e277bfa8\",\"nodeId\":\"secret:customer-token\",\"root\":\"sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676\",\"schema\":\"graph-proof/v1\",\"siblings\":[\"sha256:aac69e2b73c949ad358bd4b49d1ad6d5cc623e1e977618c584e7d2206a586a2d\",\"sha256:1a431f1c8597f964e01a51ca3700d65ea786f3765aed73e6b048b2a761348cfa\",\"sha256:59417e728bfbcc1a35b683890b1b4967e2d9eb5ee7619aef9e6836055a03edad\"]},\"kind\":\"inclusion\",\"nodeId\":\"secret:customer-token\"}],\"redactions\":[{\"exclusionProof\":{\"canonicalization\":\"canonicalization/v3\",\"graphSchema\":\"node-graph/v5\",\"kind\":\"exclusion\",\"leafCount\":6,\"nodeId\":\"decision:upgrade-path\",\"predecessor\":{\"index\":1,\"kind\":\"inclusion\",\"leafHash\":\"sha256:a212adf678d54303ed7251df857c5b586507a37d97f7dd3159ddda1330d478b5\",\"nodeId\":\"constraint:no-breaking-api\",\"root\":\"sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676\",\"siblings\":[\"sha256:549fd00edd0839f6ca492b216f741651946b353fac02498b7f8d8b2816809e64\",\"sha256:906e8ed50defe94bb18d17777c340208b1170c4c1e3f3fdc35d4ed4412bf0e2b\",\"sha256:0495e6962ebfc17dc1c0c15225931c72dd540b552436ffe64225a7f1f1174123\"]},\"root\":\"sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676\",\"schema\":\"graph-proof/v1\",\"successor\":{\"index\":2,\"kind\":\"inclusion\",\"leafHash\":\"sha256:d800298a464a1c9932095db7295ea5c078996e7fce252d834312e9b5bca77747\",\"nodeId\":\"ev:performance-note\",\"root\":\"sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676\",\"siblings\":[\"sha256:bc372df383640eed7a416e1c4efcaa56fb57c8100a5431b3ff060295b268c6d1\",\"sha256:3701de94c5847b6c42083028226978e8c10767ce36b35bc01ac7796e6a2a2362\",\"sha256:0495e6962ebfc17dc1c0c15225931c72dd540b552436ffe64225a7f1f1174123\"]}},\"nodeId\":\"decision:upgrade-path\",\"reason\":\"third-party\"},{\"exclusionProof\":{\"canonicalization\":\"canonicalization/v3\",\"graphSchema\":\"node-graph/v5\",\"kind\":\"exclusion\",\"leafCount\":6,\"nodeId\":\"ev:review\",\"predecessor\":{\"index\":3,\"kind\":\"inclusion\",\"leafHash\":\"sha256:bc372df383640eed7a416e1c4efcaa56fb57c8100a5431b3ff060295b268c6d1\",\"nodeId\":\"ev:refute-old\",\"root\":\"sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676\",\"siblings\":[\"sha256:d800298a464a1c9932095db7295ea5c078996e7fce252d834312e9b5bca77747\",\"sha256:3701de94c5847b6c42083028226978e8c10767ce36b35bc01ac7796e6a2a2362\",\"sha256:0495e6962ebfc17dc1c0c15225931c72dd540b552436ffe64225a7f1f1174123\"]},\"root\":\"sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676\",\"schema\":\"graph-proof/v1\",\"successor\":{\"index\":4,\"kind\":\"inclusion\",\"leafHash\":\"sha256:aac69e2b73c949ad358bd4b49d1ad6d5cc623e1e977618c584e7d2206a586a2d\",\"nodeId\":\"ev:unit-test\",\"root\":\"sha256:f78ae458dc02697ac147609aa21cbae0f25523f60e435e7c8b37735e96c9d676\",\"siblings\":[\"sha256:9d320932a3b4a9b9ee10e66b960f03ed8729f33613839c0e6ba8b147e277bfa8\",\"sha256:1a431f1c8597f964e01a51ca3700d65ea786f3765aed73e6b048b2a761348cfa\",\"sha256:59417e728bfbcc1a35b683890b1b4967e2d9eb5ee7619aef9e6836055a03edad\"]}},\"nodeId\":\"ev:review\",\"reason\":\"secret\"}],\"scope\":{\"asOf\":null,\"includeDerived\":false,\"pockets\":[\"default\"],\"trustDomains\":[\"td:public-test\"]},\"selection\":{\"budget\":{\"maxEdges\":400,\"maxNodes\":200},\"maxHops\":2,\"policy\":\"minimal-sufficient-subgraph/v1\",\"queryDigest\":\"sha256:775d5ac7001b0e40d1e6c8934f21a1342caed6a647d0d2fe583da6b98bb45b1b\",\"roots\":[\"claim:cve-fixed\"],\"trimmed\":[]},\"sessions\":[],\"sourceGraphRoot\":\"sha256:88e620f3f3105cc4d43bb5ead91952d016a5a6e5111e74083b187b163db566f6\",\"sourceLeafCount\":10,\"workspaceSchema\":\"workspace-graph/v6\"}\n",
+  "expectedPinnedResult": {
+    "ok": true,
+    "signed": true,
+    "trust": "pinned",
+    "okForTrust": true,
+    "signer": "ed25519:3c36dfde9aa1f3aa",
+    "checks": [
+      "format",
+      "graph",
+      "inclusion",
+      "exclusion",
+      "payload",
+      "signature"
+    ],
+    "errors": []
+  },
+  "expectedPinnedJson": "{\"ok\":true,\"signed\":true,\"trust\":\"pinned\",\"okForTrust\":true,\"signer\":\"ed25519:3c36dfde9aa1f3aa\",\"checks\":[\"format\",\"graph\",\"inclusion\",\"exclusion\",\"payload\",\"signature\"],\"errors\":[]}",
+  "expectedUnsignedJson": "{\"ok\":true,\"signed\":false,\"trust\":\"unsigned\",\"okForTrust\":false,\"signer\":null,\"checks\":[\"format\",\"graph\",\"inclusion\",\"exclusion\",\"payload\",\"signature\"],\"errors\":[]}"
+}

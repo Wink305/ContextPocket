@@ -262,7 +262,7 @@ test('yuan: session CLI routes a continuity action to the selected pocket', () =
   assert.strictEqual(checkpoint.recorded, true);
 });
 
-test('yuan: CLI commands and MCP tools stay in a 15 ↔ 54 mapping', () => {
+test('yuan: CLI commands and MCP tools stay in a 15 ↔ 55 mapping', () => {
   const workspace = tmpProject('yuan-command-surface');
   parseJson(runLang(['workspace', 'init', '--name', 'surface', '--json'], workspace));
 
@@ -278,7 +278,7 @@ test('yuan: CLI commands and MCP tools stay in a 15 ↔ 54 mapping', () => {
   assert.deepStrictEqual(yuanGroups, quanGroups, 'lang/lib/quan-help.js 与 lib/help.js 的命令面不一致');
 
   const bridge = require(path.join(ROOT, 'lang', 'lib', 'quan-bridge'));
-  assert.strictEqual(bridge.QUAN_COMMANDS.length, 40, 'Quan pocket 命令数变了');
+  assert.strictEqual(bridge.QUAN_COMMANDS.length, 41, 'Quan pocket 命令数变了');
   for (const command of bridge.QUAN_COMMANDS) {
     const expected = 'context_pocket_pocket_' + command.tokens.join('_').replace(/-/g, '_');
     assert.strictEqual(command.toolName, expected, command.label + ' 的工具名不符合命名规则');
@@ -288,8 +288,8 @@ test('yuan: CLI commands and MCP tools stay in a 15 ↔ 54 mapping', () => {
     .filter((command) => command !== 'pocket')
     .map((command) => 'context_pocket_' + command)
     .concat(bridge.QUAN_TOOLS.map((tool) => tool.name));
-  assert.strictEqual(expectedTools.length, 54, '预期工具数应为 14 个工作区工具 + 40 个 pocket 工具');
-  assert.strictEqual(new Set(expectedTools).size, 54, '工具名重复：' + expectedTools.join(', '));
+  assert.strictEqual(expectedTools.length, 55, '预期工具数应为 14 个工作区工具 + 41 个 pocket 工具');
+  assert.strictEqual(new Set(expectedTools).size, 55, '工具名重复：' + expectedTools.join(', '));
 
   const child = spawnSync(process.execPath, [MCP], {
     cwd: workspace,
@@ -1501,7 +1501,7 @@ test('yuan: MCP exposes the workspace tools and serves status over stdio', () =>
     'context_pocket_review',
     'context_pocket_workspace',
   ];
-  assert.strictEqual(tools.length, 54, 'Yuan MCP 应同时暴露工作区工具与完整 Quan pocket 命令集');
+  assert.strictEqual(tools.length, 55, 'Yuan MCP 应同时暴露工作区工具与完整 Quan pocket 命令集');
   for (const tool of workspaceTools) assert.ok(tools.includes(tool), '缺少工作区工具 ' + tool);
   assert.ok(tools.includes('context_pocket_pocket_pack'));
   assert.ok(tools.includes('context_pocket_pocket_policy'));

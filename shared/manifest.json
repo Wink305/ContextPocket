@@ -87,7 +87,11 @@
     "test-evidence.js",
     "test-select.js",
     "parallel-projection.js",
-    "evidence-fabric.js"
+    "evidence-fabric.js",
+    "proof-select.js",
+    "proof-packet.js",
+    "proof-verify.js",
+    "proof-import.js"
   ],
   "targets": [
     "lib",
@@ -421,6 +425,22 @@
       "lang/lib"
     ],
     "evidence-fabric.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "proof-select.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "proof-packet.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "proof-verify.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "proof-import.js": [
       "lib",
       "lang/lib"
     ]

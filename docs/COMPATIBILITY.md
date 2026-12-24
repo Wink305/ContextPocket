@@ -40,13 +40,13 @@ ContextPocket 将项目上下文保存为 Markdown，因此无需专用集成，
 
 ## 命令面映射（Yuan）
 
-Yuan 的 CLI 与 MCP 是同一套能力的两个入口，当前数量为 **15 个命令 / 54 个工具**：
+Yuan 的 CLI 与 MCP 是同一套能力的两个入口，当前数量为 **15 个命令 / 55 个工具**：
 
 - 14 个工作区命令（包括 `session` 连续性操作与 `agent` 并发协作操作）与同名的 `context_pocket_*` 工具一一对应。
-- `pocket <name> <Quan command>` 是唯一的扇出入口，覆盖 Quan 的 40 条单口袋命令；MCP 侧对应 40 个 `context_pocket_pocket_*` 工具，工具名由命令标签按 `_` 连接、`-` 换成 `_` 得到。
+- `pocket <name> <Quan command>` 是唯一的扇出入口，覆盖 Quan 的 41 条单口袋命令（含 4.0 M5 `proof`，`proof-packet/v1` 标 experimental）；MCP 侧对应 41 个 `context_pocket_pocket_*` 工具，工具名由命令标签按 `_` 连接、`-` 换成 `_` 得到。
 - `help` 是元命令，不对应工具。
 
-`tests/lang.js` 里的 `yuan: CLI commands and MCP tools stay in a 15 ↔ 54 mapping` 与 `yuan: quan-pocket resolves every module it requires from lang/lib` 锁住这两点：任一侧先改、或某个同步副本漏进 `lang/lib`，门禁都会变红。
+`tests/lang.js` 里的 `yuan: CLI commands and MCP tools stay in a 15 ↔ 55 mapping` 与 `yuan: quan-pocket resolves every module it requires from lang/lib` 锁住这两点：任一侧先改、或某个同步副本漏进 `lang/lib`，门禁都会变红。
 
 ## 使用限制
 

@@ -72,8 +72,8 @@ flowchart TD
 | `lib/` | quan 运行时副本（`shared/` 同步产物） | 由 `sync-core.js` 生成 | 不手改（漂移会被 `tests/shared.js` 与同步门禁抓到） |
 | `lang/lib/` | yuan 运行时：共享副本 + yuan 独有模块 | 共享部分由 `sync-core.js` 生成；`sync-yuan-quan.js` 另锁 10 个 Quan 运行时模块、`help.js`→`quan-help.js`、`modes.js`→`quan-modes.js`、入口与模板 | 共享部分不手改；yuan 独有 22 个文件可在 yuan 线改 |
 | `lite/` | xi 独立精简实现：自有 `lite/lib/links.js` 等派生，不参与主体同步 | 仅 `event-id.js`、`files.js` 两个小模块随 manifest 同步 | 可独立演进，但图形状被 `lite/tests/compat.js` 锁死 |
-| `bin/context-pocket.js` | quan 入口（40 命令 / 40 工具，`lite/tests/metrics.js` 锁基线） | `sync-yuan-quan.js` 复制为 `lang/bin/quan-pocket.js` | 入口改动走同步脚本 |
-| `lang/bin/context-pocket-yuan.js` | yuan 入口（15 命令 / 54 MCP 工具） | yuan 自有 | 可改 |
+| `bin/context-pocket.js` | quan 入口（41 命令 / 41 工具，`lite/tests/metrics.js` 锁基线） | `sync-yuan-quan.js` 复制为 `lang/bin/quan-pocket.js` | 入口改动走同步脚本 |
+| `lang/bin/context-pocket-yuan.js` | yuan 入口（15 命令 / 55 MCP 工具） | yuan 自有 | 可改 |
 | `lite/bin/context-pocket-lite.js` | xi 入口（11 命令 / 11 工具） | xi 自有 | 可改 |
 | `scripts/` | 门禁与工具：`sync-core.js`、`sync-yuan-quan.js`、`dualrun-workspace.js`、`release.js`、`bench-graph.js`、`bench-workspace.js`、`verify-format.js`、`pre-commit` | 随包发布（`package.json.files` 白名单） | 可改，属工具代码 |
 | `tests/` | 主套件，入口 `tests/run.js`（76 个套件段、76 个套件文件）；3.9 手工基准 `profile-fastlane.js` / `profile-retrieval.js` / `profile-real-project.js` 不进 `npm test`；`node tests/run.js lang` 跑 yuan 套件 | 不随包发布 | 可改 |
@@ -600,8 +600,8 @@ CRC 不符或解码越界（`E_CACHE_CORRUPT`）、计数不符、依赖表不�
 
 | 版本 | 入口 | 规模（测试锁定） | 内核关系 |
 |---|---|---|---|
-| **quan 泉** | `bin/context-pocket.js` | 10 个核心 Markdown 文件；40 命令 / 40 工具 | 图内核主线，`shared/` 为单一真相源 |
-| **yuan 渊** | `lang/bin/context-pocket-yuan.js` | 15 命令 / 54 MCP 工具 | 完整 Quan 命令经 `pocket <name> <cmd>` 限定到口袋；加工作区、repo map、跨口袋 |
+| **quan 泉** | `bin/context-pocket.js` | 10 个核心 Markdown 文件；41 命令 / 41 工具 | 图内核主线，`shared/` 为单一真相源 |
+| **yuan 渊** | `lang/bin/context-pocket-yuan.js` | 15 命令 / 55 MCP 工具 | 完整 Quan 命令经 `pocket <name> <cmd>` 限定到口袋；加工作区、repo map、跨口袋 |
 | **xi 溪** | `lite/bin/context-pocket-lite.js` | 5 个核心 Markdown 文件；11 命令 / 11 工具；零磁盘缓存 | 独立精简实现，不参与主体同步 |
 | **hai 海** | 无 | 设计线，未实现 | `hai/` 仅 edition 与 README |
 
@@ -690,7 +690,7 @@ CRC 不符或解码越界（`E_CACHE_CORRUPT`）、计数不符、依赖表不�
 | `docs/GRAPH-SCHEMAS.md` | 工作区图 v6 规范层 / 注记层口径、逐条映射、派生边与测试清单 |
 | `docs/GRAPH-VERIFICATION.md` | 三级验证、读 / 写路径保证、`graphRoot` 覆盖范围、store CLI 接法 |
 | `docs/CONTEXT-RUNTIME.md` | 上下文编译、快照、Context Contract、回执、语义 provider 契约、检索评测 |
-| `docs/COMPATIBILITY.md` | 版本兼容矩阵与 Yuan 15 ↔ 54 命令面映射规则 |
+| `docs/COMPATIBILITY.md` | 版本兼容矩阵与 Yuan 15 ↔ 55 命令面映射规则 |
 | `docs/MIGRATION.md` | 版本体系、数据格式兼容性与迁移步骤 |
 | `docs/FAQ.md` | 一次会话内较少问到的深入边缘问题 |
 | `docs/handoff-scenario.md` | 跨对话 / 跨 Agent 记忆的可复现接手剧本（场景说明，不是 benchmark） |

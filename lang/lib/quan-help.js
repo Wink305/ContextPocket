@@ -58,6 +58,7 @@ const HELP_GROUPS = [
       ['frame', 'Inspect compiled context frames: list / show / verify / audit / certify (4.0 Context Compiler)'],
       ['session', 'Checkpoint, resume and verify task continuity (4.0 M2; writes require --record)'],
       ['agent', 'Multi-agent collaboration: dispatch / context / append / result / merge / status / conflicts / audit, plus cap issue / revoke / list (4.0 M3)'],
+      ['proof', 'Export, verify, quarantine-import and promote exchange proof packets (4.0 M5; proof-packet/v1 experimental)'],
     ],
   },
   {
@@ -1263,6 +1264,48 @@ const COMMAND_HELP = {
     --json               Machine-readable result
     --dir <path>         Project directory
 ` },
+  "proof": { argv: ["proof"], text: `
+  Usage: context-pocket-quan proof <export|verify|import|promote> [options]
+
+  Exchange Fabric (4.0 M5). proof-packet/v1 is experimental.
+  export   Build a minimal sufficient subgraph packet (delivered-subgraph graphRoot,
+           per-node inclusion proofs, optional redaction exclusion proofs and payload).
+  verify   Offline verification only (no ContextPocket/ or compiler needed).
+           Exit codes: 0 = valid + pinned (--key), 1 = invalid, 2 = valid but unsigned/self-signed unpinned.
+  import   Quarantine-import into <pocket>/.contextpocket/imports/ only. Never writes Markdown,
+           the real graph or assets/graph/, and never supports GO/ASK/STOP. Idempotent by packetId.
+  promote  Human-approved promotion proposal (also: proof import promote <packetId>).
+           Requires --approve, a signed human --actor record and a local --anchor.
+
+  Export options:
+    --root <ids>         Root node id(s), comma-separated (aliases: --roots, --claim)
+    --max-hops <n>       Closure hop bound (default 2)
+    --max-nodes <n>      Node budget (default 200)
+    --max-edges <n>      Edge budget (default 400)
+    --redact <ids>       Node ids to remove with exclusion proofs (comma-separated)
+    --redact-reason <r>  pii | secret | third-party | policy (default: policy)
+    --frames <items>     Optional context-frame ids or JSON paths (comma-separated)
+    --sessions <items>   Optional session capsule task ids or paths (comma-separated)
+    --receipts <files>   Optional receipt JSON paths (comma-separated)
+    --sign               Sign with Ed25519 (domain-separated ctxproof\\0proof-packet/v1\\0)
+    --signing-key <path> Ed25519 private key file (default: local actor key)
+    --canaries <s>       Extra comma-separated canary strings that must not appear (0-hit gate)
+    --hide-source-root   Omit sourceGraphRoot/sourceLeafCount (high-sensitivity export)
+    --out <file>         Write serialized .ctxproof JSON here instead of stdout
+
+  Verify / import options:
+    --file <path>        Packet path (or pass as first positional argument; .ctxproof or .ctxproof.md)
+    --key <pub|file>     Pinned public key (base64url, ed25519:<16hex>, hex, or key/PEM/JSON file)
+    --json               Machine-readable JSON output
+
+  Import / promote options:
+    --actor <id>         Signed human actor id from .contextpocket/actors/<id>.json
+    --anchor <a>         Local anchor to bind (node id, T<n>/event:T<n>, or local relative file)
+    --approve            Required explicit human approval for promote
+
+  Offline single-file verifier (no ContextPocket install required):
+    node tools/verify-proof.js <packet.ctxproof> [--key <pub|file>] [--json]
+` },
 };
 
 /** 取某个命令的 --help 全文（含首尾换行，入口直接 console.log） */
@@ -1305,6 +1348,7 @@ const TOOL_DESCRIPTIONS = {
   context_pocket_frame: `Inspect Context Compiler frames (4.0 M1): action=list/show/verify/audit/certify. Frames and coverage certificates are derived artifacts (never truth, never part of the snapshot hash) saved under ContextPocket/.contextpocket/frames/ when a compile is saved. verify supports level 1 (shape + frameDigest), level 2 (+ snapshot match) and level 3 (+ coverage certificate verification). audit explains whether a given obligationId is included, omitted-budget, omitted-policy or not-selected. certify verifies a saved frame's certificate offline, or compiles and certifies task when no frame exists. Read-only; optional task compile may write a derived cache/frame artifact unless noCache=true.`,
   context_pocket_session: `Run a 4.0 M2 task session action: checkpoint, resume, continuity, verify, epistemic or preflight. Task state is a deterministic projection of CP-TASK events; capsules and frames are derived artifacts. Calls are read-only by default; set record=true to explicitly append a lifecycle event or persist continuity artifacts. Resume recompiles with the selected profile and refuses stale snapshots or lost pinned obligations. Preflight blocks stale sessions, unaccepted gaps and unanswered control questions.`,
   context_pocket_agent: `Run a 4.0 M3 multi-agent collaboration action: dispatch, context, append, result, merge, status, conflicts, audit, or cap (issue/revoke/list). Sub-agents write only their own append-only shard inbox/agents/<writerId>.md; events are proposals, never truth. Merge is a pure function of the base snapshot and event set: topological order with eventId tie-break, explicit conflicts materialized as node-graph/v5 Conflict nodes, conservation of every input event, and a hash-chained merge ledger. merge requires apply=true and approve=true for writes; approve must be a signed human actor. assumeConcurrent produces a tentative plan and never writes truth. context only returns pages inside the cap read scope.`,
+  context_pocket_proof: `Exchange Fabric (4.0 M5; proof-packet/v1 experimental). action=export builds a minimal sufficient subgraph packet with per-node inclusion proofs, optional redaction exclusion proofs (reason pii/secret/third-party/policy) and optional Frame/Session/Coverage/Receipt payload, with a 0-hit canary gate; sign=true adds a domain-separated Ed25519 signature. action=verify runs offline verification on packet (object) or file/text without needing a ContextPocket directory and returns {ok, signed, trust, okForTrust, signer, checks, errors} (trust is unsigned/self-signed unless pinned via key; only pinned sets okForTrust=true). action=import quarantine-imports into .contextpocket/imports/ only (never Markdown, never the real graph, idempotent by packetId, explicit import-conflict records on divergence, projection evidenceStrength=unknown and derived=true) and never enters instructions/constraints/decisions or supports GO/ASK/STOP. action=promote prepares a proposed promotion inside .contextpocket/imports/ only and requires approve=true, a signed human actor record and an existing local anchor.`,
   context_pocket_preflight: `Pre-work gate for the 3.6 context contract. One snapshot feeds three answers — the Git working tree, the memory quality gate, and the context contract — so they cannot describe three different moments. Returns { workingTree, quality, contract } plus verdict and reasonCodes. GO means the snapshot is valid, hard constraints are complete and nothing blocks. ASK means an unresolved conflict, missing evidence, a stale conclusion or an explicit open question must be decided by a human first. STOP means snapshot drift, broken structure, or hard constraints that do not fit the reserved budget — omittedConstraintIds then lists every omitted constraint, never a silent truncation. Hard constraints are absolute.md red lines, [veto] / [failure] T-blocks, unresolved conflicts and blocking quality findings; an unresolved failure is closed only by an explicit correction or supersedes. Pass task to also compile background context; omit it for a global "may I start work" check.`,
   context_pocket_contract_verify: `Verify that a .ctxpack.md still describes the current snapshot. Checks the embedded contextpocket-receipt/v1 block, bodySha256 against the Markdown body, the memory digest, Git HEAD, and the hash of every in-scope repo file. Scope is explicit rather than guessed: memory = every Markdown file in the pocket, files = repo files directly affected by the constraints in the receipt; working-tree changes outside that scope are reported but do not invalidate the receipt. Returns valid=false, verdict=STOP and reasonCodes INVALID_RECEIPT / STALE_SNAPSHOT / STALE_EVIDENCE when the receipt no longer holds. A receipt proves completeness and drift, not that the memory is objectively true; it is not a signature or identity system.`,
   context_pocket_why: `Reverse lookup: which T-blocks mentioned this file path? Inspired by ThoughtDAG why_file/why_check. Searches every section of every turn, archived turns included. Each hit carries evidence: "changed" when the path is in that turn's Action section, "mentioned" when it only appears elsewhere (Uncertain / Attachments / Conflicts / Pitfalls) — which is NOT a record of changing the file. "changed" hits come first, then "mentioned", newest first inside each group. Set expand=1..3 to append related graph nodes; asOf filters those graph facts to the requested T-id and requires expand.`,

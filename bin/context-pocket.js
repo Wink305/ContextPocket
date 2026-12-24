@@ -143,6 +143,7 @@ const VALUE_OPTIONS = new Set([
   'seen-tags', 'op-file', 'result', 'result-file', 'result-id', 'resolve', 'resolution', 'recorded-at',
   'jobs', 'base', 'head', 'run', 'max-hops', 'root', 'report-format', 'provider', 'provider-dir',
   'source-file', 'source-hash', 'diff-base', 'text',
+  'redact', 'redact-reason', 'roots', 'frames', 'sessions', 'receipts', 'max-edges', 'signing-key', 'packet-id', 'canaries', 'anchor',
 ]);
 
 // 纯开关型选项：绝不吞掉后面的裸词（旧实现会把 `--quiet rebuild` 里的
@@ -152,7 +153,7 @@ const BOOL_OPTIONS = new Set([
   'no-diff', 'quiet', 'read', 'rebuild', 'trust', 'check', 'audit', 'verify', 'version', 'v', 'with-context', 'contract', 'capsule',
   'explain', 'propose', 'strict', 'init', 'core', 'workspace',
   'compile', 'layout', 'layout-plan-only', 'no-cache', 'save', 'record',
-  'assume-concurrent', 'no-sign', 'all', 'shape', 'sign', 'replace', 'parallel',
+  'assume-concurrent', 'no-sign', 'all', 'shape', 'sign', 'replace', 'parallel', 'hide-source-root',
 ]);
 
 // 真实存在的两段式命令。只有落在这些组合里的第二个词才当子命令，
@@ -176,6 +177,7 @@ const SUBCOMMANDS_BY_COMMAND = {
   frame: ['show', 'list', 'verify', 'audit', 'certify'],
   session: ['checkpoint', 'resume', 'continuity', 'verify', 'epistemic', 'preflight'],
   agent: ['dispatch', 'context', 'append', 'result', 'merge', 'status', 'conflicts', 'audit', 'cap'],
+  proof: ['export', 'verify', 'import', 'promote'],
 };
 
 function isKnownOption(token) {
@@ -2131,6 +2133,94 @@ function cmdCheckConflicts(options) {
 const GRAPH_EDGE_TYPES = ['modifies', 'mentions', 'references', 'decided-in', 'supersedes', 'last-changed',
   'tagged', 'opened-in', 'completed-in', 'implements',
   'derived-from', 'covers', 'contradicts', 'duplicate-of'];
+
+function cmdProof(options, sub, positional = []) {
+  const proofPacket = require('../lib/proof-packet');
+  const proofVerify = require('../lib/proof-verify');
+  const proofImport = require('../lib/proof-import');
+  const listOpt = (v) => Array.isArray(v) ? v : (typeof v === 'string' && v.trim() ? v.split(',').map((s) => s.trim()).filter(Boolean) : []);
+  let action = sub || positional[0];
+  let rest = sub ? positional.slice() : positional.slice(1);
+  if (action === 'import' && rest[0] === 'promote') { action = 'promote'; rest = rest.slice(1); }
+  const emit = (payload, code) => {
+    if (options.json) emitJson(payload, code);
+    else console.log(JSON.stringify(payload, null, 2));
+    if (code) process.exitCode = code;
+  };
+  try {
+    if (action === 'verify') {
+      const file = options.file || rest[0];
+      if (!file) return emit({ ok: false, action: 'proof-verify', error: 'file is required (.ctxproof or .ctxproof.md)' }, 1);
+      const doc = proofPacket.readPacketFile(path.resolve(options.dir || process.cwd(), String(file)));
+      let pin = null;
+      try { pin = options.key ? proofPacket.parseKeyPin(String(options.key)) : null; }
+      catch (e) { return emit({ ok: false, action: 'proof-verify', signed: false, trust: 'untrusted', okForTrust: false, errors: [{ code: 'BAD_KEY', message: e.message }] }, 1); }
+      const result = proofVerify.verifyProofPacket(doc, { pin: pin || undefined });
+      return emit(Object.assign({ action: 'proof-verify', status: proofPacket.PACKET_STATUS }, result), proofVerify.exitCodeFor(result));
+    }
+    const pocketDir = ensurePocket(options);
+    if (action === 'export') {
+      const graph = require('../lib/graph-store-bridge').loadGraph(pocketDir).graph;
+      let privateKey = null;
+      if (options['signing-key']) privateKey = require('../lib/actor').readKeyFile(String(options['signing-key'])).privateKey;
+      const roots = options.root || options.roots || options.claim || rest[0];
+      const budget = (options['max-nodes'] || options['max-edges'])
+        ? { maxNodes: options['max-nodes'] ? Number(options['max-nodes']) : 200, maxEdges: options['max-edges'] ? Number(options['max-edges']) : 400 } : undefined;
+      const built = proofPacket.buildProofPacket({
+        graph,
+        pocketDir,
+        roots,
+        maxHops: options['max-hops'] !== undefined ? Number(options['max-hops']) : undefined,
+        budget,
+        redactions: listOpt(options.redact).map((id) => ({ nodeId: id, reason: options['redact-reason'] || 'policy' })),
+        redactReason: options['redact-reason'],
+        loadPayload: true,
+        frameFiles: listOpt(options.frames),
+        sessionFiles: listOpt(options.sessions),
+        receiptFiles: listOpt(options.receipts),
+        canaries: listOpt(options.canaries),
+        hideSourceRoot: options['hide-source-root'] === true,
+        sign: options.sign === true,
+        privateKey,
+        keysDir: options['keys-dir'],
+        actorId: options.actor,
+        workspace: typeof options.workspace === 'string' ? options.workspace : undefined,
+        issuerPockets: listOpt(options.pockets),
+      });
+      if (!built.ok) return emit(Object.assign({ action: 'proof-export' }, built), 1);
+      if (options.out) {
+        const outPath = path.resolve(options.out);
+        fs.writeFileSync(outPath, built.text, 'utf8');
+        return emit({ ok: true, action: 'proof-export', status: proofPacket.PACKET_STATUS, out: outPath, packetId: built.packetId, graphRoot: built.packet.graphRoot, nodeCount: built.packet.nodes.length, proofCount: built.packet.proofs.length, redactionCount: built.packet.redactions.length, signed: !!built.packet.signature, redactionReport: built.redactionReport }, 0);
+      }
+      if (options.json) return emit({ ok: true, action: 'proof-export', status: proofPacket.PACKET_STATUS, packetId: built.packetId, graphRoot: built.packet.graphRoot, nodeCount: built.packet.nodes.length, proofCount: built.packet.proofs.length, redactionCount: built.packet.redactions.length, signed: !!built.packet.signature, redactionReport: built.redactionReport, packet: built.packet, text: built.text }, 0);
+      process.stdout.write(built.text);
+      return;
+    }
+    if (action === 'import') {
+      const file = options.file || rest[0];
+      if (!file) return emit({ ok: false, action: 'proof-import', error: 'file is required' }, 1);
+      let keyPin = null;
+      if (options.key) keyPin = proofPacket.parseKeyPin(String(options.key));
+      const res = proofImport.importProof(pocketDir, path.resolve(options.dir || process.cwd(), String(file)), { key: keyPin || undefined });
+      const payload = res.ok
+        ? { ok: true, action: 'proof-import', packetId: res.packetId, imported: res.imported, duplicate: res.duplicate, status: res.record.status, trust: res.trust, conflictCount: (res.conflicts || []).length, path: res.path }
+        : Object.assign({ action: 'proof-import' }, res);
+      return emit(payload, res.ok ? 0 : 1);
+    }
+    if (action === 'promote') {
+      const packetId = rest[0] || options['packet-id'] || options.id;
+      const approve = options.approve === true || options.approve === 'true';
+      const res = proofImport.promoteImport(pocketDir, packetId, {
+        approve, actor: options.actor, anchor: options.anchor || options.anchors,
+      });
+      return emit(Object.assign({ action: 'proof-promote' }, res), res.ok ? 0 : 1);
+    }
+    return emit({ ok: false, error: 'proof requires a subcommand: export | verify | import | promote' }, 1);
+  } catch (e) {
+    return emit({ ok: false, action: 'proof-' + (action || 'unknown'), code: e.code || 'PROOF_CLI_ERROR', error: e.message }, 1);
+  }
+}
 
 function cmdGraph(options, sub, positional) {
   const pocketDir = ensurePocket(options);
@@ -5229,6 +5319,16 @@ function main() {
       return;
     }
     cmdContractVerify(args.options, args.positional);
+    return;
+  }
+
+  // proof — Exchange Fabric 证明包导出 / 离线验证 / 隔离导入 / 人工提升（4.0 M5）
+  if (cmd === 'proof') {
+    if (args.options.help || args.options.h) {
+      console.log(commandHelp('proof'));
+      return;
+    }
+    cmdProof(args.options, sub, args.positional);
     return;
   }
 

@@ -4,7 +4,7 @@
  * M0 spike ⑥：WorkBuddy 插件骨架与 MCP 工具可见性。
  *
  * 验证：插件包结构（plugin.json / .mcp.json / SKILL.md / hooks）可解析且字段齐全；
- * 现行 MCP server 的 tools/list 可见 40 个工具（37 个既有工具 + M1 frame + M2 session + M3 agent）；
+ * 现行 MCP server 的 tools/list 可见 41 个工具（37 个既有工具 + M1 frame + M2 session + M3 agent + M5 proof）；
  * CLI help 计数与之一致。真实 WorkBuddy 宿主加载与 Hook 事件全集
  * 未在本机验证，报告里如实标注。
  */
@@ -102,14 +102,14 @@ function run() {
 
     const tools = mcpTools(projectDir, env);
     const surface = cliSurface(projectDir, env);
-    assert.strictEqual(tools.length, 40, 'MCP tool surface must be 37 + frame + session + agent, got ' + tools.length);
-    assert.strictEqual(surface.commands, 40, 'CLI command surface must be 37 + frame + session + agent, got ' + surface.commands);
+    assert.strictEqual(tools.length, 41, 'MCP tool surface must be 37 + frame + session + agent + proof, got ' + tools.length);
+    assert.strictEqual(surface.commands, 41, 'CLI command surface must be 37 + frame + session + agent + proof, got ' + surface.commands);
     assert.strictEqual(surface.groups, 6);
     for (const name of ['context_pocket_pack', 'context_pocket_handoff', 'context_pocket_graph', 'context_pocket_intent', 'context_pocket_review']) {
       assert.ok(tools.indexOf(name) !== -1, 'missing MCP tool ' + name);
     }
     assert.ok(tools.indexOf('context_pocket_agent') !== -1, 'M3 adds context_pocket_agent');
-    assert.strictEqual(tools.indexOf('context_pocket_proof'), -1, 'context_pocket_proof is M5, not M1');
+    assert.ok(tools.indexOf('context_pocket_proof') !== -1, 'M5 adds context_pocket_proof');
     assert.ok(tools.indexOf('context_pocket_frame') !== -1, 'M1 adds context_pocket_frame');
 
     return {
