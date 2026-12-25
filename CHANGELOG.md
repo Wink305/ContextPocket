@@ -1,6 +1,25 @@
-# ContextPocket 3.9 — 更新日志
+# ContextPocket — 更新日志
 
-本文件记录 Quan 用户可见变更。3.9 是「精准记忆供给与可信关联」系列，3.9.7 是 3.9 系列的正式发布版本（2026-12-19 定版；xi / quan / yuan 同批发布为 `ContextPocket-3.9-Xi`、`ContextPocket-3.9-Quan`、`ContextPocket-3.9-Yuan`）。本项目不发布到 npm registry，安装与分发以 GitHub Release 归档或 clone 为准（见根目录 README）。
+本文件记录 Quan 用户可见变更。当前发布线为 **4.0 Proof-Carrying Context Fabric**（4.0.0，2026-12-25 定版；xi / quan / yuan 同批发布为 `ContextPocket-4.0-Xi`、`ContextPocket-4.0-Quan`、`ContextPocket-4.0-Yuan`）。此前 3.9 是「精准记忆供给与可信关联」系列，3.9.7 是 3.9 系列的正式发布版本（2026-12-19）。本项目不发布到 npm registry，安装与分发以 GitHub Release 归档或 clone 为准（见根目录 README）。基于 Yuan 的 WorkBuddy 插件包单独作为 `4.0-yuan-wb` 交付，不包含在 4.0 核心发布内。
+
+## [4.0.0] - 2026-12-25
+
+**4.0 把 ContextPocket 从预算化上下文打包器升级为「可证明的上下文供给层」（Proof-Carrying Context Fabric）**。数据格式仍为 `v2`（图 schema 为 `node-graph/v5` / `workspace-graph/v6` / `canonicalization/v3`，`v4 + v2` 冻结为只读 profile，旧回执继续可验），Markdown 仍是唯一真相源，零新增运行时依赖，不引入常驻服务。
+
+### 五个平面（Quan 主实现，Yuan 继承，Xi 保持最小核）
+
+- **Context Compiler & CIR**：`pack --compile --backend frame`、`frame show/list/verify/audit/certify`，产物 `cir/v1`、`context-frame/v1`、`coverage-certificate/v1` 与布局计划；pinned 硬约束不裁剪，缺口显式 `STOP` / `gaps`。
+- **Continuity Kernel**：`session checkpoint/resume/continuity/verify/preflight/epistemic` 与 `pack --save` 帧落盘；`session-capsule/v1`、`continuity-certificate/v1`、`frame-artifact/v1`；epistemic 区分 included / omitted / not-selected / unknown。
+- **Concurrency Fabric**：`agent dispatch/context/append/result/merge/status/conflicts/audit/cap` 与 MCP `context_pocket_agent`；`agent-cap/v1`、`journal-event/v1`、`merge-plan/v1`、`Conflict`（`node-graph/v5`）；分片 + 单点合并、cap 只收窄、未合并不可见、冲突显式不自动裁决、四类读一致性。
+- **Evidence Fabric**：`graph evidence ingest/list`、`graph test-select`、`graph projection`、`graph drift --shape`；`provider-abi/v1` 与 worker 隔离；`passed` 不可自述；test-select 不承诺测试通过。
+- **Exchange Fabric**：`proof export/verify/import/promote` 与单文件离线验证器 `tools/verify-proof.js`（仅依赖 Node 内置 `crypto`）；`proof-packet/v1` 标 `experimental`，含最小充分子图、排除证明、污点闭包脱敏、Ed25519 签名与导入隔离。
+
+### M6 收口：默认签名、账本包与 Hai 地基
+
+- **签名默认开启**：`agent merge --checkpoint`、`agent audit --export`、`agent cap revoke` 默认 Ed25519 签名（域分离 `CP-CHECKPOINT-V1` / `CP-REVOCATION-V1` / 账本包域）；`--no-sign` 显式写 `signature:null`；验证端缺失或 `null` 按 unsigned（`UNSIGNED`）报告，不报 `BAD_SIGNATURE`。
+- **`ledger-bundle/v1` 六段账本离线验证**：`agent audit --export <file>` 导出 `merge` / `frames` / `review` / `revocations` / `leases` / `checkpoints` 六段哈希链账本并默认签名；`agent audit --verify <bundle> --offline [--key <pin>] [--checkpoint <file>]`（MCP `context_pocket_agent` 支持 `verify/offline/key/checkpoint/noSign`）不读取本地口袋即可验证；退出码 0 = 有效且钉住（含钉住检查点），1 = 无效，2 = 有效但未签名或未钉住。未钉住检查点时无法发现尾部截断/整体回滚，如实声明。
+- **Hai 4.0 地基**：`agent merge --apply` 与 `conflicts --resolve` 要求已签名人类且角色含 `owner` 或 `reviewer`，否则 `ROLE_REQUIRED`；显式 `--actor` 无本地密钥报 `SIGNING_KEY_MISSING`；`agent dispatch` 创建 `inbox/agents/`；`agent audit` 返回 `hubReady` 与各账本/签名检查点计数。4.1 Hai 评审队列与 hub merge 闭环不在 4.0 内。
+- **版本与发布边界**：三包 `package.json` 与 `edition.json` family 统一为 `4.0.0`，展示版本 `4.0-quan` / `4.0-xi` / `4.0-yuan`；`hai/package.json` 保持 `3.8`；WorkBuddy 插件包另属 `4.0-yuan-wb`，不随 4.0 核心发布。实测基准与诚实边界见 `docs/BENCH-4.0.md`、`docs/CONTEXT-FABRIC.md`。
 
 ## [3.9.7] - 2026-12-19
 

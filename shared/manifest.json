@@ -91,7 +91,8 @@
     "proof-select.js",
     "proof-packet.js",
     "proof-verify.js",
-    "proof-import.js"
+    "proof-import.js",
+    "ledger-bundle.js"
   ],
   "targets": [
     "lib",
@@ -441,6 +442,10 @@
       "lang/lib"
     ],
     "proof-import.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "ledger-bundle.js": [
       "lib",
       "lang/lib"
     ]

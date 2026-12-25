@@ -1,10 +1,10 @@
-# ContextPocket Yuan（渊）3.9
+# ContextPocket Yuan（渊）4.0
 
 > 面向复杂仓库与长周期攻坚的工作区版本：把多个项目口袋、仓库结构、时间关系和预算化上下文组织在一个本地工作区中。
 
 [主产品说明](../README.zh-CN.md) · [Quan 更新日志](../CHANGELOG.md) · [Yuan 更新日志](CHANGELOG.md) · [Yuan Skill](SKILL.md)
 
-> Yuan 3.9（3.9.7）已正式发布，正式标签 `ContextPocket-3.9-Yuan`。项目不通过 npm 分发。请从[发布页](https://github.com/Wink305/ContextPocket/releases)下载归档，或在仓库 `lang/` 目录执行 `npm link`。
+> Yuan 4.0（4.0.0）随 4.0 家族发布，正式标签 `ContextPocket-4.0-Yuan`。项目不通过 npm 分发。请从[发布页](https://github.com/Wink305/ContextPocket/releases)下载归档，或在仓库 `lang/` 目录执行 `npm link`。
 
 ## 适合什么工作
 
@@ -128,11 +128,11 @@ ChangeSet 会绑定源文件哈希；应用前重新检查文件状态，经过�
 
 | 项目 | 状态 |
 |---|---|
-| 家族版本 | 3.9 |
-| 展示版本 | `3.9-yuan` |
+| 家族版本 | 4.0（包内版本 4.0.0） |
+| 展示版本 | `4.0-yuan` |
 | 口袋格式 | v2，与 quan / xi 共用 |
-| 命令 / MCP 工具 | 15 / 54 |
-| 发布 | 3.9（3.9.7）已正式发布（`ContextPocket-3.9-Yuan`）；npm registry 未发布 |
+| 命令 / MCP 工具 | 15 / 55 |
+| 发布 | 4.0（4.0.0）随家族同批发布（`ContextPocket-4.0-Yuan`）；npm registry 未发布 |
 
 ## 该选哪个版本
 

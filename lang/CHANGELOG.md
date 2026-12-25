@@ -1,5 +1,12 @@
 # ContextPocket Yuan — 更新日志
 
+## [4.0.0] - 2026-12-25
+
+Yuan 4.0 正式版，继承 Quan 4.0 全量能力（15 个命令 / 55 个 MCP 工具），保持 v2 口袋格式与工作区清单格式，不需要迁移数据。
+
+- **继承 4.0 五个平面**：经 `quan-pocket` / `quan-bridge` 与 `context_pocket_pocket_*` 委派继承 Context Compiler、Continuity Kernel、Concurrency Fabric、Evidence Fabric 与 Exchange Fabric（`proof-packet/v1` experimental），CLI 层（`context-pocket-yuan agent` 委派到 `quan-pocket.js agent`）支持 M6 默认签名、`agent audit --export` / `--verify --offline` 离线验证及 merge/cap revoke 的 `--no-sign`；Yuan MCP 的 `context_pocket_agent` 继续委派既有 9 个 action（`dispatch…cap`）。
+- **发布**：正式标签 `ContextPocket-4.0-Yuan`，归档 `ContextPocket-4.0-Yuan.zip`；不发布到 npm registry。基于 Yuan 的 WorkBuddy 插件包单独作为 `4.0-yuan-wb` 交付，不包含在本核心归档内。
+
 ## [3.9.7] - 2026-12-19
 
 Yuan 3.9 系列正式版，继承 Quan 3.9 全量能力并保持 12 个命令组 / 48 个 MCP 工具；不新增命令名或工具名，口袋格式与工作区清单仍为 v2，不需要迁移数据。

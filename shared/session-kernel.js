@@ -15,6 +15,7 @@ const sessionCapsule = require('./session-capsule');
 const contextCompiler = require('./context-compiler');
 const contextFrame = require('./context-frame');
 const contextProfile = require('./model-profile');
+const ledgerBundle = require('./ledger-bundle');
 const { parseLogAll } = require('./parser');
 
 function sessionError(code, message) {
@@ -90,6 +91,16 @@ function writeFrameArtifact(pocketDir, compiled, taskEvidence = null) {
     taskEvidence,
   };
   fs.writeFileSync(file, JSON.stringify(artifact, null, 2) + '\n', 'utf8');
+  ledgerBundle.appendFrameEntry(pocketDir, {
+    frameId: compiled.frame.frameId,
+    taskId: compiled.taskId || null,
+    contextDigest: compiled.contextDigest || null,
+    verdict: compiled.verdict || null,
+    code: compiled.code || null,
+    profileId: compiled.profile && (compiled.profile.id || compiled.profile.profileId) || null,
+    pages: Array.isArray(compiled.frame && compiled.frame.pages) ? compiled.frame.pages.length : 0,
+    coverage: compiled.certificate && compiled.certificate.coverage ? compiled.certificate.coverage : null,
+  });
   return file;
 }
 

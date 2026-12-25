@@ -1,14 +1,14 @@
-# ContextPocket 3.9
+# ContextPocket 4.0
 
 > **Project-owned memory for AI coding agents.** Keep the decisions, evidence and working context that matter in your repository—portable across sessions, models and tools.
 
 [简体中文](README.zh-CN.md) · [Documentation](docs/) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](LICENSE)
-[![Version: 3.9.7](https://img.shields.io/badge/version-3.9.7-blueviolet.svg)](CHANGELOG.md)
+[![Version: 4.0.0](https://img.shields.io/badge/version-4.0.0-blueviolet.svg)](CHANGELOG.md)
 [![Pocket format: v2](https://img.shields.io/badge/pocket-v2-blue.svg)](docs/format-spec.md)
 
-> **3.9 is the released "precise memory supply" line (official release 3.9.7, 2026-12-19, which folds the former 3.10 memory-evolution and explainable-task-reasoning plan into 3.9), shipped together for xi / quan / yuan as `ContextPocket-3.9-Xi`, `ContextPocket-3.9-Quan` and `ContextPocket-3.9-Yuan`.** Packages are not distributed through npm; use the [release page](https://github.com/Wink305/ContextPocket/releases) for archives, or link this checkout with `npm link`.
+> **4.0 is the released "Proof-Carrying Context Fabric" line (4.0.0, 2026-12-25), shipped together for xi / quan / yuan as `ContextPocket-4.0-Xi`, `ContextPocket-4.0-Quan` and `ContextPocket-4.0-Yuan`.** Packages are not distributed through npm; use the [release page](https://github.com/Wink305/ContextPocket/releases) for archives, or link this checkout with `npm link`. The WorkBuddy plugin package is delivered separately as `4.0-yuan-wb` based on Yuan and is not part of the 4.0 core release.
 
 ## Why ContextPocket
 
@@ -24,13 +24,14 @@ AI sessions forget. Project memory should not belong to one chat provider, accou
 - **On Quan the same line adds a query base and a bounded capsule.** A JSON query IR runs six stages with whitelisted operators and reports every truncation; eight named queries (`deps-of` / `evidence-for` / `claims-by-file` / `tests-for-claim` / `active-at` / `conflicts` / `orphans` / `path`) share one executor. `graph-retrieval/v1` answers exact lookups and filter lists from a paged locator plus deterministic filter groups instead of scanning the whole graph, returns the same business payload as a full scan, and falls back with an explicit marker when the index is stale or corrupt. `pack --capsule` (opt-in) emits `context-capsule/v1`: seven sourced blocks, every citable item carrying a `source-anchor/v1` anchor, one cost model with a dual byte/token budget, omissions listed one by one, and hard constraints that are never trimmed — a pocket with no red line is refused instead of returning an unconstrained capsule.
 - **Sourced distillation and file relations complete the 3.9 line on Quan.** `distill --candidates` previews `distill-candidate/v1` proposals (read-only; a candidate without valid sources can only be draft), `--propose` turns one into a ChangeSet on `knowledge.md` that must be approved explicitly through `review --changeset --apply --approve` — the knowledge layer is never created automatically — and `--rollback` builds the reverse ChangeSet. `graph relations` derives `relation-source/v1` file relations (`affects` / `tests` / `depends-on`) with an explicit basis: lexical and semantic evidence can only be proposed, a declared test is not a passing test, and `documents` / `configures` / `generated-from` / `owns` wait for explicit sources.
 - **On Yuan the same line adds workspace retrieval and explicit relations.** Yuan inherits every Quan capability and runs the same named queries across pockets under `workspace-retrieval/v1`: each pocket keeps the exact Quan payload and its own budget, routing refuses ambiguous unqualified nodes with candidates, and only confirmed explicit relations fan out across pockets (weak or inactive ones are listed, never expanded). Explicit relations live in `knowledge/relations.md` (`relation-source/v1` fixed blocks) with a rebuildable derived ledger, stable endpoints (`ws_` / `pkt_` plus trust domain) and pin policies derived from relation type; writes stay preview-only until `--apply --approve`, and a stale relation is never auto-rebound or auto-confirmed — only an explicit `rebind` creates a superseding block. `tests-for-claim`, `orphans` and `path` stay single-pocket.
-- **3.9.7 folds the former 3.10 plan into 3.9: memory evolution and explainable task reasoning.** Quan and Yuan add read-only memory lifecycle views and deterministic `belief/v1` propagation (isolated from facts and from GO/ASK/STOP), pure counterfactual `scenario-overlay/v1` with Capsule Diff and multi-option comparison, explicit `task-outcome/v1` feedback and approval-only `maintenance-proposal/v1` edits, `what-changed/v1`, deterministic duplicate/conflict checks, drift checks wired to the relation ledger, and `invariant-check/v1` with counterexamples, minimal cores and `why-not`. Yuan keeps trust-domain isolation and per-pocket overlays. No new command or MCP tool names, and no data migration.
+- **3.9.7 folded the former 3.10 plan into 3.9: memory evolution and explainable task reasoning** (read-only memory lifecycle views, `belief/v1`, `scenario-overlay/v1` with Capsule Diff, `task-outcome/v1`, approval-only maintenance proposals, `what-changed/v1`, `invariant-check/v1` and `why-not`).
+- **4.0 adds proof-carrying context across five planes (Quan / Yuan, Xi unchanged at its minimal surface).** Context Compiler & CIR (`pack --compile --backend frame`, coverage certificates), Continuity Kernel (`session checkpoint/resume/...`, epistemic queries), Concurrency Fabric (`agent dispatch/context/append/result/merge/...` with capability narrowing, per-agent shards, explicit conflicts and merge checks), Evidence Fabric (provider ABI, symbol/test evidence, `graph test-select`), and Exchange Fabric (`proof-packet/v1`, experimental, with offline verification via `tools/verify-proof.js`). M6 turns on Ed25519 signatures by default for merge checkpoints, cap revocations and ledger bundles (`--no-sign` opts out as explicit unsigned), adds `agent audit --export` / `--verify --offline` (`ledger-bundle/v1`, six hash-chained ledger sections) and enforces signed human `owner`/`reviewer` roles at merge boundaries as the Hai 4.1 foundation. Markdown remains the source of truth, runtime dependencies stay zero, and `proof-packet/v1` remains experimental. See [Context Fabric](docs/CONTEXT-FABRIC.md) and [BENCH-4.0](docs/BENCH-4.0.md).
 
 **Markdown is the source of truth.** Search indexes, graph data and other caches are derived. ContextPocket has no runtime dependencies, does not call a model by default, and does not upload project memory.
 
-## The 3.9 family
+## The 4.0 family
 
-The 3.9 family (3.9.7) is released together as `ContextPocket-3.9-Xi`, `ContextPocket-3.9-Quan` and `ContextPocket-3.9-Yuan`. All editions use the same `ContextPocket/` directory and v2 pocket format. Switching editions does not require a data migration.
+The 4.0 family (4.0.0; display versions `4.0-xi` / `4.0-quan` / `4.0-yuan`) is released together as `ContextPocket-4.0-Xi`, `ContextPocket-4.0-Quan` and `ContextPocket-4.0-Yuan`. All editions use the same `ContextPocket/` directory and v2 pocket format. Switching editions does not require a data migration. The WorkBuddy plugin package (`4.0-yuan-wb`) is a separate, Yuan-only release track.
 
 | Edition | Package / command | Designed for | Scope |
 |---|---|---|---|
@@ -43,7 +44,7 @@ The 3.9 family (3.9.7) is released together as `ContextPocket-3.9-Xi`, `ContextP
 
 Yuan's `pocket` namespace and MCP tools target only the named registered pocket; workspace commands continue to handle cross-pocket operations. See [Yuan README](lang/README.md).
 
-The 3.9 archives are available from the three edition releases (`ContextPocket-3.9-Xi`, `ContextPocket-3.9-Quan`, `ContextPocket-3.9-Yuan`). `hai` remains a design track, not a shipping package.
+The 4.0 archives are published under the three edition releases (`ContextPocket-4.0-Xi`, `ContextPocket-4.0-Quan`, `ContextPocket-4.0-Yuan`). `hai` remains a design track (with 4.0 landing only its merge-boundary role enforcement and hub-ready ledger layout), not a shipping package.
 
 ## Quick start
 

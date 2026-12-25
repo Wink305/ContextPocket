@@ -22,6 +22,7 @@ const capLib = require('./agent-cap');
 const journal = require('./agent-journal');
 const kernel = require('./merge-kernel');
 const ledger = require('./merge-ledger');
+const ledgerBundle = require('./ledger-bundle');
 const conflictNode = require('./conflict-node');
 const intentLib = require('./intent');
 const writer = require('./writer');
@@ -402,7 +403,9 @@ function dispatch(pocketDir, options = {}) {
     status: 'open',
   };
   ensureDir(leasesDir(pocketDir));
+  ensureDir(journal.shardDir(pocketDir));
   writeAtomic(leaseFile(pocketDir, leaseId), JSON.stringify(lease, null, 2) + '\n');
+  ledgerBundle.appendLeaseEntry(pocketDir, lease);
   const intent = intentLib.openIntent(pocketDir, {
     claimId: null,
     author: agentId,
@@ -941,6 +944,7 @@ function merge(pocketDir, options = {}) {
 
     // 审批人：只认人类签名（敏感目标/ChangeSet/Conflict）
     let approver = null;
+    let approverPrivateKey = null;
     if (options.actor) {
       const record = readActorRecord(pocketDir, options.actor);
       if (!record) return Object.assign(baseResponse, { ok: false, code: 'APPROVAL_ACTOR_MISMATCH', reason: 'unknown approver: ' + options.actor });
@@ -950,12 +954,21 @@ function merge(pocketDir, options = {}) {
       const sig = actorLib.verifyActorSignature(record);
       if (!sig.ok) return Object.assign(baseResponse, { ok: false, code: 'APPROVAL_SIG_INVALID', reason: sig.reason || 'approver signature invalid' });
       approver = record;
+      if (options.checkpoint && options.noSign !== true) {
+        try { approverPrivateKey = actorLib.readKeyFile(actorLib.keyFilePath(approver.actorId, { keysDir: options.keysDir })).privateKey; }
+        catch (e) { return Object.assign(baseResponse, { ok: false, code: 'SIGNING_KEY_MISSING', reason: 'no local signing key for approver ' + approver.actorId + ' (pass --no-sign to record an unsigned checkpoint)' }); }
+      }
     } else {
       const local = ensureLocalHuman(pocketDir, options);
       approver = local.actor;
+      approverPrivateKey = local.privateKey;
     }
     if (needsApproval && approver.kind !== 'human') {
       return Object.assign(baseResponse, { ok: false, code: 'APPROVAL_NOT_HUMAN', reason: 'changesets/conflicts require human approval' });
+    }
+    // Hai 地基：committer 只能是 owner / reviewer；contributor / reader 只能提议，走评审队列。
+    if (!Array.isArray(approver.roles) || (approver.roles.indexOf('owner') === -1 && approver.roles.indexOf('reviewer') === -1)) {
+      return Object.assign(baseResponse, { ok: false, code: 'ROLE_REQUIRED', reason: 'merge committer requires owner or reviewer role' });
     }
 
     // 重算 prevLedgerHash 后应用
@@ -1019,6 +1032,7 @@ function merge(pocketDir, options = {}) {
         resolved: result.state.resolved || {},
         openConflicts,
         tombstones,
+        signer: options.noSign === true ? null : approverPrivateKey,
       });
     }
 
@@ -1212,6 +1226,9 @@ function conflicts(pocketDir, options = {}) {
     } else {
       approver = ensureLocalHuman(pocketDir, options).actor;
     }
+    if (!Array.isArray(approver.roles) || (approver.roles.indexOf('owner') === -1 && approver.roles.indexOf('reviewer') === -1)) {
+      return { ok: false, code: 'ROLE_REQUIRED', reason: 'conflict resolution requires owner or reviewer role' };
+    }
     if (resolutionKind === 'dismiss') {
       const updated = conflictNode.resolveConflictNode(pocketDir, options.resolve, {
         status: 'dismissed',
@@ -1264,6 +1281,23 @@ function audit(pocketDir, options = {}) {
   const checkpoints = ledger.verifyCheckpoints(pocketDir);
   checks.checkpoints = checkpoints.ok;
   if (!checkpoints.ok) issues.push({ scope: 'checkpoints', code: checkpoints.code || 'CHECKPOINT_MISMATCH', message: checkpoints.reason });
+
+  const ledgerChecks = { frames: { ok: true, count: 0, head: null }, leases: { ok: true, count: 0, head: null }, review: { ok: true, count: 0, head: null } };
+  const ledgerReaders = [
+    ['frames', 'frames-ledger', () => ledgerBundle.readFramesLedger(pocketDir)],
+    ['leases', 'leases-ledger', () => ledgerBundle.readLeasesLedger(pocketDir)],
+    ['review', 'review-ledger', () => ledgerBundle.readReviewLedger(pocketDir)],
+  ];
+  for (const [key, scope, read] of ledgerReaders) {
+    try {
+      const data = read();
+      ledgerChecks[key] = { ok: true, count: data.count, head: data.head };
+    } catch (error) {
+      ledgerChecks[key] = { ok: false, code: error.code || 'LEDGER_INVALID', reason: error.message };
+      issues.push({ scope, code: error.code || 'LEDGER_INVALID', message: error.message });
+    }
+    checks[key + 'Ledger'] = ledgerChecks[key].ok;
+  }
 
   const caps = capLib.listCaps(pocketDir);
   const keyring = keyringOf(pocketDir);
@@ -1327,13 +1361,32 @@ function audit(pocketDir, options = {}) {
   }
   checks.conflicts = conflictCheck.ok;
 
+  // Hai 地基：hub-ready 目录布局（inbox/agents/ + 各账本固定路径；格式可被 git/共享目录搬运）
+  const hubReady = {
+    inboxAgents: fs.existsSync(journal.shardDir(pocketDir)),
+    ledgers: {
+      frames: ledgerChecks.frames.ok,
+      leases: ledgerChecks.leases.ok,
+      merge: ledgerCheck.ok,
+      revocations: revocationCheck.ok,
+      review: ledgerChecks.review.ok,
+      checkpoints: checkpoints.ok,
+    },
+  };
+  hubReady.ready = hubReady.inboxAgents && Object.keys(hubReady.ledgers).every((key) => hubReady.ledgers[key] === true);
+  checks.hubReady = hubReady.ready;
+
   return {
     ok: issues.length === 0,
     issues,
     checks,
+    hubReady,
     summary: {
       mergeLedgerEntries: ledgerCheck.count || 0,
       mergeLedgerHead: ledgerCheck.head || null,
+      framesLedgerEntries: ledgerChecks.frames.count || 0,
+      leasesLedgerEntries: ledgerChecks.leases.count || 0,
+      reviewLedgerEntries: ledgerChecks.review.count || 0,
       shards: shards.shards.length,
       events: shards.events.length,
       caps: caps.length,
@@ -1341,6 +1394,8 @@ function audit(pocketDir, options = {}) {
       conflicts: conflictsAll.length,
       openConflicts: conflictsAll.filter((wrapper) => wrapper.node.status === 'open').length,
       checkpoints: checkpoints.count || 0,
+      signedCheckpoints: checkpoints.signed || 0,
+      unsignedCheckpoints: checkpoints.unsigned || 0,
     },
   };
 }
@@ -1357,7 +1412,15 @@ function capRevoke(pocketDir, options = {}) {
   const cap = capLib.readCap(pocketDir, options.capId);
   if (!cap) return { ok: false, code: 'NOT_FOUND', reason: 'cap not found: ' + options.capId };
   let actorId = options.actor;
-  if (!actorId) actorId = ensureLocalHuman(pocketDir, options).actor.actorId;
+  let privateKey = null;
+  if (!actorId) {
+    const local = ensureLocalHuman(pocketDir, options);
+    actorId = local.actor.actorId;
+    privateKey = local.privateKey;
+  } else if (options.noSign !== true) {
+    try { privateKey = actorLib.readKeyFile(actorLib.keyFilePath(actorId, { keysDir: options.keysDir })).privateKey; }
+    catch (e) { return { ok: false, code: 'SIGNING_KEY_MISSING', reason: 'no local signing key for actor ' + actorId + ' (pass --no-sign to record an unsigned revocation)' }; }
+  }
   const record = readActorRecord(pocketDir, actorId);
   if (!record) return { ok: false, code: 'APPROVAL_ACTOR_MISMATCH', reason: 'unknown actor: ' + actorId };
   if (record.kind !== 'human') return { ok: false, code: 'APPROVAL_NOT_HUMAN', reason: 'only a human owner may revoke a cap' };
@@ -1371,6 +1434,7 @@ function capRevoke(pocketDir, options = {}) {
       capId: options.capId,
       reason: options.reason || 'revoked',
       revokedBy: record.actorId,
+      signer: options.noSign === true ? null : privateKey,
     });
     return { ok: true, revocation: entry };
   } catch (error) {

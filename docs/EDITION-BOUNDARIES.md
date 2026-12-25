@@ -6,9 +6,9 @@
 
 | 版本 | 目录 / 包名 | 定位 | 命令 / MCP 工具 | 核心特点 |
 | --- | --- | --- | --- | --- |
-| **Quan（权）** | 仓库根 / `context-pocket-quan` | 全功能、强上下文与任务效率、精确命中节点图与关联检索、Agent Team 并发与证据平面 | 41 命令 / 41 工具 | `shared/` 的主要运行宿主；包含完整 `lib/`、M3 并发合并（actor/cap/journal/merge-kernel）、M4 Evidence Fabric 与 M5 Exchange Fabric（`proof-packet/v1` experimental） |
-| **Xi（西，lite）** | `lite/` / `context-pocket-xi` | 轻量、极速写入与读取、准确记录 | 11 命令 / 11 工具 | 只从 `shared/` 同步 7 个基础文件到 `lite/lib/`（`lite/lib` 共 22 个 `.js`；Lite 包基线 35 文件 / 166.1 kB，见 `lite/tests/metrics.js`）；**绝不加载 provider，不新增命令/工具，体积与缓存基线不上漂** |
-| **Yuan（元）** | `lang/` / `context-pocket-yuan` | 多口袋工作区、关系账本、工作区级检索与证据协调；必须包含 Quan 全部能力 | 15 命令 / 55 工具（41 个经 `quan-bridge` 委派 Quan 命令） | 经 `lang/lib/quan-bridge.js` + `lang/bin/quan-pocket.js` 复用 Quan CLI/MCP；`lang/lib/` 共 128 个 `.js`（92 shared 副本 + 3 `quan-*` 镜像 + 33 个 Yuan 独有模块），Yuan 独有模块只存在于 `lang/lib/` |
+| **Quan（权）** | 仓库根 / `context-pocket-quan`（`4.0.0`） | 全功能、强上下文与任务效率、精确命中节点图与关联检索、Agent Team 并发与证据平面 | 41 命令 / 41 工具 | `shared/` 的主要运行宿主；包含完整 `lib/`、M3 并发合并、M4 Evidence Fabric、M5 Exchange Fabric（`proof-packet/v1` experimental）与 M6 默认签名 / `ledger-bundle/v1` / Hai merge 角色门禁地基 |
+| **Xi（西，lite）** | `lite/` / `context-pocket-xi`（`4.0.0`） | 轻量、极速写入与读取、准确记录 | 11 命令 / 11 工具 | 只从 `shared/` 同步 7 个基础文件到 `lite/lib/`（`lite/lib` 共 22 个 `.js`；`ledger-bundle.js` 不进 Xi，Lite 包基线以 `lite/tests/metrics.js` 实测为准）；**绝不加载 provider，不新增命令/工具，体积与缓存基线不上漂** |
+| **Yuan（元）** | `lang/` / `context-pocket-yuan`（`4.0.0`） | 多口袋工作区、关系账本、工作区级检索与证据协调；必须包含 Quan 全部能力 | 15 命令 / 55 工具（41 个经 `quan-bridge` 委派 Quan 命令） | 经 `lang/lib/quan-bridge.js` + `lang/bin/quan-pocket.js` 复用 Quan CLI/MCP；`lang/lib/` 共 129 个 `.js`（93 shared 副本 + 3 `quan-*` 镜像 + 33 个 Yuan 独有模块），Yuan 独有模块只存在于 `lang/lib/`；WorkBuddy 插件包 `4.0-yuan-wb` 只基于 Yuan，属独立分支与归档，不在本表核心包内 |
 
 > M4 的 Evidence Fabric 入口全部挂在既有 `graph` 子命令（`graph evidence ingest/list`、`graph test-select`、`graph projection`、`graph drift --shape`）与既有 `context_pocket_graph` 的 `action`（`evidence-ingest`、`test-select`、`projection`、`symbol-drift`、`evidence-list`，以及 `drift` + `shape=true`）下，因此三版顶层 `commands` / `tools` 计数保持不变。
 
@@ -19,7 +19,7 @@
                            ▲                 ▲
                            │                 │
                   shared/<core>.js     lang/lib/<yuan-only>.js
-                  （唯一真值，88 文件）   （Yuan 独有，不同步到 Quan/Xi）
+                  （唯一真值，93 文件）   （Yuan 独有，不同步到 Quan/Xi）
                     │             │
         sync-core   │             │ 仅允许 require shared 同步副本或 Yuan 独有模块
                     ▼             ▼

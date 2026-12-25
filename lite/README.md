@@ -1,10 +1,10 @@
-# ContextPocket Xi（溪）3.9
+# ContextPocket Xi（溪）4.0
 
 > 轻量、缓存零写入的项目记忆：用少量命令记录和查找 Markdown 时间线。
 
-[English summary](../README.md#the-39-family) · [完整家族说明](../README.zh-CN.md) · [Changelog](CHANGELOG.md)
+[English summary](../README.md#the-40-family) · [完整家族说明](../README.zh-CN.md) · [Changelog](CHANGELOG.md)
 
-> Xi 3.9（3.9.7）已正式发布，正式标签 `ContextPocket-3.9-Xi`。项目不通过 npm 分发。请从[发布页](https://github.com/Wink305/ContextPocket/releases)下载归档，或在仓库 `lite/` 目录执行 `npm link`。
+> Xi 4.0（4.0.0）随 4.0 家族发布，正式标签 `ContextPocket-4.0-Xi`。项目不通过 npm 分发。请从[发布页](https://github.com/Wink305/ContextPocket/releases)下载归档，或在仓库 `lite/` 目录执行 `npm link`。
 
 ## 设计目标
 
@@ -69,7 +69,7 @@ context-pocket-xi handoff
 
 ## 版本与兼容性
 
-展示版本为 `3.9-xi`，包内版本为 `3.9.7`。旧名称 `context-pocket-lite` / `context-pocket-lite-mcp` 已在 3.2 移除，请使用 Xi 名称。
+展示版本为 `4.0-xi`，包内版本为 `4.0.0`。旧名称 `context-pocket-lite` / `context-pocket-lite-mcp` 已在 3.2 移除，请使用 Xi 名称。
 
 Xi 的格式、图派生与检索结果有跨版本兼容测试；完整差异见[兼容性说明](../docs/COMPATIBILITY.md)。安全边界见[安全政策](../SECURITY.md)。
 

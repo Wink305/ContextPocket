@@ -1,5 +1,12 @@
 # ContextPocket Xi — 更新日志
 
+## [4.0.0] - 2026-12-25
+
+Xi 4.0 正式版。对齐家族版本号 4.0.0，保持 5 个核心文件、11 条 CLI 命令、11 个 MCP 工具、零磁盘缓存与只读查询；口袋格式仍为 v2，不需要迁移。
+
+- **最小面不变**：4.0 的 Context Compiler、Continuity、Concurrency、Evidence 与 Exchange 平面落在 Quan / Yuan；Xi 不加载 provider、不新增命令或工具，基线继续由 `lite/tests/metrics.js` 锁定。
+- **发布**：正式标签 `ContextPocket-4.0-Xi`，归档 `ContextPocket-4.0-Xi.zip`；不发布到 npm registry。WorkBuddy 插件包另属基于 Yuan 的 `4.0-yuan-wb`，与 Xi 无关。
+
 ## [3.9.7] - 2026-12-19
 
 Xi 3.9 系列正式版。对齐家族版本号 3.9.7，保持 5 个核心文件、11 条 CLI 命令、11 个 MCP 工具、零磁盘缓存和只读查询；不新增命令名或工具名，口袋格式仍为 v2，不需要迁移。

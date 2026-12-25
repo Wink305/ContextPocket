@@ -173,7 +173,7 @@ test('Lite metrics stay below the full package and exact T-id search skips unrel
     // proof-verify / proof-import）、单文件离线验证器 tools/verify-proof.js、构建脚本
     // scripts/build-verify-proof.js 与公开向量生成器 scripts/generate-m5-vectors.js；
     // 均只进 Quan/Yuan 主包侧，Xi 与 Lite 35 基线不动。
-    ['package files', litePack.files, mainPack.files, 35, 162],
+    ['package files', litePack.files, mainPack.files, 35, 163],
     ['cold-start module count', liteModules, mainModules, 20, null],
     // 475.4 / 82：README 收缩后是 453.9 / 77；新增 scripts/release.js（发版自动化）、
     // 3.0 转正文档、benchmark 脚本、shared/rank.js、shared/mcp-runtime.js、
@@ -271,7 +271,10 @@ test('Lite metrics stay below the full package and exact T-id search skips unrel
     // Lite / Xi 基线 166.1 kB 不变，按 npm pack 实测回填，容差 1% 不动。
     // 896.3 → 934.5：M5 proof-* 运行时模块、单文件 verifier、向量生成器、CLI/MCP/help 接线与同步文档进主包；
     // 按 npm pack --dry-run 实测回填，Lite / Xi 基线 166.1 kB 与容差 1% 不动。
-    ['package size kB', litePack.sizeKb, mainPack.sizeKb, 166.1, 934.5],
+    // 934.5 → 949.3 / 162 → 163、166.1 → 166.3：4.0.0 M6 新增 lib/ledger-bundle.js（六段账本导出与离线验证）、
+    // 默认签名 / Hai merge 角色门禁代码、4.0.0 版本与发布文档（CHANGELOG / README / CONTEXT-FABRIC 等）进主包；
+    // ledger-bundle.js 不进 Xi，Xi 仅 README / CHANGELOG 文本微涨。按 npm pack --dry-run 实测回填，容差 1% 不动。
+    ['package size kB', litePack.sizeKb, mainPack.sizeKb, 166.3, 949.3],
   ];
   for (const [label, liteValue, mainValue, expectedLite, expectedMain] of measured) {
     assert.ok(liteValue < mainValue, `${label}: Lite ${liteValue} must be below full ${mainValue}`);

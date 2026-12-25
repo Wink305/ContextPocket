@@ -1,6 +1,6 @@
 # Agent Protocol（子智能体协作协议）
 
-> 状态：M0 冻结（2026-12-19）。对齐 `docs/PLAN-4.0.md` §3.5 / §7 与 `docs/contracts/` 的 4.0 契约；不绑定任何协议版本。
+> 状态：4.0.0（M6）发布口径（2026-12-25；协议六阶段自 M0 冻结）。对齐 `docs/PLAN-4.0.md` §3.5 / §7 与 `docs/contracts/` 的 4.0 契约；不绑定任何协议版本。
 > 一句话：**分片 + 单点合并**是默认协作层；消息不是事实，会议不是记忆。
 
 ## 1. 六阶段
@@ -58,6 +58,8 @@ agent merge [--apply] [--approve] [--assume-concurrent]
 - **不重写历史**：内核不改写既有 T-block；前驱补到后若翻转已提交结果，只发 `causal-revision` 冲突，由补偿操作处理。
 - 审批签名载荷（域分离 `CP-APPROVAL-V1\n`）：`{schema:"approval/v1", changeId, baseSnapshotId, diffHash, targetFiles, actorId, kind, capId, decidedAt, nonce}`；一次性消费并记审批账本。
 - 敏感目标（`knowledge.md` / `decisions.md` / `absolute.md` / 契约）只认 `kind=human` 签名；agent 批准只能覆盖 `merge.requiresApproval=false` 的低风险目标。
+- **M6 起 Hai 地基在 merge 边界强制**：`agent merge --apply` 与 `agent conflicts --resolve` 的审批人必须是已签名人类（`actor/v1` `kind=human`）且 `roles` 含 `owner` 或 `reviewer`；`contributor` / `reader` 或未签名审批返回 `ROLE_REQUIRED`，只能提议并走评审队列。显式 `--actor <id>` 但本地密钥目录找不到对应私钥时报 `SIGNING_KEY_MISSING`。Agent 永远不是 Hai 角色，不能批准敏感目标。
+- **M6 起签名默认开启**：`agent merge --checkpoint`（域 `CP-CHECKPOINT-V1\n`）与 `agent cap revoke`（域 `CP-REVOCATION-V1\n`）默认签名；显式 `--no-sign` 写 `signature:null`（字段缺失同样按 unsigned 处理），验证报告 `trust:"unsigned"` / `UNSIGNED`，绝不报 `BAD_SIGNATURE` 冒充篡改、也不当作已验证通过。
 
 ## 5. 结果信封与测试
 
@@ -70,7 +72,9 @@ agent merge [--apply] [--approve] [--assume-concurrent]
 - `merge-ledger.jsonl` 每行哈希链：`hash = sha256(prevHash + "\n" + canonicalJson(entry))`，genesis 为 `"0" × 64`；链头提交进 git（或 Hai 签名标签）做锚定。
 - 本地链只防误改，不防蓄意重算；扣留靠 `frontier` 收据对账：每个写者可核对自己的 `(writerId, seq)` 是否被覆盖。
 - 检查点 `journal-checkpoint/v1`：`coveredFrontier`、`shardDigest`、`resolved` 见证、`openConflicts`、`tombstones`、`prevCheckpointHash`；只裁剪已覆盖事件，未决冲突见证、墓碑、极大值见证永久保留。
-- `audit verify --offline [--checkpoint <signed>]` 验证账本哈希链、签名、分片链与快照哈希；无检查点无法发现尾部截断/整体回滚，必须如实声明。
+- **M6 账本包（`ledger-bundle/v1`）**：`agent audit --export <file>` 导出 `merge` / `frames` / `review` / `revocations` / `leases` / `checkpoints` 六段哈希链账本并默认签名；`agent audit --verify <bundle> --offline [--key <pin>] [--checkpoint <file>]`（MCP `context_pocket_agent` 对应 `export/verify/offline/key/checkpoint/noSign`）在干净目录离线验证，不调用 `ensurePocket`。退出码：1 = 无效（链断、篡改、`BAD_SIGNATURE`、`CHECKPOINT_MISMATCH` 等）；0 = 有效且签名已钉住（`pinned`）；2 = 有效但未签名（`unsigned`）或未钉住（`self-signed`）。
+- 无钉住检查点时只能发现内部不一致，**无法发现尾部截断或整体回滚**（截断后重算 count/head/digest 仍自洽），必须由 owner 定期签发检查点并随 git/共享目录分发。本地链是 tamper-evident，不是 tamper-proof。
+- **hub-ready 目录**：`agent dispatch` 创建 `inbox/agents/`；固定账本路径 `.contextpocket/{frames,leases,merge-ledger,revocations,checkpoints}.jsonl` 与 `review-ledger.jsonl` 可被 git/共享目录搬运；`agent audit` 输出 `hubReady` 与 `checks.hubReady` 以及 `framesLedgerEntries/leasesLedgerEntries/reviewLedgerEntries/signedCheckpoints/unsignedCheckpoints`。
 
 ## 7. 与 A2A / MCP 的字段对齐（不绑定版本）
 
@@ -88,4 +92,4 @@ agent merge [--apply] [--approve] [--assume-concurrent]
 
 - 协作式威胁模型：cap、签名、账本都是 **tamper-evident，不是 tamper-proof**；拥有仓库写权限的恶意方可以整体重算本地链。
 - WorkBuddy 侧不承诺内核级强制；强制力来自执行点与审批，具体见 `docs/PLAN-4.0.md` §6.5 的诚实清单。
-- 会议/群聊只是可选会商层（`council-minutes/v1` 提案，不是 4.0 必做）；**消息不是事实，会议不是记忆**。
+- **口袋交流边界（属 `4.0-yuan-wb` WB2/WB3，不在 4.0 核心）**：子智能体留言（轻量档 `agent inbox` 接 CLI/MCP）与会商层（会商档 `council-minutes/v1` 提案事件）都不写真相、不进快照/图，未合并不可见，不引入常驻服务；merge 后也只作为 ChangeSet 或审计资产落地。原则：**消息不是事实，会议不是记忆**。

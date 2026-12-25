@@ -1,10 +1,10 @@
 # ContextPocket 架构说明：结构框架、节点图、存储与证明
 
-> 状态：3.9.7 发布基线 + 4.0 M3 工作树（2026-12-20）。`package.json` / `lang/package.json` / `lite/package.json`
-> 的版本号均为 **3.9.7**；图存储（`graph-store/v1`）、规范化（`canonicalization/v3`）、回执 v2、工作区图 v6 与 3.9 的记忆演化 / 可解释推演能力
-> 已随 `ContextPocket-3.9-Xi`、`ContextPocket-3.9-Quan`、`ContextPocket-3.9-Yuan` 三个正式 Release 发布，**不在 npm registry 分发**。
-> 4.0 M3 在 3.9.7 基线上把图 schema 升到 `node-graph/v5` / `workspace-graph/v6` / `canonicalization/v3`（`v4 + v2` 冻结为只读 profile，旧回执仍可验证），
-> 并新增并发协作与合并内核（§9.6）。
+> 状态：**4.0.0 发布基线**（2026-12-25）。`package.json` / `lang/package.json` / `lite/package.json`
+> 的版本号均为 **4.0.0**（`edition.json` family 同为 `4.0.0`，展示版本 `4.0-quan` / `4.0-xi` / `4.0-yuan`）；
+> 发布资产为 `ContextPocket-4.0-Xi` / `-Quan` / `-Yuan`，**不在 npm registry 分发**。WorkBuddy 插件包单独作为 `4.0-yuan-wb`（基于 Yuan），不含在 4.0 核心内。
+> 4.0 在 `v2` 口袋格式不变的前提下，把图 schema 定为 `node-graph/v5` / `workspace-graph/v6` / `canonicalization/v3`（`v4 + v2` 冻结为只读 profile，旧回执仍可验证），
+> 落地 Context Compiler、Continuity Kernel、Concurrency Fabric（§9.6）、Evidence Fabric 与 Exchange Fabric 五个平面，以及默认签名、`ledger-bundle/v1` 离线验证与 Hai 角色门禁地基（详见 [CONTEXT-FABRIC.md](CONTEXT-FABRIC.md)）。
 > 本文回答一个问题：**这套东西的结构是什么**——图里有什么、图怎么算出来、存在哪、怎么证明、
 > 三个版本怎么共用一套内核。规则细节引用各专项文档，本文只做串联与索引，不重复抄表。
 >

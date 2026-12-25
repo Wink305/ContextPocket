@@ -144,6 +144,7 @@ const VALUE_OPTIONS = new Set([
   'jobs', 'base', 'head', 'run', 'max-hops', 'root', 'report-format', 'provider', 'provider-dir',
   'source-file', 'source-hash', 'diff-base', 'text',
   'redact', 'redact-reason', 'roots', 'frames', 'sessions', 'receipts', 'max-edges', 'signing-key', 'packet-id', 'canaries', 'anchor',
+  'export', 'bundle', 'checkpoint',
 ]);
 
 // 纯开关型选项：绝不吞掉后面的裸词（旧实现会把 `--quiet rebuild` 里的
@@ -151,7 +152,7 @@ const VALUE_OPTIONS = new Set([
 const BOOL_OPTIONS = new Set([
   'apply-refs', 'apply', 'auto', 'auto-suggest', 'candidates', 'diff', 'drift', 'dry-run', 'force', 'full', 'help', 'h', 'include-archive', 'interactive', 'json', 'list', 'list-only', 'no-conflict-check', 'no-hub', 'no-index', 'semantic',
   'no-diff', 'quiet', 'read', 'rebuild', 'trust', 'check', 'audit', 'verify', 'version', 'v', 'with-context', 'contract', 'capsule',
-  'explain', 'propose', 'strict', 'init', 'core', 'workspace',
+  'explain', 'propose', 'strict', 'init', 'core', 'workspace', 'offline',
   'compile', 'layout', 'layout-plan-only', 'no-cache', 'save', 'record',
   'assume-concurrent', 'no-sign', 'all', 'shape', 'sign', 'replace', 'parallel', 'hide-source-root',
 ]);
@@ -1477,6 +1478,16 @@ function saveFrameArtifact(pocketDir, result) {
   };
   const file = path.join(dir, result.frame.frameId + '.json');
   fs.writeFileSync(file, JSON.stringify(artifact, null, 2) + '\n', 'utf8');
+  require('../lib/ledger-bundle').appendFrameEntry(pocketDir, {
+    frameId: result.frame.frameId,
+    taskId: result.taskId || null,
+    contextDigest: result.contextDigest || null,
+    verdict: result.verdict || null,
+    code: result.code || null,
+    profileId: result.profile && (result.profile.id || result.profile.profileId) || null,
+    pages: Array.isArray(result.frame && result.frame.pages) ? result.frame.pages.length : 0,
+    coverage: result.certificate && result.certificate.coverage ? result.certificate.coverage : null,
+  });
   return file;
 }
 
@@ -1775,8 +1786,39 @@ function agentDispatchOptions(options) {
  * 命令：agent — 子智能体协作（4.0 M3 Concurrency Fabric）
  */
 function cmdAgent(options, sub, positional) {
-  const pocketDir = ensurePocket(options);
   const args = positional || [];
+  const ledgerBundle = require('../lib/ledger-bundle');
+  const auditVerifyTarget = sub === 'audit'
+    ? (typeof options.verify === 'string' ? options.verify : (textOption(options, 'bundle') || (options.verify === true ? args[0] : undefined)))
+    : undefined;
+  if (sub === 'audit' && auditVerifyTarget !== undefined) {
+    try {
+      if (!auditVerifyTarget) throw Object.assign(new Error('bundle file is required'), { code: 'MISSING_FILE' });
+      const baseDir = options.dir || process.cwd();
+      const bundle = ledgerBundle.readBundleFile(path.resolve(baseDir, String(auditVerifyTarget)));
+      let keyPin;
+      if (options.key) keyPin = ledgerBundle.parseKeyPin(String(options.key));
+      let checkpoint;
+      if (options.checkpoint) {
+        if (typeof options.checkpoint !== 'string') throw Object.assign(new Error('--checkpoint requires a file path'), { code: 'BAD_OPTION' });
+        const doc = JSON.parse(fs.readFileSync(path.resolve(baseDir, options.checkpoint), 'utf8'));
+        checkpoint = doc && doc.checkpoint ? doc.checkpoint : doc;
+      }
+      const result = ledgerBundle.verifyLedgerBundle(bundle, { key: keyPin, checkpoint });
+      const payload = Object.assign({ action: 'audit-verify', offline: true }, result);
+      const code = ledgerBundle.exitCodeFor(result);
+      if (options.json) emitJson(payload, code);
+      console.log(JSON.stringify(payload, null, 2));
+      if (code) process.exitCode = code;
+      return;
+    } catch (e) {
+      failJson(options, e.message);
+      console.error(colorize('\n  ❌ Error:', 'red') + ' ' + e.message);
+      console.error('');
+      process.exit(1);
+    }
+  }
+  const pocketDir = ensurePocket(options);
   try {
     let result;
     if (sub === 'dispatch') {
@@ -1828,6 +1870,7 @@ function cmdAgent(options, sub, positional) {
         approve: options.approve === true,
         assumeConcurrent: options['assume-concurrent'] === true,
         checkpoint: options.checkpoint === true,
+        noSign: options['no-sign'] === true,
         actor: textOption(options, 'actor'),
       }));
     } else if (sub === 'status') {
@@ -1843,7 +1886,19 @@ function cmdAgent(options, sub, positional) {
         approve: options.approve === true,
       }));
     } else if (sub === 'audit') {
-      result = agentMerge.audit(pocketDir, agentCommonOptions(options));
+      if (options.export !== undefined && options.export !== false) {
+        if (typeof options.export !== 'string' || !options.export.trim()) {
+          throw new Error('--export requires an output file path (agent audit --export <file>)');
+        }
+        const exported = ledgerBundle.exportLedgerBundle(pocketDir, Object.assign(agentCommonOptions(options), {
+          noSign: options['no-sign'] === true,
+          actorId: textOption(options, 'actor'),
+          out: options.export,
+        }));
+        result = Object.assign({ action: 'audit-export' }, exported);
+      } else {
+        result = agentMerge.audit(pocketDir, Object.assign({}, agentCommonOptions(options), { strict: options.strict === true }));
+      }
     } else if (sub === 'cap') {
       const action = args[0] || textOption(options, 'action');
       if (action === 'issue') {
@@ -1853,6 +1908,7 @@ function cmdAgent(options, sub, positional) {
           capId: textOption(options, 'cap-id') || textOption(options, 'cap') || args[1],
           reason: textOption(options, 'reason'),
           actor: textOption(options, 'actor'),
+          noSign: options['no-sign'] === true,
         }));
       } else if (action === 'list') {
         result = agentMerge.capList(pocketDir, agentCommonOptions(options));

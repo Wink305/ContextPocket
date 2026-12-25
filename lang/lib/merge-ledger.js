@@ -19,6 +19,9 @@ const { withLock, writeAtomic, ensureDir } = require('./io');
 const MERGE_LEDGER_SCHEMA = 'merge-ledger/v1';
 const CHECKPOINT_SCHEMA = 'journal-checkpoint/v1';
 const GENESIS_HASH = '0'.repeat(64);
+const CHECKPOINT_SIGN_DOMAIN = 'CP-CHECKPOINT-V1\n';
+const KEYID_RE = /^ed25519:[0-9a-f]{16}$/;
+const BASE64URL_RE = /^[A-Za-z0-9_-]+$/;
 
 function sha256Hex(text) {
   return crypto.createHash('sha256').update(String(text), 'utf8').digest('hex');
@@ -35,7 +38,53 @@ function checkpointPath(pocketDir) {
 function chainEntryHash(prevHash, entry) {
   const body = Object.assign({}, entry);
   delete body.hash;
+  delete body.signature;
   return 'sha256:' + sha256Hex(String(prevHash) + '\n' + canonicalJson(body));
+}
+
+// ── 检查点签名（CP-CHECKPOINT-V1；签名覆盖含 hash 的条目，不含 signature 本身） ──
+
+function checkpointSigningInput(entry) {
+  const unsigned = Object.assign({}, entry);
+  delete unsigned.signature;
+  return Buffer.from(CHECKPOINT_SIGN_DOMAIN + canonicalJson(unsigned), 'utf8');
+}
+
+function signCheckpointEntry(entry, privateKey) {
+  const actorLib = require('./actor');
+  const key = actorLib.privateKeyObject(privateKey);
+  const publicKey = actorLib.publicKeyOf(key);
+  const keyId = actorLib.keyIdOfPublicKey(publicKey);
+  const sig = crypto.sign(null, checkpointSigningInput(entry), key).toString('base64url');
+  return { alg: 'Ed25519', keyId, publicKey, sig };
+}
+
+/** 验签：缺失返回 {ok:false, signed:false, code:'UNSIGNED'}；存在但无效返回 BAD_SIGNATURE。 */
+function verifyCheckpointSignature(entry, publicKey) {
+  if (!entry || typeof entry !== 'object' || entry.signature === undefined || entry.signature === null) {
+    return { ok: false, signed: false, code: 'UNSIGNED', reason: 'checkpoint is unsigned' };
+  }
+  const sig = entry.signature;
+  if (typeof sig !== 'object' || Array.isArray(sig) || sig.alg !== 'Ed25519' ||
+      typeof sig.keyId !== 'string' || !KEYID_RE.test(sig.keyId) ||
+      typeof sig.publicKey !== 'string' || !BASE64URL_RE.test(sig.publicKey) || sig.publicKey.length !== 43 ||
+      typeof sig.sig !== 'string' || !BASE64URL_RE.test(sig.sig) || sig.sig.length !== 86) {
+    return { ok: false, signed: true, code: 'BAD_SIGNATURE', reason: 'malformed checkpoint signature' };
+  }
+  const actorLib = require('./actor');
+  if (actorLib.keyIdOfPublicKey(sig.publicKey) !== sig.keyId) {
+    return { ok: false, signed: true, code: 'BAD_SIGNATURE', reason: 'signature.keyId does not match publicKey' };
+  }
+  const pub = publicKey || sig.publicKey;
+  if (pub !== sig.publicKey) {
+    return { ok: false, signed: true, code: 'BAD_SIGNATURE', reason: 'checkpoint publicKey does not match pinned key' };
+  }
+  try {
+    const ok = crypto.verify(null, checkpointSigningInput(entry), actorLib.publicKeyObject(pub), Buffer.from(sig.sig, 'base64url'));
+    return ok ? { ok: true, signed: true } : { ok: false, signed: true, code: 'BAD_SIGNATURE', reason: 'checkpoint signature verification failed' };
+  } catch (error) {
+    return { ok: false, signed: true, code: 'BAD_SIGNATURE', reason: error.message };
+  }
 }
 
 function readLedgerFile(file) {
@@ -146,11 +195,20 @@ function readCheckpoints(pocketDir) {
     }
     const without = Object.assign({}, entry);
     delete without.hash;
+    delete without.signature;
     const expected = 'sha256:' + sha256Hex(String(prevCheckpointHash || GENESIS_HASH) + '\n' + canonicalJson(without));
     if (entry.hash !== expected) {
       const err = new Error('checkpoint hash mismatch at line ' + (i + 1));
       err.code = 'LEDGER_INVALID';
       throw err;
+    }
+    if (entry.signature !== undefined && entry.signature !== null) {
+      const sig = verifyCheckpointSignature(entry);
+      if (!sig.ok) {
+        const err = new Error('checkpoint signature invalid at line ' + (i + 1) + ': ' + (sig.reason || sig.code));
+        err.code = 'CHECKPOINT_SIGNATURE_INVALID';
+        throw err;
+      }
     }
     entries.push(entry);
     prevCheckpointHash = entry.hash;
@@ -159,7 +217,8 @@ function readCheckpoints(pocketDir) {
 }
 
 /**
- * 追加检查点。body: {coveredFrontier, shardDigest, resolved, openConflicts, tombstones, createdAt?}
+ * 追加检查点。body: {coveredFrontier, shardDigest, resolved, openConflicts, tombstones, createdAt?, signer?}
+ * signer 为 Ed25519 私钥（PEM / base64url / KeyObject）时，默认对条目签名（CP-CHECKPOINT-V1 域分离）。
  */
 function appendCheckpoint(pocketDir, body = {}) {
   const file = checkpointPath(pocketDir);
@@ -181,6 +240,8 @@ function appendCheckpoint(pocketDir, body = {}) {
     };
     const hash = 'sha256:' + sha256Hex(String(prevCheckpointHash || GENESIS_HASH) + '\n' + canonicalJson(payload));
     const entry = Object.assign({}, payload, { hash });
+    if (body.signer) entry.signature = signCheckpointEntry(entry, body.signer);
+    else if (body.signer === null) entry.signature = null;
     const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
     const prefix = text && !text.endsWith('\n') ? text + '\n' : text;
     writeAtomic(file, prefix + JSON.stringify(entry) + '\n');
@@ -191,7 +252,18 @@ function appendCheckpoint(pocketDir, body = {}) {
 function verifyCheckpoints(pocketDir) {
   try {
     const data = readCheckpoints(pocketDir);
-    return { ok: true, entries: data.entries, head: data.head, count: data.entries.length };
+    let signed = 0;
+    for (const entry of data.entries) {
+      if (entry.signature !== undefined && entry.signature !== null) signed += 1;
+    }
+    return {
+      ok: true,
+      entries: data.entries,
+      head: data.head,
+      count: data.entries.length,
+      signed,
+      unsigned: data.entries.length - signed,
+    };
   } catch (error) {
     return { ok: false, code: error.code || 'CHECKPOINT_MISMATCH', reason: error.message };
   }
@@ -209,9 +281,13 @@ module.exports = {
   MERGE_LEDGER_SCHEMA,
   CHECKPOINT_SCHEMA,
   GENESIS_HASH,
+  CHECKPOINT_SIGN_DOMAIN,
   mergeLedgerPath,
   checkpointPath,
   chainEntryHash,
+  checkpointSigningInput,
+  signCheckpointEntry,
+  verifyCheckpointSignature,
   readMergeLedger,
   ledgerHead,
   appendMergeLedger,

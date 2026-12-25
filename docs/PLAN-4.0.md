@@ -790,7 +790,7 @@ Evidence Fabric 是唯一把"代码与测试的真实世界"翻译成弱断言�
 | ROADMAP §10.2 前置 | 4.0 内满足方式 | 缺口与诚实处理 |
 |---|---|---|
 | 两个工作区各有真实使用记录 | 本仓库 + 一个真实临时工作区（由 4.0 dogfood 的跨口袋/跨工作区任务产生真实 T-block/Claim）；WorkBuddy dogfood 产生第二个真实使用场景 | 若只有本仓库有长期记录，第二个工作区如实标"短期试用"，不写成"长期使用" |
-| 至少一个外部团队试用 | **4.0 内无法保证**；改为内部第二使用者（另一名维护者或独立 Agent 团队）+ 外部团队试用作为 4.0.0 发布后的验证门（4.0.x / 4.1 启动条件） | 外部试用不阻塞 4.0.0 代码，但阻塞把 Exchange Fabric 标为 GA/稳定 |
+| 至少一个外部团队试用 | **4.0 内无法保证**；改为内部第二使用者（另一名维护者或独立 Agent 团队）+ 外部团队试用作为 4.0 发布后的验证门（4.0.x / 4.1 启动条件） | 外部试用不阻塞 4.0 代码，但阻塞把 Exchange Fabric 标为 GA/稳定 |
 | schema 稳定一个完整版本 | `node-graph/v4` 自 3.8 起跨 3.8→3.9.7 稳定；v5 变更须在 4.0 发布后完整跑一个版本（4.0.x）才对外冻结 `proof-packet/v1` | 把"稳定"拆两层：v5 节点 schema 稳定一个完整版本 → 才允许 `proof-packet/v1` 标 stable；此前标 experimental |
 
 ### 5.2 冲突只有一套真相表示
@@ -821,7 +821,7 @@ Evidence Fabric 是唯一把"代码与测试的真实世界"翻译成弱断言�
 | M3 并发 | `Conflict` 节点与 `conflicts-with` 边落盘路径；`merge-conflict/v1 → Conflict` 映射；`proof export` 最小切片（单结论 + 排除证明，**不签名时明确 unsigned**） |
 | M4 证据 | 证明包引用 Symbol/Test 节点与 `verifies` 入边；`test-select` 证据进入 payload |
 | M5 交换 | Ed25519 签名、`tools/verify-proof.js` 单文件、v5 迁移与旧 receipt 兼容门禁、公开测试向量、`proof import`、脱敏 canary、payload 全量 |
-| M6 发布 | WorkBuddy dogfood 产出首批真实证明包；发布 4.0.0（`proof-packet/v1` 标 experimental） |
+| M6 发布 | 核心 dogfood 产出首批真实证明包；发布 4.0（`proof-packet/v1` 标 experimental）；WorkBuddy 插件包另属 `4.0-yuan-wb` |
 | 4.0.x 门 | `graph federate`、外部团队试用、canary/脱敏硬化、v5 稳定一个版本后评审 `proof-packet/v1` stable |
 
 ### 5.5 验收映射（ROADMAP §10.5 → 4.0）
@@ -932,7 +932,7 @@ Agent 永远不是 Hai 角色：子智能体只能持成员委托的 cap，`issu
 
 ### 7.1 WorkBuddy 优先接入（第一个真实宿主）
 
-新增插件包（仓库内 `integrations/workbuddy/`，M6 打包验证；不改 WorkBuddy 本体）：
+插件包放在 **`4.0-yuan-wb`**（仓库内 `integrations/workbuddy/`，基于 Yuan 的单独版本，不随 4.0 核心发布；不改 WorkBuddy 本体）：
 
 ```text
 integrations/workbuddy/
@@ -947,6 +947,8 @@ integrations/workbuddy/
 - `.mcp.json` 沿用本机已验证的 stdio 形态（`${CODEBUDDY_PLUGIN_ROOT}` / `${CODEBUDDY_PLUGIN_DATA}` 变量）；MCP 服务仍是零依赖 Node。
 - Skill 负责"零摩擦"：主 Agent 开工前 `preflight` / `pack --compile --backend frame`、里程碑 `session checkpoint`、派发子智能体 `agent dispatch`、收尾 `agent merge`；子智能体 Skill 只教三件事：`agent context`、`agent append`、`agent result`。
 - Hook 是可选兜底（`UserPromptExpansion` 注入当前 session/frame 指针、`PreToolUse` 阻止子智能体直接改 `ContextPocket/log.md` 等真相文件）；**未验证的 hook 不作为 M6 依赖**。
+- **只基于 Yuan，子智能体必须是 Yuan**：`.mcp.json` 指向 `lang/mcp-server-yuan.js`（Yuan MCP 55 工具）；`agent dispatch` 校验子 Agent edition 为 Yuan（只暴露 `context_pocket_pocket_*` 与 Yuan 命令），非 Yuan 拒绝并报 `SUBAGENT_EDITION_MISMATCH`；不提供 Quan / Xi 的 wb 包。
+- **子智能体口袋交流（`4.0-yuan-wb` WB2/WB3）**：轻量档把 `agent inbox` 接到 CLI/MCP（`committed` / `own-writes` / `causal` / `bounded-stale`），约定 `assert-note` 的 `target: "msg:to:<agentId>"` 或 `annotate` 作留言；会商档用 `council-minutes/v1` 提案（参与 Agent、发言、结论作为提案事件）。**消息不是事实，会议不是记忆**：未合并不可见、不写真相、不进快照/图、不引入常驻服务。
 - **与 WorkBuddy 自身记忆的边界**：**不接管** `~/.workbuddy-ai/memory/<uid>_memory.md`（产品会重写）、不写 `.workbuddy-ai/memory/YYYY-MM-DD.md`（并行写会与宿主冲突）；WorkBuddy 记忆负责会话/个人偏好，ContextPocket 负责项目级可验证事实与任务态；`import --from workbuddy` 把每日日志作为**原始素材**单向导入为 T-block（标 `source: workbuddy-memory`），不反向写回；共享 cwd 的多成员各自只写自己的分片，真相只在 merge 时由一个 committer 写入。
 - **真实 dogfood（M6 退出条件）**：主 Agent `pack --compile --backend frame` 建帧，`agent dispatch` 派 ≥3 个子智能体（A 调研/写 note、B 跑测试并记 failure、C 改文档并提 proposal），各拿 cap 与最小权限帧；并行工作、各自 append/result；期间主 Agent 继续读写（验证读快照隔离）；`agent merge --all` 预览 → 审批 → 落盘；核对事件 0 丢失、越界 0 通过、冲突显式、重复合并幂等；实测帧大小/生成耗时、合并耗时、冲突数、人工审批数写入 `docs/BENCH-4.0.md`，不夸大为"任务成功率提升"。
 
@@ -1106,7 +1108,7 @@ ContextPocket/
 
 ---
 
-## 11. 实施顺序（里程碑 M0–M6）
+## 11. 实施顺序（里程碑 M0–M6 与 4.0-yuan-wb）
 
 > 每个里程碑独立可验收；前一个 M 的门禁通过才进入下一个。测试与夹具占新增代码 ≥30%。任一里程碑的"退出条件"未达，不进入下一个。
 
@@ -1160,16 +1162,24 @@ ContextPocket/
 - 测试：`tests/proof-packet-tamper.js`、`tests/proof-redaction.js`、`tests/proof-import.js`、`tests/proof-signature.js`、`tests/proof-payload.js`、`tests/verify-proof-cli.js`（干净目录离线 + 向量逐字节）、`tests/conflict-node.js` 扩展；
 - 退出：§5.5 验收表全部勾选；`proof-packet/v1` 标 experimental；v4/v2 回归通过。
 
-### M6：WorkBuddy 接入、真实 dogfood、Hai 地基与 4.0.0 发布
+### M6：真实 dogfood、Hai 地基与 4.0 发布（不含 WorkBuddy 插件包）
 
-- `integrations/workbuddy/` 插件包；MCP 配置与 Skill 路由实机验证；可选 Hook 以实机验证事件为准；`import --from workbuddy`；
-- 真实 dogfood（§7.1）：本仓库 + 主 Agent + ≥3 子智能体并行；记录帧/合并/冲突/审批数据到 `docs/BENCH-4.0.md`；
+- 核心真实 dogfood（§7.1）：本仓库 + 主 Agent + ≥3 子智能体并行（用现有 MCP/CLI 直连，不依赖插件包）；记录帧/合并/冲突/审批数据到 `docs/BENCH-4.0.md`；
 - 签名默认开启与离线验证；三类账本导出/验证；Hai 地基（角色在 merge 边界强制、hub-ready 目录）；Hai 4.1 启动评审（不随 4.0 发布）；
-- 文档：`docs/CONTEXT-FABRIC.md`（或并入 `ARCHITECTURE.md`）、`docs/AGENT-PROTOCOL.md`、`docs/EDITION-BOUNDARIES.md`、`docs/FAQ.md` / `MIGRATION.md` / `COMPATIBILITY.md` / `BENCH-4.0.md`、三份 README、`CHANGELOG [4.0.0]`、版本号与 `edition.json`；
+- 文档：`docs/CONTEXT-FABRIC.md`（或并入 `ARCHITECTURE.md`）、`docs/AGENT-PROTOCOL.md`、`docs/EDITION-BOUNDARIES.md`、`docs/FAQ.md` / `MIGRATION.md` / `COMPATIBILITY.md` / `BENCH-4.0.md`、三份 README、`CHANGELOG [4.0]`、版本号与 `edition.json`（对外 `4.0`，`package.json` 写 `4.0.0`）；
 - 全套门禁（Quan / Yuan / Xi 各自）、`sync-core` / `sync-yuan-quan`、`verify-format`、`verify-eol`、`lint`、`smoke`、`npm pack --dry-run` 基线更新；
 - 退出：§12.4 完成定义全部满足；未达标项与未接真实模型的边界如实写入；回滚路径逐条验证。
 
-### 4.0.x 稳定门（不阻塞 4.0.0 代码，阻塞"stable"标签）
+### 4.0-yuan-wb：WorkBuddy 插件包（基于 Yuan 的单独版本）
+
+> 版本名 `4.0-yuan-wb`（`package.json` 写 `4.0.0-yuan-wb`；发布资产 `ContextPocket-4.0-yuan-wb`）。从 4.0 发布点切独立分支 `feat/4.0-yuan-wb` 交付；只基于 Yuan，不提供 Quan / Xi 插件包；**子智能体必须是 Yuan**（Yuan CLI / Yuan MCP 55 工具），不混入 Quan / Xi 工具面。4.0 核心不包含本包。
+
+- **WB1 插件包与 Yuan 接入**：`integrations/workbuddy/` 六件套（`.codebuddy-plugin/plugin.json` 标 `edition: yuan`、`.mcp.json` 指向 `lang/mcp-server-yuan.js`、`SKILL.md` 主 Agent 路由 + 子 Agent 三件事、`hooks/hooks.json` 可选、`scripts/` 薄包装转发 Yuan CLI、`README.md` 安装/权限/记忆边界）；`plugin.json` 版本 `4.0.0-yuan-wb`。
+- **WB2 子智能体强制 Yuan、单向导入与口袋留言**：`agent dispatch` 校验子 Agent edition 为 Yuan（只暴露 `context_pocket_pocket_*` 与 Yuan 命令，非 Yuan 拒绝并报 `SUBAGENT_EDITION_MISMATCH`）；`import --from workbuddy` 单向导入 `.workbuddy-ai/memory/YYYY-MM-DD.md` 为 T-block（`source: workbuddy-memory`），不接管 `~/.workbuddy-ai/memory/<uid>_memory.md`、不写 `.workbuddy-ai/memory`、不反向写回；**子智能体口袋交流（轻量档）**：`agent inbox` 接到 CLI/MCP（`--agent <id> --consistency committed|own-writes|causal|bounded-stale --json`），约定 `assert-note` 的 `target: "msg:to:<agentId>"` 或 `annotate` 作留言；未合并仍不可见，由主 Agent 转发或合并后可见。
+- **WB3 Hook、会商层与安全边界**：实机验证 `UserPromptExpansion` / `PreToolUse`（未验证不作依赖、失败降级）；`PreToolUse` 拦子 Agent 直接改 `ContextPocket/log.md` 等真相文件；**子智能体口袋交流（会商档）**：`council-minutes/v1` 提案事件（参与 Agent、发言、结论作为提案，不写真相、不进快照/图；merge 后进 ChangeSet 或审计资产）；密钥不进仓库/cwd、fail-closed、不改 WorkBuddy 本体。
+- **WB4 宿主 dogfood 与发布**：WorkBuddy 宿主内主 Agent + ≥3 个 Yuan 子 Agent（调研/测试/文档）真实任务，并行 append/result、主 Agent 审批 merge；记录帧大小/耗时、合并耗时、冲突数、审批数、越界拒绝数、留言/会商事件数到 `docs/BENCH-4.0.md` 的 wb 章节；独立 CHANGELOG、README、Yuan `edition.json` 的 `integrations` 标记、能力锁与 `npm pack --dry-run` 基线、全套门禁；退出：WB1–WB3 测试全绿 + 宿主 dogfood 完成 + 未验证边界如实写入。
+
+### 4.0.x 稳定门（不阻塞 4.0 代码，阻塞"stable"标签）
 
 - `graph federate` 与 `tests/workspace-federate.js`；
 - 外部团队试用至少一个；第二工作区真实使用记录 ≥1 个版本；
@@ -1323,7 +1333,7 @@ ContextPocket/
 
 ## 15. 版本号、能力清单与代码预算（提案，M0 冻结）
 
-- **版本**：`4.0.0`（family `4.0`；数据格式仍 `v2`；`node-graph/v5`；`workspace-graph/v6`；`canonicalization/v2`，M0 条件升 v3 并冻结 v2 profile）。Xi / Quan / Yuan 同批发布 `ContextPocket-4.0-Xi` / `-Quan` / `-Yuan`；Hai 仍为规划，不在 4.0 发布。
+- **版本**：核心对外叫 `4.0`（`package.json` 写 `4.0.0`；family `4.0`；数据格式仍 `v2`；`node-graph/v5`；`workspace-graph/v6`；`canonicalization/v2`，M0 条件升 v3 并冻结 v2 profile）。Xi / Quan / Yuan 同批发布 `ContextPocket-4.0-Xi` / `-Quan` / `-Yuan`；WorkBuddy 插件包单独发布 `4.0-yuan-wb`（`package.json` 写 `4.0.0-yuan-wb`，发布资产 `ContextPocket-4.0-yuan-wb`，只基于 Yuan，子智能体必须为 Yuan）；Hai 仍为规划，不在 4.0 发布。
 - **代码预算（净增，超过就砍功能不放宽版本）**：`shared/` ≤ 8,500 行；Yuan 独有 ≤ 1,300 行；Xi 0 行；`tools/verify-proof.js` ≤ 400 行；测试与夹具 ≥ 生产代码 30%（≈ 2,900 行，硬要求）。
 - **超预算时的砍功能顺序（不碰 3.11/3.12 验收项）**：① `agents-md` 后端 → ② 书挡/位置评分（保留稳定前缀）→ ③ 缓存估算指标 → ④ `graph federate`（本就 4.0.x）→ ⑤ CGL-4 自动化（保留 pinned 不变性测试）→ ⑥ 真实模型多轮实验（保留 stub 与结构门禁）→ ⑦ `proof-packet` 全量 payload（保留单结论最小切片）。**永不砍**：覆盖证书、档案不变性、集合合并、test-select、证明包逐字段篡改与离线 verifier。
 - **能力清单（提案）**：
@@ -1343,11 +1353,11 @@ ContextPocket/
 | 原规划 | 处置 | 落点 |
 |---|---|---|
 | 3.11 扩展与代码级节点（provider、符号节点、测试证据、test-select、并行投影、副本治理、Yuan/Xi） | **完整并入 4.0**，不暂缓 | §4；M4；`node-graph/v5` 在 M3；§9.6 验收逐条映射 §4.10 |
-| 3.12 跨工作区证明包（proof packet、Conflict 节点、脱敏、Ed25519、导入、联邦） | **完整并入 4.0**，不暂缓；`proof-packet/v1` 4.0.0 标 experimental，4.0.x 满足稳定门后标 stable | §5、§3.6；M3 冲突统一、M5 交换、4.0.x 稳定门；§10.5 验收映射 §5.5 |
+| 3.12 跨工作区证明包（proof packet、Conflict 节点、脱敏、Ed25519、导入、联邦） | **完整并入 4.0**，不暂缓；`proof-packet/v1` 4.0 标 experimental，4.0.x 满足稳定门后标 stable | §5、§3.6；M3 冲突统一、M5 交换、4.0.x 稳定门；§10.5 验收映射 §5.5 |
 | 4.x 任务运行时与 CI 门禁（Mission 节点、多 Agent、CI 门禁、多写者） | 4.0 承接多写者、cap、合并、证明包；Mission 节点与 CI 门禁在 4.1+ 独立规划 | §3.4、§3.5；Hai 4.1 |
 | 5.0 交换协议 | 不变（远期）；4.0 的 `.ctxproof` / `.ctxsession.md` / `cir/v1` / `proof-packet/v1` 是交换协议的候选原语 | §3.6、§5 |
 
-**3.9.7 → 4.0.0 的过渡**：4.0 不要求迁移数据；旧口袋直接可用；v4 图缓存整份重建；旧 v2 回执由冻结 v4 投影 + v2 profile 继续验证；`hai/` 目录在 4.0 只更新 README 指向 4.1 计划（不改 `edition.json` 的 planned 状态，不在本次规划内动文件）。
+**3.9.7 → 4.0 的过渡**：4.0 不要求迁移数据；旧口袋直接可用；v4 图缓存整份重建；旧 v2 回执由冻结 v4 投影 + v2 profile 继续验证；`hai/` 目录在 4.0 只更新 README 指向 4.1 计划（不改 `edition.json` 的 planned 状态，不在本次规划内动文件）。
 
 ---
 
@@ -1366,7 +1376,7 @@ ContextPocket/
 | D9 | WorkBuddy 接入 | **Plugin（MCP + Skill + 可选 Hook），不接管 `.workbuddy-ai/memory`，不做自动采集** | 只做 MCP+Skill 不打包；或接管日日志 | 决定 M6 交付形态与边界 |
 | D10 | Hai 节奏 | **4.0 只做地基（actor/cap/账本/角色在 merge 边界）；4.1 独立 Hai 闭环** | 4.0 内直接发 Hai | 决定范围与风险 |
 | D11 | 审批粒度 | **note/failure/question/result 批内批量 approve；决策/知识/红线逐条 + 人类签名** | 全部逐条；或低风险自动落盘 | 决定审批体验与安全 |
-| D12 | 范围与预算上限 | **shared ≤ 8,500 行、Yuan ≤ 1,300、Xi 0；按 §15 顺序砍功能，不放宽不变量；`proof-packet/v1` 4.0.0 标 experimental** | 不设上限；或把 3.11/3.12 拆到 4.0.x | 决定 4.0.0 能否按质量收口 |
+| D12 | 范围与预算上限 | **shared ≤ 8,500 行、Yuan ≤ 1,300、Xi 0；按 §15 顺序砍功能，不放宽不变量；`proof-packet/v1` 4.0 标 experimental** | 不设上限；或把 3.11/3.12 拆到 4.0.x | 决定 4.0 能否按质量收口 |
 
 ---
 

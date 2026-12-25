@@ -1,14 +1,14 @@
-# ContextPocket 3.9
+# ContextPocket 4.0
 
 > **属于项目的 AI 编码记忆。** 把重要决策、证据和工作上下文留在仓库中，让不同会话、模型和工具都能接着做。
 
 [English](README.md) · [文档](docs/) · [更新日志](CHANGELOG.md) · [安全政策](SECURITY.md)
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](LICENSE)
-[![Version: 3.9.7](https://img.shields.io/badge/version-3.9.7-blueviolet.svg)](CHANGELOG.md)
+[![Version: 4.0.0](https://img.shields.io/badge/version-4.0.0-blueviolet.svg)](CHANGELOG.md)
 [![Pocket format: v2](https://img.shields.io/badge/pocket-v2-blue.svg)](docs/format-spec.md)
 
-> **3.9 是已正式发布的「精准记忆供给」系列（正式版 3.9.7，2026-12-19，已把原 3.10 的记忆演化与可解释任务推演规划折进 3.9），xi / quan / yuan 同批发布为 `ContextPocket-3.9-Xi`、`ContextPocket-3.9-Quan`、`ContextPocket-3.9-Yuan`。** 项目不通过 npm 分发，请从[发布页](https://github.com/Wink305/ContextPocket/releases)下载归档，或在本 checkout 执行 `npm link`。
+> **4.0 是「可证明的上下文供给层」（Proof-Carrying Context Fabric）正式系列（4.0.0，2026-12-25），xi / quan / yuan 同批发布为 `ContextPocket-4.0-Xi`、`ContextPocket-4.0-Quan`、`ContextPocket-4.0-Yuan`。** 项目不通过 npm 分发，请从[发布页](https://github.com/Wink305/ContextPocket/releases)下载归档，或在本 checkout 执行 `npm link`。基于 Yuan 的 WorkBuddy 插件包单独作为 `4.0-yuan-wb` 交付，不包含在 4.0 核心发布内。
 
 ## 为什么需要 ContextPocket
 
@@ -24,13 +24,14 @@ AI 会话会遗忘，项目记忆不该属于某个聊天供应商、账号或�
 - **Quan 侧同一轮补上查询底座与有界上下文。** JSON 查询 IR 按六阶段执行、算子与字段都有白名单，任何截断都如实上报；八个命名查询（`deps-of` / `evidence-for` / `claims-by-file` / `tests-for-claim` / `active-at` / `conflicts` / `orphans` / `path`）共用一个执行器。`graph-retrieval/v1` 用分页定位表加确定性过滤分组回答精确查找与候选名单，不再全图扫描，业务载荷与全量扫描逐字相同，索引过期或损坏时带明确标记回退。`pack --capsule`（显式启用）输出 `context-capsule/v1`：七个带来源的区块、每条可引用内容都带 `source-anchor/v1` 锚点、单一成本模型下的字节与 token 双预算、遗漏逐条列出、硬约束永不裁剪——没有红线的口袋会被拒绝，而不是给一份没有约束的上下文。
 - **Quan 侧的沉淀候选与文件关系补齐了 3.9 的后半段。** `distill --candidates` 以只读方式预览 `distill-candidate/v1` 候选（无合法来源只能 draft），`--propose` 生成只针对 `knowledge.md` 的 ChangeSet，必须经 `review --changeset --apply --approve` 显式审批才写回——知识层默认不创建；`--rollback` 生成反向 ChangeSet。`graph relations` 派生 `relation-source/v1` 文件关系（`affects` / `tests` / `depends-on`）并标明依据等级：`lexical` / `semantic` 只能 `proposed`，声明的测试不等于通过，`documents` / `configures` / `generated-from` / `owns` 留待显式来源。
 - **Yuan 侧同一轮补上工作区检索与显式关系。** Yuan 继承 Quan 全部能力，并在 `workspace-retrieval/v1` 下跨口袋运行同一套命名查询：每个口袋保留与 Quan 逐字一致的业务载荷和自己的预算，未限定口袋且命中多个口袋的节点会被拒绝并附候选，只有已确认的显式关系才跨口袋扇出（弱依据或失效关系只列出、不扩展）。显式关系存放在 `knowledge/relations.md`（`relation-source/v1` 固定块），派生账本可删可重建，端点用稳定 ID（`ws_` / `pkt_` 加信任域）表达，Pin Policy 由关系类型推导；写入默认只预览，必须 `--apply --approve` 才落盘，`stale` 关系绝不自动重绑或自动回确认，只能显式 `rebind` 生成取代块。`tests-for-claim` / `orphans` / `path` 保持单口袋。
-- **3.9.7 把原 3.10 规划折进 3.9：记忆演化与可解释任务推演。** Quan 与 Yuan 新增只读记忆生命周期视图与确定性 `belief/v1` 证据传播（与事实隔离，不直接影响 GO / ASK / STOP）、纯函数反事实 `scenario-overlay/v1` 与 Capsule Diff / 多方案比较、显式导入的 `task-outcome/v1` 任务反馈与只走审批的 `maintenance-proposal/v1` 维护提案、`what-changed/v1`、确定性重复与冲突检测、接入关系账本的漂移检查，以及带反例、极小核与 `why-not` 的 `invariant-check/v1`；Yuan 保持信任域隔离与每口袋独立 Overlay。不新增命令名 / MCP 工具名，也不需要迁移数据。
+- **3.9.7 已把原 3.10 规划折进 3.9**（记忆生命周期、`belief/v1`、`scenario-overlay/v1` 与 Capsule Diff、`task-outcome/v1`、维护提案、`what-changed/v1`、`invariant-check/v1` 与 `why-not`），相关历史记录保持不变。
+- **4.0 在 Quan / Yuan 上落地五个可证明平面（Xi 保持最小面不变）**：Context Compiler 与 CIR（`pack --compile --backend frame`、覆盖证书）、Continuity Kernel（`session checkpoint/resume/...` 与 epistemic 三态）、Concurrency Fabric（`agent dispatch/context/append/result/merge/...`、cap 收窄、分片隔离、冲突显式）、Evidence Fabric（provider ABI、符号/测试证据、`graph test-select`）、Exchange Fabric（`proof-packet/v1` experimental，`tools/verify-proof.js` 单文件离线验证）。M6 默认开启合并检查点、cap 撤销与账本包的 Ed25519 签名（`--no-sign` 显式 unsigned），新增 `agent audit --export` / `--verify --offline`（`ledger-bundle/v1` 六段哈希链账本），并在 merge 边界强制已签名人类 `owner`/`reviewer` 角色作为 Hai 4.1 地基。Markdown 仍是唯一真相源，运行时零依赖。详见 [CONTEXT-FABRIC](docs/CONTEXT-FABRIC.md) 与 [BENCH-4.0](docs/BENCH-4.0.md)。
 
 **Markdown 是唯一真相源。** 搜索索引、关系图等都是派生缓存。运行时零依赖；默认不调用模型，也不会上传项目记忆。
 
-## 3.9 家族版本
+## 4.0 家族版本
 
-3.9 家族版本（3.9.7）已正式发布为 `ContextPocket-3.9-Xi`、`ContextPocket-3.9-Quan`、`ContextPocket-3.9-Yuan`，xi / quan / yuan 同批可用。所有版本共用 `ContextPocket/` 目录和 v2 口袋格式，切换版本不需要迁移数据。
+4.0 家族版本（4.0.0；展示版本 `4.0-xi` / `4.0-quan` / `4.0-yuan`）同批发布为 `ContextPocket-4.0-Xi`、`ContextPocket-4.0-Quan`、`ContextPocket-4.0-Yuan`，xi / quan / yuan 同批可用。所有版本共用 `ContextPocket/` 目录和 v2 口袋格式，切换版本不需要迁移数据。WorkBuddy 插件包（`4.0-yuan-wb`）是基于 Yuan 的独立发布线。
 
 | 版本 | 包名 / 命令 | 面向场景 | 能力范围 |
 |---|---|---|---|
@@ -43,7 +44,7 @@ AI 会话会遗忘，项目记忆不该属于某个聊天供应商、账号或�
 
 Yuan 的 `pocket` 命名空间与 MCP 工具只操作指定的已注册口袋；工作区命令负责跨口袋操作。详见 [Yuan README](lang/README.md)。
 
-3.9 归档已在 `ContextPocket-3.9-Xi`、`ContextPocket-3.9-Quan`、`ContextPocket-3.9-Yuan` 三个 Release 下提供。`hai` 仍是设计方向，不是可用发行包。
+4.0 归档在 `ContextPocket-4.0-Xi`、`ContextPocket-4.0-Quan`、`ContextPocket-4.0-Yuan` 三个 Release 下提供。`hai` 仍是设计方向，不是可用发行包（4.0 仅落地 merge 角色门禁与 hub-ready 账本目录地基）。
 
 ## 快速开始
 

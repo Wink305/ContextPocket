@@ -579,13 +579,18 @@ const TOOLS = [
         apply: { type: 'boolean', description: 'Apply the merge plan (requires approve=true and a human approver)' },
         approve: { type: 'boolean', description: 'Explicit human approval for merge / conflict resolution' },
         assumeConcurrent: { type: 'boolean', description: 'Tentative merge plan only; never writes truth' },
-        checkpoint: { type: 'boolean', description: 'Append a journal-checkpoint/v1 after applying' },
+        checkpoint: { anyOf: [{ type: 'boolean' }, { type: 'string' }], description: 'merge: boolean, append a signed journal-checkpoint/v1 after applying; audit verify: path to a signed journal-checkpoint/v1 JSON file to pin against the bundle' },
         actor: { type: 'string', description: 'Human approver actor id (human_<8 hex>)' },
         all: { type: 'boolean', description: 'List all conflicts including resolved/dismissed' },
         resolve: { type: 'string', description: 'Conflict node id to resolve (conflict:<16 hex>)' },
         resolution: { type: 'string', enum: ['choose-a', 'choose-b', 'merge', 'dismiss'], description: 'Conflict resolution kind' },
         text: { type: 'string', description: 'Merged text for resolution=merge' },
         strict: { type: 'boolean', description: 'Strict revocation-epoch check (audit)' },
+        export: { type: 'string', description: 'Export ledger bundle (ledger-bundle/v1) to this file path for action=audit' },
+        verify: { type: 'string', description: 'Verify a ledger bundle file offline for action=audit (no pocket required)' },
+        offline: { type: 'boolean', description: 'Explicit offline verification flag (action=audit verify)' },
+        key: { type: 'string', description: 'Pinned public key (base64url / ed25519:<16hex> / key file) for bundle or checkpoint verification' },
+        noSign: { type: 'boolean', description: 'Explicitly record unsigned output (merge checkpoint, audit export, cap revoke)' },
       },
       additionalProperties: false,
     },
@@ -2627,9 +2632,25 @@ function toolSession(args) {
 }
 
 function toolAgent(args) {
-  const pocketDir = getPocketDir();
   const common = { keysDir: args.keysDir, now: args.now };
+  const wrap = (payload, isError) => ({ content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }], structuredContent: payload, isError: !!isError });
   try {
+    if (args.action === 'audit' && args.verify !== undefined) {
+      const ledgerBundle = require('./lib/ledger-bundle');
+      const target = typeof args.verify === 'string' ? args.verify : '';
+      if (!target) throw Object.assign(new Error('bundle file is required'), { code: 'MISSING_FILE' });
+      const bundle = ledgerBundle.readBundleFile(path.resolve(process.cwd(), target));
+      let keyPin;
+      if (args.key) keyPin = ledgerBundle.parseKeyPin(String(args.key));
+      let checkpoint;
+      if (typeof args.checkpoint === 'string' && args.checkpoint) {
+        const doc = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), args.checkpoint), 'utf8'));
+        checkpoint = doc && doc.checkpoint ? doc.checkpoint : doc;
+      }
+      const result = ledgerBundle.verifyLedgerBundle(bundle, { key: keyPin, checkpoint });
+      return wrap(Object.assign({ action: 'audit-verify', offline: true }, result), result.ok === false);
+    }
+    const pocketDir = getPocketDir();
     let payload;
     if (args.action === 'dispatch') {
       payload = agentMerge.dispatch(pocketDir, Object.assign({}, common, {
@@ -2673,6 +2694,7 @@ function toolAgent(args) {
         approve: args.approve === true,
         assumeConcurrent: args.assumeConcurrent === true,
         checkpoint: args.checkpoint === true,
+        noSign: args.noSign === true,
         actor: args.actor,
       }));
     } else if (args.action === 'status') {
@@ -2687,7 +2709,17 @@ function toolAgent(args) {
         approve: args.approve === true,
       }));
     } else if (args.action === 'audit') {
-      payload = agentMerge.audit(pocketDir, Object.assign({}, common, { strict: args.strict === true }));
+      if (typeof args.export === 'string' && args.export.trim()) {
+        const ledgerBundle = require('./lib/ledger-bundle');
+        const exported = ledgerBundle.exportLedgerBundle(pocketDir, Object.assign({}, common, {
+          noSign: args.noSign === true,
+          actorId: args.actor,
+          out: args.export,
+        }));
+        payload = Object.assign({ action: 'audit-export' }, exported);
+      } else {
+        payload = agentMerge.audit(pocketDir, Object.assign({}, common, { strict: args.strict === true }));
+      }
     } else if (args.action === 'cap') {
       if (args.capAction === 'issue') {
         payload = agentMerge.capIssue(pocketDir, Object.assign({}, common, {
@@ -2705,6 +2737,7 @@ function toolAgent(args) {
           capId: args.capId,
           reason: args.reason,
           actor: args.actor,
+          noSign: args.noSign === true,
         }));
       } else if (args.capAction === 'list') {
         payload = agentMerge.capList(pocketDir, common);
