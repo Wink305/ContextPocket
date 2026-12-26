@@ -7,9 +7,9 @@
  * 由 scripts/release.js 在第一个参数为 `yuan-wb` 时转调：
  *   node scripts/release.js yuan-wb [--out <dir>] [--tag <tag>] [--skip-checks] [--allow-dirty] [--yes]
  *
- * 与核心三包（ContextPocket-4.0-Xi/-Quan/-Yuan）的区别：
+ * 与核心三包（单一 tag ContextPocket-4.0-v1 下的 ContextPocket-4.0-v1-Xi/-Quan/-Yuan）的区别：
  *   - 独立版本：插件 package.json / plugin.json 为 4.0-yuan-wb-v1，展示版本名 4.0-yuan-wb-v1；
- *   - 默认 tag / 资产基名：ContextPocket-4.0-yuan-wb-v1（zip 为 ContextPocket-4.0-yuan-wb-v1.zip）；
+ *   - 默认资产基名：ContextPocket-4.0-yuan-wb-v1（zip 为 ContextPocket-4.0-yuan-wb-v1.zip）；实际发布挂在单一 tag ContextPocket-4.0-v1 下；
  *   - zip 顶层目录 <tag>/ 直接就是插件根（.codebuddy-plugin/plugin.json 在其中），
  *     并内置打包好的 Yuan 运行时 runtime/lang/（由 lang/ npm pack 解包而来）；
  *   - 默认 dry-run 不创建 GitHub Release；只有显式 --yes 才调用 gh。

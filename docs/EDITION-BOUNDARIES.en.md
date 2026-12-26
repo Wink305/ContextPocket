@@ -48,7 +48,7 @@ flowchart TD
 | Shared files that never enter Xi | 87 (including M4's `provider-abi.js`, `provider-host.js`, `provider-worker.js`, `symbol-extract.js`, `test-evidence.js`, `test-select.js`, `parallel-projection.js`, `evidence-fabric.js`) |
 | `.js` files in `lite/lib/` | 22 |
 | Capability baseline | 11 commands / 11 tools |
-| Packaging baseline | 35 files / 166.6 kB (hard-locked in `lite/tests/metrics.js`, measured by `node lite/tests/run.js metrics`) |
+| Packaging baseline | 35 files / 166.7 kB (hard-locked in `lite/tests/metrics.js`, measured by `node lite/tests/run.js metrics`) |
 | Node | `>=14` (CI runs `core` / `zero-write` / `compat` on 14 / 16) |
 
 Sync is driven by `shared/manifest.json`: a file reaches Xi only if `targetsByFile[file]` contains `"lite/lib"`. **Files not listed in `targetsByFile` fall back to syncing into all three targets**, so a new shared file must be registered explicitly.
@@ -64,10 +64,10 @@ Sync is driven by `shared/manifest.json`: a file reaches Xi only if `targetsByFi
 
 | Package | Files | Size |
 |---|---:|---|
-| Quan main package | 179 | 973.0 kB |
-| Xi | 35 | 166.6 kB |
-| Plugin `4.0-yuan-wb-v1` | 8 | 12.7 kB |
-| Plugin release zip (bundled Yuan runtime) | 158 | 930,775 B |
+| Quan main package | 179 | 975.8 kB |
+| Xi | 35 | 166.7 kB |
+| Plugin `4.0-yuan-wb-v1` | 8 | 12.8 kB |
+| Plugin release zip (bundled Yuan runtime) | 158 | 930,884 B |
 
 The main-package baseline is hard-locked in `lite/tests/metrics.js` (1% tolerance, never below 2 kB); the plugin baseline is locked in `tests/workbuddy-plugin.js` (±0.2 kB). After changing docs or adding modules, re-measure and backfill rather than guessing.
 

@@ -4,6 +4,18 @@
 
 ## 1. 能力面
 
+```mermaid
+flowchart LR
+  U["用户 / Agent"] --> CLI["CLI 命令"]
+  U --> MCP["MCP 工具（stdio）"]
+  U --> WB["WorkBuddy 插件 cp.js"]
+  CLI --> Q["Quan：41 命令 ↔ 41 工具"]
+  MCP --> Q
+  WB --> Y["Yuan：15 命令 ↔ 55 工具"]
+  Y -- "pocket &lt;name&gt; &lt;Quan 命令&gt;" --> Q
+  X["Xi：11 命令 ↔ 11 工具"] -. "同一口袋格式 v2" .-> Q
+```
+
 | 版本 | CLI 命令 | MCP 工具 | 入口文件 |
 |---|---:|---:|---|
 | **xi** | 11 | 11 | `lite/bin/context-pocket-lite.js` / `lite/mcp-server.js` |
@@ -14,6 +26,16 @@
 Yuan 的 55 = 14 个工作区工具 + 41 个 `context_pocket_pocket_*`（由 `pocket <name> <Quan 命令>` 扇出，工具名把命令标签用 `_` 连接、`-` 换成 `_`）。`help` 是元命令，不对应工具。
 
 ## 2. Quan 命令全表（41）
+
+```mermaid
+flowchart TB
+  R["Quan 41 条命令"] --> S["Setup 3<br/>bootstrap / install-hook / uninstall-hook"]
+  R --> I["Inspection 17<br/>status / verify / review / sync / recall / diff / search / pack / preflight / contract verify / why / graph / policy / scenario / memory-diagnostics / intent / check-conflicts"]
+  R --> C["Compile 4<br/>frame / session / agent / proof"]
+  R --> W["Write 9<br/>log append / log amend / absolute add / req add / decision add / state update / preferences update / code-map update / handoff"]
+  R --> L["Long-term memory 5<br/>index / distill / import / merge / hub"]
+  R --> M["Maintenance 3<br/>archive / repair / migrate"]
+```
 
 ### Setup（3）
 

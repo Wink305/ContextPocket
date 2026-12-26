@@ -2,6 +2,17 @@
 
 目标：30 分钟内跑通"建口袋 → 记一轮 → 编上下文 → 开工前把关 → 接 MCP"，并知道每一步的输出该怎么看。
 
+```mermaid
+flowchart LR
+  A["1 拿到可执行文件<br/>Release zip 或 clone + npm link"] --> B["2 bootstrap 建口袋<br/>已存在 = 成功幂等"]
+  B --> C["3 log append 记一轮<br/>T-block 只追加"]
+  C --> D["4 status / verify / review<br/>状态与健康"]
+  D --> E["5 pack + preflight<br/>编上下文 · 开工前把关"]
+  E --> F["6 接 MCP<br/>stdio 暴露同一套能力"]
+  F --> G["7 多智能体（可选）<br/>dispatch → append → merge"]
+  G --> H["9 下一步<br/>概念 / 命令全表 / 协议"]
+```
+
 ## 0. 前置
 
 | 项 | 要求 |
@@ -79,6 +90,15 @@ context-pocket-quan review --check --json --dir /path/to/your/project
 `verify` 退出码非 0 说明有 ERROR；它还会扫疑似凭据（纵深防御，不是保证）。
 
 ## 5. 编上下文、开工前把关
+
+```mermaid
+flowchart TD
+  S["一次快照<br/>workingTree + quality + contract"] --> Q{"硬约束放得下吗<br/>红线 / veto / 未解决 failure / 阻塞冲突"}
+  Q -- "放不下" --> STOP["STOP<br/>逐条列出被省略的约束"]
+  Q -- "放得下" --> G{"质量门与契约是否齐备"}
+  G -- "有缺口" --> ASK["ASK<br/>按 reasonCodes 补证据"]
+  G -- "齐备" --> GO["GO<br/>可以开工"]
+```
 
 ```bash
 context-pocket-quan pack "token 刷新行为" --audit --dir /path/to/your/project

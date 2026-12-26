@@ -2,6 +2,17 @@
 
 Goal: in 30 minutes get through "create a pocket → record a turn → compile context → gate the work → wire up MCP", and know how to read each output.
 
+```mermaid
+flowchart LR
+  A["1 Get the executable<br/>Release zip or clone + npm link"] --> B["2 bootstrap<br/>existing pocket = successful no-op"]
+  B --> C["3 log append<br/>T-blocks are append-only"]
+  C --> D["4 status / verify / review<br/>state and health"]
+  D --> E["5 pack + preflight<br/>compile context, gate the work"]
+  E --> F["6 Wire up MCP<br/>same capability over stdio"]
+  F --> G["7 Multi-agent (optional)<br/>dispatch → append → merge"]
+  G --> H["9 Next steps<br/>concepts / command table / protocol"]
+```
+
 ## 0. Prerequisites
 
 | Item | Requirement |
@@ -79,6 +90,15 @@ context-pocket-quan review --check --json --dir /path/to/your/project
 A non-zero exit from `verify` means an ERROR was found; it also scans for credential-like values (defence in depth, not a guarantee).
 
 ## 5. Compile context and gate the work
+
+```mermaid
+flowchart TD
+  S["One snapshot<br/>workingTree + quality + contract"] --> Q{"Do hard constraints fit<br/>red lines / veto / unresolved failure / blocking conflicts"}
+  Q -- "no" --> STOP["STOP<br/>every omitted constraint is listed"]
+  Q -- "yes" --> G{"Quality gate and contract complete"}
+  G -- "gaps" --> ASK["ASK<br/>fill the gaps named in reasonCodes"]
+  G -- "complete" --> GO["GO<br/>work may start"]
+```
 
 ```bash
 context-pocket-quan pack "token refresh behavior" --audit --dir /path/to/your/project

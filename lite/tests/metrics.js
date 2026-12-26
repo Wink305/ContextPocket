@@ -281,9 +281,9 @@ test('Lite metrics stay below the full package and exact T-id search skips unrel
     // 934.5 → 949.3 / 162 → 163、166.1 → 166.3：4.0.0 M6 新增 lib/ledger-bundle.js（六段账本导出与离线验证）、
     // 默认签名 / Hai merge 角色门禁代码、4.0.0 版本与发布文档（CHANGELOG / README / CONTEXT-FABRIC 等）进主包；
     // ledger-bundle.js 不进 Xi，Xi 仅 README / CHANGELOG 文本微涨。按 npm pack --dry-run 实测回填，容差 1% 不动。
-    // 960.9 → 973.0 / 166.3 → 166.6：4.0-v1 文档原地重写（新增中英文现行文档与根 CHANGELOG.en.md 进包、
+    // 960.9 → 975.8 / 166.3 → 166.7：4.0-v1 文档原地重写（新增中英文现行文档与根 CHANGELOG.en.md 进包、
     // 草稿删除）按 npm pack --dry-run 实测回填；Xi 仅 CHANGELOG 文本微涨，容差 1% 不动。
-    ['package size kB', litePack.sizeKb, mainPack.sizeKb, 166.6, 973.0],
+    ['package size kB', litePack.sizeKb, mainPack.sizeKb, 166.7, 975.8],
   ];
   for (const [label, liteValue, mainValue, expectedLite, expectedMain] of measured) {
     assert.ok(liteValue < mainValue, `${label}: Lite ${liteValue} must be below full ${mainValue}`);

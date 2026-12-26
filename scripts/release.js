@@ -18,7 +18,7 @@
  *
  * 用法：
  *   node scripts/release.js <xi|quan|yuan> [options]
- *   node scripts/release.js yuan-wb [options]   # WorkBuddy 插件独立包（4.0.0-yuan-wb → 资产 ContextPocket-4.0-yuan-wb.zip）
+ *   node scripts/release.js yuan-wb [options]   # WorkBuddy 插件独立包（4.0-yuan-wb-v1 → 资产 ContextPocket-4.0-yuan-wb-v1.zip）
  *
  * Options:
  *   --version <v>     发布版本（必须等于 package.json 的 version；默认取包内版本）

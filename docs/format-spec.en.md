@@ -14,6 +14,26 @@ Reference implementations: `lib/parser.js` (main package) and `lite/lib/parser.j
 
 ## 2. Carrier
 
+```mermaid
+flowchart TB
+  subgraph P["ContextPocket/ — the only source of truth (Markdown)"]
+    LOG["log.md<br/>T-block turns"]
+    CORE["state.md · requirements.md · decisions.md"]
+    PREF["preferences.md · absolute.md · code-map.md"]
+    META["index.md · readme.md · config.md · policy.md"]
+  end
+  subgraph D["Derived layer — deletable, rebuildable"]
+    IDX["assets/search-index.json"]
+    GRAPH["graph cache node-graph/v5"]
+    FRAME["frames / contracts / proof packets"]
+  end
+  subgraph R[".contextpocket/ — runtime ledgers"]
+    LEDGER["merge · frames · review · revocations · leases · checkpoints"]
+  end
+  P --> D
+  D --> R
+```
+
 A pocket is **plain UTF-8 Markdown** under the project-local `ContextPocket/`: no database, no binary index.
 
 | File | Role |
@@ -153,6 +173,18 @@ K records are persistent nodes, not derived views. They can be deleted, but tool
 Cache versions are not the data format: the legacy links cache is `graph/4`, the assertion projection is `node-graph/v5` (segment store `graph-store/v1`), the workspace index is v2 and the workspace graph is `workspace-graph/v6`. All of them are deletable and rebuildable without affecting the `format: v2` verdict.
 
 ## 10. Constraints on derived views
+
+```mermaid
+flowchart LR
+  M["Markdown source of truth"] --> PARSE["parse T-blocks / WHEN / CP-EVENT"]
+  PARSE --> IDX["BM25 search index"]
+  PARSE --> G["node-graph/v5"]
+  PARSE --> F["frames cir/v1 · context-frame/v1"]
+  IDX --> OUT["pack / preflight / search / why"]
+  G --> OUT
+  F --> OUT
+  OUT --> RULE["Rule: read-only derivation · deletable · never writes back"]
+```
 
 `handoff.md` must keep `# Handoff · T<n> · <date>` (the stale check depends on it) and `> generated-at: T<n>`. When `generated-at` is behind the newest T in `log.md`, the read side must refuse to hand out "ready to start work" sections unless the caller passes `--force`. Every section has a hard cap, and truncation must state how much was omitted and where to look — nothing is silently dropped.
 

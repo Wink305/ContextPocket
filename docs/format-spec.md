@@ -14,6 +14,26 @@
 
 ## 2. 载体
 
+```mermaid
+flowchart TB
+  subgraph P["ContextPocket/ — 唯一真相源（Markdown）"]
+    LOG["log.md<br/>T-block 轮次"]
+    CORE["state.md · requirements.md · decisions.md"]
+    PREF["preferences.md · absolute.md · code-map.md"]
+    META["index.md · readme.md · config.md · policy.md"]
+  end
+  subgraph D["派生层 — 可删可重建"]
+    IDX["assets/search-index.json"]
+    GRAPH["关联图缓存 node-graph/v5"]
+    FRAME["上下文帧 / 契约 / 证明包"]
+  end
+  subgraph R[".contextpocket/ — 运行时账本"]
+    LEDGER["merge · frames · review · revocations · leases · checkpoints"]
+  end
+  P --> D
+  D --> R
+```
+
 口袋是项目本地 `ContextPocket/` 下的**纯 UTF-8 Markdown**：无数据库、无二进制索引。
 
 | 文件 | 角色 |
@@ -153,6 +173,18 @@ K 记录是持久节点，不是派生视图；可以被删掉，但工具绝不
 缓存版本不是数据格式：legacy links 缓存为 `graph/4`，断言投影为 `node-graph/v5`（分段存储 `graph-store/v1`），工作区索引 v2、工作区图 `workspace-graph/v6`；这些派生缓存都可删除重建，不影响 `format: v2` 的判定。
 
 ## 10. 派生视图的约束
+
+```mermaid
+flowchart LR
+  M["Markdown 真相源"] --> PARSE["解析 T-block / WHEN / CP-EVENT"]
+  PARSE --> IDX["检索索引 BM25"]
+  PARSE --> G["关联图 node-graph/v5"]
+  PARSE --> F["上下文帧 cir/v1 · context-frame/v1"]
+  IDX --> OUT["pack / preflight / search / why"]
+  G --> OUT
+  F --> OUT
+  OUT --> RULE["约束：只读派生 · 可删可重建 · 不回写真相源"]
+```
 
 `handoff.md` 头部必须保留 `# Handoff · T<n> · <date>`（stale 检查靠它）与 `> generated-at: T<n>`。读侧在 `generated-at` 落后于 `log.md` 最新 T 时，必须拒绝交出"可据此开工"的段落，除非调用方显式 `--force`。每节有硬上限，截断必须如实写出省略了多少、去哪里看，不得静默丢弃。
 

@@ -4,6 +4,8 @@
 
 文档重写版：Yuan 的 `README.md`、`CHANGELOG.md`、`SKILL.md` 与 `docs/` 现行文档按读者任务重写并补英文版；包内版本升到 `4.0-v1`，展示版本 `4.0-yuan-v1`。命令 15 / 工具 55、口袋格式 v2、工作区清单格式与全部契约不变，无需迁移。
 
+- **发布**：随家族同批发布在单一 tag `ContextPocket-4.0-v1`，资产 `ContextPocket-4.0-v1-Yuan.zip`；不发布到 npm registry。基于 Yuan 的 WorkBuddy 插件包作为同一 tag 下的 `ContextPocket-4.0-yuan-wb-v1.zip` 交付。
+
 ## [4.0.0] - 2026-12-25
 
 Yuan 4.0 正式版，继承 Quan 4.0 全量能力（15 个命令 / 55 个 MCP 工具），保持 v2 口袋格式与工作区清单格式，不需要迁移数据。

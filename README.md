@@ -45,7 +45,27 @@ All editions share the `ContextPocket/` directory and the v2 pocket format, so *
 
 Package version `4.0-v1`; display versions are `4.0-xi-v1` / `4.0-quan-v1` / `4.0-yuan-v1`. The Yuan-based WorkBuddy plugin is a **separate release track**, `4.0-yuan-wb-v1`, outside the 4.0 core — see the [plugin README](integrations/workbuddy/README.md).
 
+```mermaid
+flowchart TD
+  A["Where to start"] --> B{"Several repositories or pockets?"}
+  B -- "yes" --> Y["Yuan<br/>15 commands / 55 tools"]
+  B -- "no" --> C{"Need graph, review, task context, multi-agent, proof packets?"}
+  C -- "yes" --> Q["Quan<br/>41 commands / 41 tools"]
+  C -- "no" --> X["Xi<br/>11 commands / 11 tools"]
+  Y -. "same pocket format v2, switch any time" .-> Q
+  Q -.-> X
+```
+
 ## Install
+
+```mermaid
+flowchart LR
+  Z["One tag, ContextPocket-4.0-v1"] --> ZIPS["Xi / Quan / Yuan / yuan-wb archives"]
+  ZIPS --> RUN["Unzip and run<br/>node &lt;tag&gt;/bin/…"]
+  CLONE["git clone"] --> LINK["npm link<br/>context-pocket-quan + context-pocket-quan-mcp"]
+  LINK --> RUN
+  RUN --> MCP["Wire up MCP (stdio)<br/>agents call the 41 / 55 tools directly"]
+```
 
 The project has **never been published to the npm registry**. Two options:
 
@@ -182,9 +202,9 @@ The full surface, including Yuan's 15 commands and Xi's 11, is in [CLI and MCP](
 | Quan commands / MCP tools | 41 / 41 |
 | Yuan commands / MCP tools | 15 / 55 |
 | Xi commands / MCP tools | 11 / 11 |
-| Main package (Quan) | 179 files / 973.0 kB |
-| Xi package | 35 files / 166.6 kB |
-| Plugin `4.0-yuan-wb-v1` | 8 files / 12.7 kB (release zip: 158 files / 930,775 B, bundled Yuan runtime included) |
+| Main package (Quan) | 179 files / 975.8 kB |
+| Xi package | 35 files / 166.7 kB |
+| Plugin `4.0-yuan-wb-v1` | 8 files / 12.8 kB (release zip: 158 files / 930,884 B, bundled Yuan runtime included) |
 | Runtime dependencies | 0 |
 | CI matrix | Node 18 / 20 / 22 gates, Node 14 / 16 for Xi |
 

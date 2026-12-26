@@ -1,24 +1,24 @@
-# ContextPocket WorkBuddy 插件（4.0-yuan-wb）
+# ContextPocket WorkBuddy 插件（4.0-yuan-wb-v1）
 
 只基于 **Yuan** 的 WorkBuddy 插件包：Yuan 工作区记忆、主 Agent 审批的多智能体并发合并、口袋留言（轻量档）与会商纪要提案（会商档），以及可选的 Hook 守卫。
 
-- **版本名**：`4.0-yuan-wb`（独立版本，不随 4.0 核心三包一起发布，不进 npm registry）
-- **包内 / 插件版本号**：`4.0.0-yuan-wb`（`package.json` 与 `.codebuddy-plugin/plugin.json` 一致；`edition: yuan`）
-- **发布 tag / 资产名**：`ContextPocket-4.0-yuan-wb` / `ContextPocket-4.0-yuan-wb.zip`
+- **版本名**：`4.0-yuan-wb-v1`（独立版本线，随单一 tag `ContextPocket-4.0-v1` 一起发布，不进 npm registry）
+- **包内 / 插件版本号**：`4.0-yuan-wb-v1`（`package.json` 与 `.codebuddy-plugin/plugin.json` 一致；`edition: yuan`）
+- **发布形态 / 资产名**：单一 tag `ContextPocket-4.0-v1` 下的资产 `ContextPocket-4.0-yuan-wb-v1.zip`
 - **子智能体纪律**：必须是 **Yuan**（Yuan CLI `context-pocket-yuan` 或 Yuan MCP `context_pocket_pocket_*` 55 工具面），禁止混用 Quan / Xi MCP 工具面。
 
 ## 目录结构（六件套 + 独立包元数据）
 
 ```text
 integrations/workbuddy/
-├── .codebuddy-plugin/plugin.json   # name, version 4.0.0-yuan-wb, edition: yuan
+├── .codebuddy-plugin/plugin.json   # name, version 4.0-yuan-wb-v1, edition: yuan
 ├── .mcp.json                       # context-pocket-yuan → scripts/cp.js mcp
 ├── SKILL.md                        # 主 Agent 路由 + 子 Agent 三件事 + 会商/留言边界
 ├── hooks/hooks.json                # UserPromptExpansion（可选降级）+ PreToolUse（真相守卫）
 ├── scripts/cp.js                   # 薄包装：只转发 Yuan CLI / Yuan MCP + Hook 实现
 ├── README.md                       # 本文件
 ├── CHANGELOG.md                    # 独立更新日志
-└── package.json                    # context-pocket-yuan-wb@4.0.0-yuan-wb（npm pack 基线用）
+└── package.json                    # context-pocket-yuan-wb@4.0-yuan-wb-v1（npm pack 基线用）
 ```
 
 ## 运行时如何找到 Yuan（绝不回退到 Quan）
@@ -52,7 +52,7 @@ integrations/workbuddy/
 node scripts/release.js yuan-wb --skip-checks
 ```
 
-生成 `ContextPocket-4.0-yuan-wb.zip`，解压后顶层目录 `ContextPocket-4.0-yuan-wb/` 本身就是完整插件根（内含 `.codebuddy-plugin/`、`.mcp.json`、`SKILL.md` 以及 `runtime/lang/` 打包好的 Yuan 运行时）。在 WorkBuddy 中加载解压后的插件目录即可。
+生成 `ContextPocket-4.0-yuan-wb-v1.zip`，解压后顶层目录 `ContextPocket-4.0-yuan-wb-v1/` 本身就是完整插件根（内含 `.codebuddy-plugin/`、`.mcp.json`、`SKILL.md` 以及 `runtime/lang/` 打包好的 Yuan 运行时）。在 WorkBuddy 中加载解压后的插件目录即可。
 
 ## 权限与密钥边界
 
@@ -106,6 +106,6 @@ node tests/run.js workbuddy-plugin
 # WB4 宿主 dogfood 基准（手工基准，不进 npm test；实测数据见 docs/BENCH-4.0.md §9）
 node tests/profile-workbuddy-4.0.js --json
 
-# npm pack --dry-run 基线（插件 package.json 独立 4.0.0-yuan-wb）
+# npm pack --dry-run 基线（插件 package.json 独立 4.0-yuan-wb-v1）
 cd integrations/workbuddy && npm pack --dry-run --loglevel=notice
 ```

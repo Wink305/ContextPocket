@@ -11,7 +11,7 @@
 - **展示版本规则修订**：`displayFor` 由「预发布显示完整包内版本号」改为 `major.minor-<版本名>[-<预发布后缀>]`，三包展示版本为 `4.0-quan-v1` / `4.0-xi-v1` / `4.0-yuan-v1`（原 `4.0-quan` / `4.0-xi` / `4.0-yuan`）。稳定版规则不变（`4.0.0` → `4.0-quan`）。
 - **WorkBuddy 插件包**：版本升到 `4.0-yuan-wb-v1`，展示版本 `4.0-yuan-wb-v1`，默认 tag / 资产 `ContextPocket-4.0-yuan-wb-v1`。
 - **修复（并入本版本，原提交 `dc1b8bd`）**：`tests/workbuddy-plugin.js` 硬编码 `npm.cmd` 在 Linux / macOS 上报 `npm.cmd: not found` → 按 `process.platform` 选 `npm.cmd` / `npm`；`shared/provider-worker.js`（同步 `lib/`、`lang/lib/`）用 `process.memoryUsage().rss` 判 `maxRssMb`，长套件跑完后宿主 RSS 增长会让新 worker 误报 `E_PROVIDER_LIMIT` → 改用当前 isolate 的 `v8.getHeapStatistics().used_heap_size`，保留 `maxRssMb` 字段与 `E_PROVIDER_LIMIT` 契约码。
-- **打包基线**（`npm pack --dry-run` 实测）：主包 179 文件 / 973.0 kB；Xi 35 文件 / 166.6 kB；插件包 8 文件 / 12.7 kB（13,013 B）。`lite/tests/metrics.js` 与 `tests/workbuddy-plugin.js` 的基线按实测回填，容差不变。
+- **打包基线**（`npm pack --dry-run` 实测）：主包 179 文件 / 975.8 kB；Xi 35 文件 / 166.7 kB；插件包 8 文件 / 12.8 kB（13,059 B）。`lite/tests/metrics.js` 与 `tests/workbuddy-plugin.js` 的基线按实测回填，容差不变。
 - **发布形态**：单一 tag `ContextPocket-4.0-v1`，下挂 Xi / Quan / Yuan / yuan-wb 四个 zip 与四份 notes，替换原先的 `ContextPocket-4.0-Xi` / `-Quan` / `-Yuan` / `-yuan-wb` 四个 Release 与 tag。
 - **不变**：数据格式 `v2`、图 schema、35 份契约、命令与工具计数（Quan 41/41、Xi 11/11、Yuan 15/55）、口袋格式与全部已发布归档均不变，无需迁移。
 ## [4.0.0] - 2026-12-25
@@ -64,7 +64,7 @@
 - **阻塞缺陷修复**：`shared/derive-blocks.js` 的 `k:` 锚点定位把 `k:K1` 拼成 `k:k:K1`，导致带 `knowledge.md` 的口袋 `graph rebuild` 报 `E_DERIVE_BLOCKS_INCOMPLETE: 1 node(s), 0 edge(s) unclaimed`；已改为去重前缀并同步 `lib/`、`lang/lib/`，`tests/derive-blocks.js` 新增回归用例。
 - **契约与测试**：新增 `docs/contracts/what-changed.v1.md`、`docs/INVARIANTS.md` 与 3.10 契约黄金样本；`tests/cli-mcp-310.js` 扩到 8 条，`tests/contracts.js`、`tests/mcp.js`、`tests/run.js` 接入新契约与 `what-changed` 枚举；新增手工验证脚本 `tests/profile-task-feedback.js`，在 `token-dashboard` 脱敏临时副本上跑通真实任务反馈 → 维护提案 → 审批写回 `K1` 为 `superseded` 的闭环（详见 `docs/PLAN-3.10.md` §12）。
 - **版本同步**：三包版本与 `edition.json` family 统一为 `3.9.7`，三入口 `version --json` 一致；文档中的原 3.10 规划统一标注「已并入 3.9.7」，不再作为独立版本规划。
-- **打包与同步**：`npm pack --dry-run` 实测主包 124 文件 / 739.6 kB，Xi 包 35 文件 / 166.1 kB；`sync-core` 61 files / 131 copies、`sync-yuan-quan` 25 files；`lite/tests/metrics.js` 基线按实测回填为 166.1 / 739.6（1% 容差不变）。
+- **打包与同步**：`npm pack --dry-run` 实测主包 124 文件 / 739.6 kB，Xi 包 35 文件 / 166.7 kB；`sync-core` 61 files / 131 copies、`sync-yuan-quan` 25 files；`lite/tests/metrics.js` 基线按实测回填为 166.1 / 739.6（1% 容差不变）。
 
 ## [3.9.6] - 2026-12-17
 
@@ -109,7 +109,7 @@ M5（真实验证与收口）+ P0 硬门禁缺口收口。本轮把一跳邻接 
 ### 文档与工程
 
 - 新增 `docs/BENCH-3.9.md`（基准、真实项目、回滚表、MemoryBench / RelationBench、硬门禁 vs 实验目标、复现命令）；`docs/PLAN-3.9.md` 标 M5 已实现，`docs/ROADMAP.md`、`docs/ARCHITECTURE.md` §9.4、`docs/contracts/graph-retrieval.v1.md`（入方向实现备注）、`docs/README.md`、`docs/MIGRATION.md`（3.9 升级与回滚说明）、`docs/FAQ.md`、`docs/COMPATIBILITY.md` 同步。
-- 版本线为 3.9.6；主包 117 文件 / 687.0 kB（较 3.9.5 后 M5 基线 680.9 kB 增加 6.1 kB，来自本段 CHANGELOG 与 BENCH / PLAN / 契约文档、一跳邻接实现含 path BFS、TaskBench 文档），Xi 包 35 文件 / 165.8 kB；`docs/BENCH-3.9.md`、`tests/*` 与 `docs/contracts/` 不进包；`lite/tests/metrics.js` 基线按 `npm pack --dry-run` 实测回填（165.8 / 686.5，1% 容差覆盖本轮文档增量，未放宽）；`sync-core` 54 files / 117 copies、`sync-yuan-quan` 25 files。
+- 版本线为 3.9.6；主包 117 文件 / 687.0 kB（较 3.9.5 后 M5 基线 680.9 kB 增加 6.1 kB，来自本段 CHANGELOG 与 BENCH / PLAN / 契约文档、一跳邻接实现含 path BFS、TaskBench 文档），Xi 包 35 文件 / 166.7 kB；`docs/BENCH-3.9.md`、`tests/*` 与 `docs/contracts/` 不进包；`lite/tests/metrics.js` 基线按 `npm pack --dry-run` 实测回填（165.8 / 686.5，1% 容差覆盖本轮文档增量，未放宽）；`sync-core` 54 files / 117 copies、`sync-yuan-quan` 25 files。
 - 测试：主套件新增 `rollback.js`、`memory-bench.js`、`relation-bench.js` 共 3 个套件（新增 2+2+2 条，另 `graph-retrieval.js` 增 2 条），`tests/run.js` 共 51 个套件文件 / 60 个套件段 / 832 条用例；Xi 仍 9 套件 / 95 条；命令面 Xi 11 / 11、Quan 37 / 37、Yuan 12 / 48 不变。
 
 ## [3.9.5] - 2026-12-16

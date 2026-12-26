@@ -4,6 +4,18 @@ Two entry points, one capability set: CLI commands and MCP tools map one to one.
 
 ## 1. Capability surface
 
+```mermaid
+flowchart LR
+  U["You / an agent"] --> CLI["CLI commands"]
+  U --> MCP["MCP tools (stdio)"]
+  U --> WB["WorkBuddy plugin cp.js"]
+  CLI --> Q["Quan: 41 commands ↔ 41 tools"]
+  MCP --> Q
+  WB --> Y["Yuan: 15 commands ↔ 55 tools"]
+  Y -- "pocket &lt;name&gt; &lt;Quan command&gt;" --> Q
+  X["Xi: 11 commands ↔ 11 tools"] -. "same pocket format v2" .-> Q
+```
+
 | Edition | CLI commands | MCP tools | Entry files |
 |---|---:|---:|---|
 | **xi** | 11 | 11 | `lite/bin/context-pocket-lite.js` / `lite/mcp-server.js` |
@@ -14,6 +26,16 @@ Two entry points, one capability set: CLI commands and MCP tools map one to one.
 Yuan's 55 = 14 workspace tools + 41 `context_pocket_pocket_*` tools (fanned out from `pocket <name> <Quan command>`; the tool name joins command labels with `_` and replaces `-` with `_`). `help` is a meta command with no tool.
 
 ## 2. Quan commands (41)
+
+```mermaid
+flowchart TB
+  R["Quan 41 commands"] --> S["Setup 3<br/>bootstrap / install-hook / uninstall-hook"]
+  R --> I["Inspection 17<br/>status / verify / review / sync / recall / diff / search / pack / preflight / contract verify / why / graph / policy / scenario / memory-diagnostics / intent / check-conflicts"]
+  R --> C["Compile 4<br/>frame / session / agent / proof"]
+  R --> W["Write 9<br/>log append / log amend / absolute add / req add / decision add / state update / preferences update / code-map update / handoff"]
+  R --> L["Long-term memory 5<br/>index / distill / import / merge / hub"]
+  R --> M["Maintenance 3<br/>archive / repair / migrate"]
+```
 
 ### Setup (3)
 

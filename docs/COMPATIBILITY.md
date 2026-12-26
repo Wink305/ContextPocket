@@ -1,6 +1,6 @@
 # Compatibility
 
-> 本文对应 skill 4.0-v1（Quan）。4.0.0 属 4.0 系列（Proof-Carrying Context Fabric，对外展示版本 `4.0-quan` / `4.0-xi` / `4.0-yuan`）的首个正式版本；项目不通过 npm registry 分发，以 GitHub Release 归档（`ContextPocket-4.0-Xi` / `-Quan` / `-Yuan`）或 clone 为准。
+> 本文对应 skill 4.0-v1（Quan）。4.0-v1 是 4.0 系列（Proof-Carrying Context Fabric）的文档重写版，对外展示版本 `4.0-quan-v1` / `4.0-xi-v1` / `4.0-yuan-v1`；项目不通过 npm registry 分发，以单一 tag 的 GitHub Release 归档 `ContextPocket-4.0-v1`（下挂 Xi / Quan / Yuan / yuan-wb 四份 zip）或 clone 为准。
 
 ContextPocket 将项目上下文保存为 Markdown，因此无需专用集成，助手也可以直接读取。自动记录和其他托管功能需要访问项目文件，并根据使用方式调用 CLI 或连接 MCP 服务。
 
@@ -58,6 +58,7 @@ Yuan 的 CLI 与 MCP 是同一套能力的两个入口，当前数量为 **15 �
 
 3.9 不改变 `format: v2`、不新增命令名 / 工具名、不新增运行时依赖；从 3.8 升级不需要迁移数据，退回 3.8 只需换包版本。3.9 新增能力均为显式开关或可删可重建的派生数据：`assets/graph/retrieval/` 删除后自动回退全量扫描且业务载荷不变；Capsule 仅在 `pack --capsule` / `capsule:true` 时输出；Yuan 关系账本可删可重建（真相源 `knowledge/relations.md`）；Xi 快路径可设 `CP_LITE_FAST=0` 退回全量。3.9.7（原 3.10 规划）的记忆生命周期、`belief/v1`、反事实 Overlay / Capsule Diff / `what-changed`、`task-outcome` 与维护提案、`invariant-check` / `why-not` 全部落在既有 action / flag 上，默认只读且不新增缓存目录；只有经 `review --changeset --apply --approve` 批准的维护提案会写回 Markdown。逐条验证、硬门禁与未达标项见 [BENCH-3.9.md](BENCH-3.9.md)，迁移细节见 [MIGRATION.md](MIGRATION.md)。
 
-## 4.0 M3 兼容性与回滚（工作树）
+## 4.0 兼容性与回滚（M3–M6）
 
 4.0 M3 仍不改变 `format: v2`、不新增运行时依赖。图 schema 升到 `node-graph/v5` / `workspace-graph/v6` / `canonicalization/v3`；`node-graph/v4` + `canonicalization/v2` 冻结为只读 profile，旧回执按 `(graphSchema, canonicalization)` 分派继续离线验证，不重算、不迁移。旧 v4 图缓存与 v5 工作区图缓存因缓存串不符会被识别并整份重建。Quan 与 Yuan 新增 `agent` 命令组与 `context_pocket_agent` 工具（Xi 保持 11 命令 / 11 工具不变）；代理事件落在各写者分片 `inbox/agents/<writerId>.md`，合并状态与账本位于 `.contextpocket/`，未合并内容默认对普通读不可见。详细契约见 `docs/contracts/conflict-node.v5.md` 与 `docs/PLAN-4.0.md` M3。
+4.0 M4–M6 再加三块**可删可重建**的能力，仍不改 `format: v2`、不新增运行时依赖：代码级证据（`graph evidence ingest/list`、`graph test-select`、`graph projection`、`graph drift --shape` 与 `provider-abi/v1`）、交换证明包（`proof export/verify/import/promote` 与单文件离线验证器 `tools/verify-proof.js`；`proof-packet/v1` 仍标 experimental，导入只写隔离区）以及 `ledger-bundle/v1` 六段账本与默认 Ed25519 签名。回滚方式与 3.9 相同：换回旧包版本即可；`.contextpocket/`（账本、检查点、撤销、租约）、`inbox/agents/` 与 `assets/` 下的派生数据可整份删除后重建，Markdown 真相源与已合并轮次不受影响。4.0-v1（2026-12-26）只改文档与版本标识，兼容矩阵与回滚路径不变。

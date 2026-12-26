@@ -1214,9 +1214,9 @@
 **🪶 文档精简（2026-09-19）**
 
 - **`SKILL.md` 拆分为 3 文件**（51.7 KB → 18.8 KB 主文件，−64%）
-  - [`SKILL.md`](SKILL.md) — 日常必读主体：YAML + Usage boundary + Execution modes + Commands + Per-turn rules + Pre-reply safety hook + Corrections + Cross-agent handoff（18.8 KB / 203 行）
-  - [`SKILL-advanced.md`](SKILL-advanced.md) — 按需加载：Bootstrapping from templates + Project type templates + Archiving + Edge cases（含 Version migration）（6.8 KB / 79 行）
-  - [`SKILL-reference.md`](SKILL-reference.md) — 纯参考：完整 Layout + 每个文件的模板注释 + log.md T-block 完整规范 + filled example + config.md 字段表（13.4 KB / 265 行）
+  - [`SKILL.md`](../../SKILL.md) — 日常必读主体：YAML + Usage boundary + Execution modes + Commands + Per-turn rules + Pre-reply safety hook + Corrections + Cross-agent handoff（18.8 KB / 203 行）
+  - [`SKILL-advanced.md`](../../SKILL-advanced.md) — 按需加载：Bootstrapping from templates + Project type templates + Archiving + Edge cases（含 Version migration）（6.8 KB / 79 行）
+  - [`SKILL-reference.md`](../../SKILL-reference.md) — 纯参考：完整 Layout + 每个文件的模板注释 + log.md T-block 完整规范 + filled example + config.md 字段表（13.4 KB / 265 行）
   - 顶部加交叉链接 + 入口说明
 - **`templates/help/` 目录移除**（11 文件 / 14.9 KB → 0）
   - 之前用于存放 `/help` 命令的分类回复模板，但**所有代码均不引用**（`bin/context-pocket.js` / `lib/*.js` / `mcp-server.js` 都没有 `readFileSafe('help/...')` 调用）

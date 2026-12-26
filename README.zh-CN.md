@@ -45,7 +45,27 @@ flowchart LR
 
 包版本 `4.0-v1`，展示版本 `4.0-xi-v1` / `4.0-quan-v1` / `4.0-yuan-v1`。基于 Yuan 的 WorkBuddy 插件包是**独立发布线** `4.0-yuan-wb-v1`，不在 4.0 核心内，详见[插件 README](integrations/workbuddy/README.md)。
 
+```mermaid
+flowchart TD
+  A["从哪开始"] --> B{"跨多个仓库 / 多个口袋？"}
+  B -- "是" --> Y["Yuan<br/>15 命令 / 55 工具"]
+  B -- "否" --> C{"要图、评审、任务上下文、多智能体、证明包？"}
+  C -- "是" --> Q["Quan<br/>41 命令 / 41 工具"]
+  C -- "否" --> X["Xi<br/>11 命令 / 11 工具"]
+  Y -. "同一口袋格式 v2，随时换版本" .-> Q
+  Q -.-> X
+```
+
 ## 安装
+
+```mermaid
+flowchart LR
+  Z["单一 tag ContextPocket-4.0-v1"] --> ZIPS["Xi / Quan / Yuan / yuan-wb 四个 zip"]
+  ZIPS --> RUN["解压即用<br/>node &lt;tag&gt;/bin/…"]
+  CLONE["git clone"] --> LINK["npm link<br/>context-pocket-quan + context-pocket-quan-mcp"]
+  LINK --> RUN
+  RUN --> MCP["接 MCP（stdio）<br/>Agent 直接调用 41 / 55 个工具"]
+```
 
 项目**尚未发布到 npm registry**。两条路：
 
@@ -182,9 +202,9 @@ M6 起签名默认开启：`agent merge --checkpoint`、`agent audit --export`�
 | Quan 命令 / MCP 工具 | 41 / 41 |
 | Yuan 命令 / MCP 工具 | 15 / 55 |
 | Xi 命令 / MCP 工具 | 11 / 11 |
-| 主包（Quan）打包 | 179 文件 / 973.0 kB |
-| Xi 打包 | 35 文件 / 166.6 kB |
-| 插件包 `4.0-yuan-wb-v1` | 8 文件 / 12.7 kB（发布 zip 158 文件 / 930,775 B，含内置 Yuan 运行时） |
+| 主包（Quan）打包 | 179 文件 / 975.8 kB |
+| Xi 打包 | 35 文件 / 166.7 kB |
+| 插件包 `4.0-yuan-wb-v1` | 8 文件 / 12.8 kB（发布 zip 158 文件 / 930,884 B，含内置 Yuan 运行时） |
 | 运行时依赖 | 0 |
 | CI 矩阵 | Node 18 / 20 / 22 门禁 + Node 14 / 16 验证 Xi |
 

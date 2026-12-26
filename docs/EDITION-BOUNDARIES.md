@@ -48,7 +48,7 @@ flowchart TD
 | 不进 Xi 的 shared 文件 | 87 个（含 M4 的 `provider-abi.js`、`provider-host.js`、`provider-worker.js`、`symbol-extract.js`、`test-evidence.js`、`test-select.js`、`parallel-projection.js`、`evidence-fabric.js`） |
 | `lite/lib/` 的 `.js` 总数 | 22 |
 | 能力基线 | 11 命令 / 11 工具 |
-| 打包基线 | 35 文件 / 166.6 kB（`lite/tests/metrics.js` 硬锁，`node lite/tests/run.js metrics` 实测） |
+| 打包基线 | 35 文件 / 166.7 kB（`lite/tests/metrics.js` 硬锁，`node lite/tests/run.js metrics` 实测） |
 | Node | `>=14`（CI 在 14 / 16 上跑 `core` / `zero-write` / `compat`） |
 
 同步规则由 `shared/manifest.json` 决定：`targetsByFile[file]` 的目标数组含 `"lite/lib"` 才同步进 Xi；**未在 `targetsByFile` 单列的文件会回落到默认三处全同步**，所以新增共享文件必须显式登记。
@@ -64,10 +64,10 @@ flowchart TD
 
 | 包 | 文件数 | 体积 |
 |---|---:|---|
-| Quan 主包 | 179 | 973.0 kB |
-| Xi | 35 | 166.6 kB |
-| 插件 `4.0-yuan-wb-v1` | 8 | 12.7 kB |
-| 插件发布 zip（含内置 Yuan 运行时） | 158 | 930,775 B |
+| Quan 主包 | 179 | 975.8 kB |
+| Xi | 35 | 166.7 kB |
+| 插件 `4.0-yuan-wb-v1` | 8 | 12.8 kB |
+| 插件发布 zip（含内置 Yuan 运行时） | 158 | 930,884 B |
 
 主包基线由 `lite/tests/metrics.js` 硬锁（容差 1%，且不低于 2 kB）；插件基线由 `tests/workbuddy-plugin.js` 锁（±0.2 kB）。改动文档或新增模块后要按实测回填，不要凭感觉改数字。
 

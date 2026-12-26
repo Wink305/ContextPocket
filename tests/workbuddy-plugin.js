@@ -225,7 +225,7 @@ test('WB1 SKILL.md and hooks.json declare main-agent routes, three subagent task
   assert.ok(hooks.PreToolUse[0].matcher.includes('Write'));
 });
 
-test('WB1 plugin npm pack --dry-run baseline is locked at 8 files / 12.7 kB', () => {
+test('WB1 plugin npm pack --dry-run baseline is locked at 8 files / 12.8 kB', () => {
   const npmBin = process.platform === 'win32' ? 'npm.cmd' : 'npm';
   const out = spawnSync(npmBin, ['pack', '--dry-run', '--loglevel=notice', '--json'], {
     cwd: PLUGIN_DIR, encoding: 'utf8', shell: process.platform === 'win32', timeout: 60000,
@@ -235,11 +235,11 @@ test('WB1 plugin npm pack --dry-run baseline is locked at 8 files / 12.7 kB', ()
   assert.strictEqual(info.name, 'context-pocket-yuan-wb');
   assert.strictEqual(info.version, '4.0-yuan-wb-v1');
   // 实测基线（2026-12-26，4.0-yuan-wb-v1 版本号与文档同步后）：8 文件（含 .codebuddy-plugin/plugin.json、
-  // .mcp.json、hooks/hooks.json、package.json、scripts/cp.js、SKILL/README/CHANGELOG），12.7 kB（13,013 B）。
+  // .mcp.json、hooks/hooks.json、package.json、scripts/cp.js、SKILL/README/CHANGELOG），12.8 kB（13,059 B）。
   // 容差 ±0.2 kB 防四舍五入抖动。
   assert.strictEqual(info.entryCount, 8, 'plugin pack file count drifted');
   const sizeKb = +(info.size / 1024).toFixed(1);
-  assert.ok(Math.abs(sizeKb - 12.7) <= 0.2, 'plugin pack size drifted: ' + sizeKb + ' kB');
+  assert.ok(Math.abs(sizeKb - 12.8) <= 0.2, 'plugin pack size drifted: ' + sizeKb + ' kB');
 });
 
 test('WB1 cp.js resolves only Yuan and refuses Quan fallback or bad explicit overrides', () => {
