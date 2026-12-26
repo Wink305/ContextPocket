@@ -15,20 +15,25 @@
 const { readEdition } = require('./edition');
 
 /** 拿不到 package.json 时的兜底值。改动它必须同时改 package.json。 */
-const FALLBACK_VERSION = '4.0.0';
+const FALLBACK_VERSION = '4.0-v1';
 
 const EDITION = (readEdition() || {}).edition || 'xi';
 
 /**
  * 对外展示版本（--version 标题行 / version --json 的 display 字段）。
- * 规则（ROADMAP §12 + hotfix 追加）：稳定版对外两位 + 版本名（3.0 → `3.0-xi`）；
- * 带 `-` 后缀的预发布/hotfix 版显示完整串（`3.0.1-hotfix1`）——后缀有语义，
- * 砍掉就丢了"第几个 hotfix"。tests/unit.js 把这条规则钉死，漂了就红。
+ * 规则（ROADMAP §12 + hotfix 追加 + 4.0-v1 修订）：一律是
+ * `major.minor-<版本名>[-<预发布后缀>]`。
+ *   - 稳定版 `4.0.0` → `4.0-xi`（两位 + 版本名）
+ *   - 预发布版 `4.0-v1` → `4.0-xi-v1`（后缀有语义，砍掉就丢了"第几版"）
+ * 4.0-v1 起预发布版不再显示完整包内版本号，而是把后缀挂到版本名后面：
+ * 三包版本号相同（`4.0-v1`），靠版本名区分版本线，读者一眼能看出是哪个版本。
+ * tests/unit.js 把这条规则钉死，漂了就红。
  */
 function displayFor(version) {
-  return version.includes('-')
-    ? version
-    : version.split('.').slice(0, 2).join('.') + '-' + EDITION;
+  const dash = version.indexOf('-');
+  const core = dash === -1 ? version : version.slice(0, dash);
+  const prerelease = dash === -1 ? '' : version.slice(dash);
+  return core.split('.').slice(0, 2).join('.') + '-' + EDITION + prerelease;
 }
 
 const DISPLAY_VERSION = displayFor(FALLBACK_VERSION);

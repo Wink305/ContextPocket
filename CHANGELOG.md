@@ -1,7 +1,19 @@
 # ContextPocket — 更新日志
 
-本文件记录 Quan 用户可见变更。当前发布线为 **4.0 Proof-Carrying Context Fabric**（4.0.0，2026-12-25 定版；xi / quan / yuan 同批发布为 `ContextPocket-4.0-Xi`、`ContextPocket-4.0-Quan`、`ContextPocket-4.0-Yuan`）。此前 3.9 是「精准记忆供给与可信关联」系列，3.9.7 是 3.9 系列的正式发布版本（2026-12-19）。本项目不发布到 npm registry，安装与分发以 GitHub Release 归档或 clone 为准（见根目录 README）。基于 Yuan 的 WorkBuddy 插件包单独作为 `4.0-yuan-wb` 交付，不包含在 4.0 核心发布内。
+本文件记录 Quan 用户可见变更。当前发布线为 **4.0-v1**（Proof-Carrying Context Fabric 的文档重写版，2026-12-26）；4.0.0 是该系列的首个定版（2026-12-25）。此前 3.9 是「精准记忆供给与可信关联」系列，3.9.7 是 3.9 系列的正式发布版本（2026-12-19）。本项目不发布到 npm registry，安装与分发以 GitHub Release 归档或 clone 为准（见根目录 README）。基于 Yuan 的 WorkBuddy 插件包版本为 `4.0-yuan-wb-v1`，不包含在 4.0 核心三包内。
 
+## [4.0-v1] - 2026-12-26
+
+**文档重写版**：本版本只改文档与版本标识，不改运行时代码、契约、数据格式与命令/工具面。
+
+- **文档原地重写**：根 `README.md` / `README.zh-CN.md`、`CHANGELOG.md`（含 `lang/`、`lite/`、`integrations/workbuddy/` 三份）与 `docs/` 现行文档按读者任务重排重写，保留现有文件名，补 mermaid 图、流程图与对比表，并新增英文版 `<同名>.en.md`（`docs/README`、`QUICKSTART`、`CONCEPTS`、`ARCHITECTURE`、`format-spec`、`CLI-AND-MCP`、`EDITION-BOUNDARIES`、`CONTEXT-FABRIC` 与根 `CHANGELOG.en.md`）。历史归档（`PLAN-*`、`ROADMAP-2.0`、`DECISIONS-3.8`、`PROFILE-3.8*`、`BENCH-3.9`、`BENCH.md`）与 `docs/contracts/`（35 份契约）、`docs/dev-notes/` 保持原样——它们是冻结契约与历史记录，代码注释按章节号引用。
+- **版本号**：`package.json` / `lang/package.json` / `lite/package.json` 与三份 `edition.json` 的 `family` 升到 `4.0-v1`；四份 `SKILL.md` frontmatter 与 `shared/version.js`（同步 `lib/`、`lang/lib/`，`lite/lib/` 独立副本）的 `FALLBACK_VERSION` 同步。
+- **展示版本规则修订**：`displayFor` 由「预发布显示完整包内版本号」改为 `major.minor-<版本名>[-<预发布后缀>]`，三包展示版本为 `4.0-quan-v1` / `4.0-xi-v1` / `4.0-yuan-v1`（原 `4.0-quan` / `4.0-xi` / `4.0-yuan`）。稳定版规则不变（`4.0.0` → `4.0-quan`）。
+- **WorkBuddy 插件包**：版本升到 `4.0-yuan-wb-v1`，展示版本 `4.0-yuan-wb-v1`，默认 tag / 资产 `ContextPocket-4.0-yuan-wb-v1`。
+- **修复（并入本版本，原提交 `dc1b8bd`）**：`tests/workbuddy-plugin.js` 硬编码 `npm.cmd` 在 Linux / macOS 上报 `npm.cmd: not found` → 按 `process.platform` 选 `npm.cmd` / `npm`；`shared/provider-worker.js`（同步 `lib/`、`lang/lib/`）用 `process.memoryUsage().rss` 判 `maxRssMb`，长套件跑完后宿主 RSS 增长会让新 worker 误报 `E_PROVIDER_LIMIT` → 改用当前 isolate 的 `v8.getHeapStatistics().used_heap_size`，保留 `maxRssMb` 字段与 `E_PROVIDER_LIMIT` 契约码。
+- **打包基线**（`npm pack --dry-run` 实测）：主包 179 文件 / 973.0 kB；Xi 35 文件 / 166.6 kB；插件包 8 文件 / 12.7 kB（13,013 B）。`lite/tests/metrics.js` 与 `tests/workbuddy-plugin.js` 的基线按实测回填，容差不变。
+- **发布形态**：单一 tag `ContextPocket-4.0-v1`，下挂 Xi / Quan / Yuan / yuan-wb 四个 zip 与四份 notes，替换原先的 `ContextPocket-4.0-Xi` / `-Quan` / `-Yuan` / `-yuan-wb` 四个 Release 与 tag。
+- **不变**：数据格式 `v2`、图 schema、35 份契约、命令与工具计数（Quan 41/41、Xi 11/11、Yuan 15/55）、口袋格式与全部已发布归档均不变，无需迁移。
 ## [4.0.0] - 2026-12-25
 
 **4.0 把 ContextPocket 从预算化上下文打包器升级为「可证明的上下文供给层」（Proof-Carrying Context Fabric）**。数据格式仍为 `v2`（图 schema 为 `node-graph/v5` / `workspace-graph/v6` / `canonicalization/v3`，`v4 + v2` 冻结为只读 profile，旧回执继续可验），Markdown 仍是唯一真相源，零新增运行时依赖，不引入常驻服务。

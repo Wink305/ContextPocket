@@ -1,6 +1,6 @@
 {
   "name": "context-pocket-yuan-wb",
-  "version": "4.0.0-yuan-wb",
+  "version": "4.0-yuan-wb-v1",
   "private": true,
   "description": "ContextPocket WorkBuddy plugin (4.0-yuan-wb) — Yuan-only multi-agent collaboration, pocket inbox and council proposals.",
   "license": "MIT",

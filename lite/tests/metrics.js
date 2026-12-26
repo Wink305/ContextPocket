@@ -176,7 +176,11 @@ test('Lite metrics stay below the full package and exact T-id search skips unrel
     // 163 → 165 / 949.3 → 960.9：4.0-yuan-wb 新增 lib/council-minutes.js 与
     // scripts/release-workbuddy.js（均只进 Quan/Yuan 主包，Xi 与 Lite 35 基线不动）；
     // 按 npm pack --dry-run 实测回填，容差 1% 不动。
-    ['package files', litePack.files, mainPack.files, 35, 165],
+    // 165 → 179：4.0-v1 文档原地重写后，docs/ 的 QUICKSTART / CONCEPTS / CLI-AND-MCP /
+    // EDITION-BOUNDARIES / CONTEXT-FABRIC（含各自 .en.md）与 docs/README.en.md、
+    // docs/ARCHITECTURE.en.md、docs/format-spec.en.md 进白名单，根 CHANGELOG.en.md 随包；
+    // 草稿 docs/4.0.a/ 与 README.4.0.a* 已删除。Xi 与 Lite 35 基线不动。
+    ['package files', litePack.files, mainPack.files, 35, 179],
     ['cold-start module count', liteModules, mainModules, 20, null],
     // 475.4 / 82：README 收缩后是 453.9 / 77；新增 scripts/release.js（发版自动化）、
     // 3.0 转正文档、benchmark 脚本、shared/rank.js、shared/mcp-runtime.js、
@@ -277,7 +281,9 @@ test('Lite metrics stay below the full package and exact T-id search skips unrel
     // 934.5 → 949.3 / 162 → 163、166.1 → 166.3：4.0.0 M6 新增 lib/ledger-bundle.js（六段账本导出与离线验证）、
     // 默认签名 / Hai merge 角色门禁代码、4.0.0 版本与发布文档（CHANGELOG / README / CONTEXT-FABRIC 等）进主包；
     // ledger-bundle.js 不进 Xi，Xi 仅 README / CHANGELOG 文本微涨。按 npm pack --dry-run 实测回填，容差 1% 不动。
-    ['package size kB', litePack.sizeKb, mainPack.sizeKb, 166.3, 960.9],
+    // 960.9 → 973.0 / 166.3 → 166.6：4.0-v1 文档原地重写（新增中英文现行文档与根 CHANGELOG.en.md 进包、
+    // 草稿删除）按 npm pack --dry-run 实测回填；Xi 仅 CHANGELOG 文本微涨，容差 1% 不动。
+    ['package size kB', litePack.sizeKb, mainPack.sizeKb, 166.6, 973.0],
   ];
   for (const [label, liteValue, mainValue, expectedLite, expectedMain] of measured) {
     assert.ok(liteValue < mainValue, `${label}: Lite ${liteValue} must be below full ${mainValue}`);

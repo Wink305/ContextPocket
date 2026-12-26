@@ -4,7 +4,7 @@
  * ContextPocket 4.0-yuan-wb — WorkBuddy 插件包（WB1–WB4）测试套件
  *
  * 覆盖：
- *   WB1 六件套、plugin.json 版本与 edition:yuan、独立 package.json 4.0.0-yuan-wb、
+ *   WB1 六件套、plugin.json 版本与 edition:yuan、独立 package.json 4.0-yuan-wb-v1、
  *       Yuan `edition.json` integrations 标记、scripts/cp.js 只转发 Yuan（不回退 Quan/Xi）、
  *       通过 cp.js mcp 握手 Yuan MCP（55 工具，只暴露 context_pocket_pocket_* 与 Yuan 原生工具）、
  *       插件 npm pack --dry-run 基线、release yuan-wb 自包含 zip 离线解包验证；
@@ -162,13 +162,13 @@ function collectFiles(dir) {
 
 // ── WB1 插件包与 Yuan 接入 ─────────────────────────────────────────────────
 
-test('WB1 six-piece plugin metadata declares version 4.0.0-yuan-wb and edition yuan while core stays 4.0.0', () => {
+test('WB1 six-piece plugin metadata declares version 4.0-yuan-wb-v1 and edition yuan while core stays 4.0-v1', () => {
   const pluginJson = readJson(path.join(PLUGIN_DIR, '.codebuddy-plugin', 'plugin.json'));
   const pluginPkg = readJson(path.join(PLUGIN_DIR, 'package.json'));
-  assert.strictEqual(pluginJson.version, '4.0.0-yuan-wb');
+  assert.strictEqual(pluginJson.version, '4.0-yuan-wb-v1');
   assert.strictEqual(pluginJson.edition, 'yuan');
   assert.strictEqual(pluginJson.workbuddy.edition, 'yuan');
-  assert.strictEqual(pluginPkg.version, '4.0.0-yuan-wb');
+  assert.strictEqual(pluginPkg.version, '4.0-yuan-wb-v1');
   assert.strictEqual(pluginPkg.edition, 'yuan');
   for (const key of ['name', 'version', 'description', 'author', 'category']) assert.ok(pluginJson[key], 'plugin.json ' + key);
   for (const rel of ['.codebuddy-plugin/plugin.json', '.mcp.json', 'SKILL.md', 'hooks/hooks.json', 'scripts/cp.js', 'README.md']) {
@@ -178,15 +178,15 @@ test('WB1 six-piece plugin metadata declares version 4.0.0-yuan-wb and edition y
 
   // 核心三包版本不被插件版本污染
   for (const rel of ['package.json', 'lite/package.json', 'lang/package.json']) {
-    assert.strictEqual(readJson(path.join(ROOT, rel)).version, '4.0.0');
+    assert.strictEqual(readJson(path.join(ROOT, rel)).version, '4.0-v1');
   }
   for (const rel of ['edition.json', 'lite/edition.json', 'lang/edition.json']) {
-    assert.strictEqual(readJson(path.join(ROOT, rel)).family, '4.0.0');
+    assert.strictEqual(readJson(path.join(ROOT, rel)).family, '4.0-v1');
   }
   const yuanEdition = readJson(path.join(ROOT, 'lang', 'edition.json'));
-  assert.strictEqual(yuanEdition.integrations.workbuddy.version, '4.0.0-yuan-wb');
+  assert.strictEqual(yuanEdition.integrations.workbuddy.version, '4.0-yuan-wb-v1');
   assert.strictEqual(yuanEdition.integrations.workbuddy.edition, 'yuan');
-  assert.strictEqual(yuanEdition.integrations.workbuddy.asset, 'ContextPocket-4.0-yuan-wb.zip');
+  assert.strictEqual(yuanEdition.integrations.workbuddy.asset, 'ContextPocket-4.0-yuan-wb-v1.zip');
   assert.strictEqual(yuanEdition.commands, 15);
   assert.strictEqual(yuanEdition.tools, 55);
 
@@ -200,7 +200,7 @@ test('WB1 SKILL.md and hooks.json declare main-agent routes, three subagent task
   const skill = fs.readFileSync(path.join(PLUGIN_DIR, 'SKILL.md'), 'utf8');
   const fm = /^---\r?\n([\s\S]*?)\r?\n---\r?\n/.exec(skill);
   assert.ok(fm, 'SKILL.md frontmatter');
-  for (const key of ['name:', 'version: 4.0.0-yuan-wb', 'description:']) assert.ok(fm[1].includes(key), key);
+  for (const key of ['name:', 'version: 4.0-yuan-wb-v1', 'description:']) assert.ok(fm[1].includes(key), key);
   for (const route of ['preflight', 'pack', 'session checkpoint', 'agent dispatch', 'agent inbox', 'agent merge', 'proof export', 'proof verify']) {
     assert.ok(skill.includes(route), 'SKILL route missing ' + route);
   }
@@ -225,7 +225,7 @@ test('WB1 SKILL.md and hooks.json declare main-agent routes, three subagent task
   assert.ok(hooks.PreToolUse[0].matcher.includes('Write'));
 });
 
-test('WB1 plugin npm pack --dry-run baseline is locked at 8 files / 12.5 kB', () => {
+test('WB1 plugin npm pack --dry-run baseline is locked at 8 files / 12.7 kB', () => {
   const npmBin = process.platform === 'win32' ? 'npm.cmd' : 'npm';
   const out = spawnSync(npmBin, ['pack', '--dry-run', '--loglevel=notice', '--json'], {
     cwd: PLUGIN_DIR, encoding: 'utf8', shell: process.platform === 'win32', timeout: 60000,
@@ -233,13 +233,13 @@ test('WB1 plugin npm pack --dry-run baseline is locked at 8 files / 12.5 kB', ()
   assert.strictEqual(out.status, 0, out.stderr);
   const info = JSON.parse(out.stdout)[0];
   assert.strictEqual(info.name, 'context-pocket-yuan-wb');
-  assert.strictEqual(info.version, '4.0.0-yuan-wb');
-  // 实测基线（2026-12-25，WB4 收尾后）：8 文件（含 .codebuddy-plugin/plugin.json、.mcp.json、
-  // hooks/hooks.json、package.json、scripts/cp.js、SKILL/README/CHANGELOG），12.5 kB（12,849 B）。
+  assert.strictEqual(info.version, '4.0-yuan-wb-v1');
+  // 实测基线（2026-12-26，4.0-yuan-wb-v1 版本号与文档同步后）：8 文件（含 .codebuddy-plugin/plugin.json、
+  // .mcp.json、hooks/hooks.json、package.json、scripts/cp.js、SKILL/README/CHANGELOG），12.7 kB（13,013 B）。
   // 容差 ±0.2 kB 防四舍五入抖动。
   assert.strictEqual(info.entryCount, 8, 'plugin pack file count drifted');
   const sizeKb = +(info.size / 1024).toFixed(1);
-  assert.ok(Math.abs(sizeKb - 12.5) <= 0.2, 'plugin pack size drifted: ' + sizeKb + ' kB');
+  assert.ok(Math.abs(sizeKb - 12.7) <= 0.2, 'plugin pack size drifted: ' + sizeKb + ' kB');
 });
 
 test('WB1 cp.js resolves only Yuan and refuses Quan fallback or bad explicit overrides', () => {
@@ -253,7 +253,7 @@ test('WB1 cp.js resolves only Yuan and refuses Quan fallback or bad explicit ove
   const version = run([CP_SCRIPT, 'version', '--json']);
   assert.strictEqual(version.status, 0, version.stderr);
   const vJson = JSON.parse(version.stdout.trim());
-  assert.strictEqual(vJson.version, '4.0.0');
+  assert.strictEqual(vJson.version, '4.0-v1');
   assert.strictEqual(vJson.edition, 'yuan');
 
   // 把 cp.js 单独复制到孤立目录（既无 runtime/lang 也无 ../../lang），必须拒绝回退 Quan
@@ -727,20 +727,20 @@ test('WB3 council merge lands only in proposed ChangeSet audit records (no truth
 
 // ── WB4 发布包结构与自包含离线验证 ─────────────────────────────────────────
 
-test('WB4 release yuan-wb builds self-contained ContextPocket-4.0-yuan-wb.zip that runs bundled Yuan MCP offline', () => {
+test('WB4 release yuan-wb builds self-contained ContextPocket-4.0-yuan-wb-v1.zip that runs bundled Yuan MCP offline', () => {
   const outDir = tmpProject('wb4-release-out');
   const res = run([path.join(ROOT, 'scripts', 'release.js'), 'yuan-wb', '--skip-checks', '--allow-dirty', '--out', outDir], { timeout: 120000 });
   assert.strictEqual(res.status, 0, res.stdout + res.stderr);
 
-  const zipPath = path.join(outDir, 'ContextPocket-4.0-yuan-wb.zip');
-  const notesPath = path.join(outDir, 'ContextPocket-4.0-yuan-wb-notes.md');
-  assert.ok(fs.existsSync(zipPath), 'asset zip named ContextPocket-4.0-yuan-wb.zip exists');
+  const zipPath = path.join(outDir, 'ContextPocket-4.0-yuan-wb-v1.zip');
+  const notesPath = path.join(outDir, 'ContextPocket-4.0-yuan-wb-v1-notes.md');
+  assert.ok(fs.existsSync(zipPath), 'asset zip named ContextPocket-4.0-yuan-wb-v1.zip exists');
   assert.ok(fs.existsSync(notesPath), 'release notes generated');
-  assert.ok(fs.readFileSync(notesPath, 'utf8').includes('4.0-yuan-wb'));
+  assert.ok(fs.readFileSync(notesPath, 'utf8').includes('4.0-yuan-wb-v1'));
 
   const unzipRoot = path.join(outDir, 'unzipped');
   unzipInto(zipPath, unzipRoot);
-  const pluginRoot = path.join(unzipRoot, 'ContextPocket-4.0-yuan-wb');
+  const pluginRoot = path.join(unzipRoot, 'ContextPocket-4.0-yuan-wb-v1');
   assert.ok(fs.existsSync(path.join(pluginRoot, '.codebuddy-plugin', 'plugin.json')));
   assert.ok(fs.existsSync(path.join(pluginRoot, 'runtime', 'lang', 'mcp-server-yuan.js')));
   assert.ok(fs.existsSync(path.join(pluginRoot, 'runtime', 'lang', 'bin', 'context-pocket-yuan.js')));

@@ -1,6 +1,6 @@
 ---
 name: context-pocket-yuan
-version: 4.0.0-yuan-wb
+version: 4.0-yuan-wb-v1
 description: Yuan-only ContextPocket memory and multi-agent coordination for WorkBuddy (4.0-yuan-wb). Use for pocket preflight/pack/session continuity, Yuan sub-agent dispatch/context/append/result/merge, pocket inbox messages, council-minutes proposals, and one-way WorkBuddy daily-memory import.
 ---
 

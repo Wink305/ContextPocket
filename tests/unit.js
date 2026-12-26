@@ -980,11 +980,14 @@ test('every copy of the skill version says the same number as package.json', () 
   assert.strictEqual(FALLBACK_VERSION, pkg.version,
     'lib/version.js 的 FALLBACK_VERSION 与 package.json 不一致：兜底值本该就是当前版本号');
 
-  // 对外展示规则（ROADMAP §12 + hotfix 追加）：带 `-` 的预发布/hotfix 显示完整串，
-  // 稳定版只显示前两位。这条锁盯的是「规则」而不是某个具体号——升版本时不用改用例。
-  const expectedDisplay = pkg.version.includes('-')
-    ? pkg.version
-    : pkg.version.split('.').slice(0, 2).join('.') + '-quan';
+  // 对外展示规则（ROADMAP §12 + hotfix 追加 + 4.0-v1 修订）：一律
+  // major.minor-<版本名>[-<预发布后缀>]，稳定版 4.0.0 → `4.0-quan`，
+  // 预发布版 4.0-v1 → `4.0-quan-v1`。这条锁盯的是「规则」而不是某个具体号——
+  // 升版本时不用改用例。
+  const dash = pkg.version.indexOf('-');
+  const core = dash === -1 ? pkg.version : pkg.version.slice(0, dash);
+  const prerelease = dash === -1 ? '' : pkg.version.slice(dash);
+  const expectedDisplay = core.split('.').slice(0, 2).join('.') + '-quan' + prerelease;
   assert.strictEqual(DISPLAY_VERSION, expectedDisplay,
     'DISPLAY_VERSION 违反展示规则：稳定版是 major.minor + 版本名（如 3.0-quan），预发布显示完整串');
 

@@ -8,8 +8,8 @@
  *   node scripts/release.js yuan-wb [--out <dir>] [--tag <tag>] [--skip-checks] [--allow-dirty] [--yes]
  *
  * 与核心三包（ContextPocket-4.0-Xi/-Quan/-Yuan）的区别：
- *   - 独立版本：插件 package.json / plugin.json 为 4.0.0-yuan-wb，展示版本名 4.0-yuan-wb；
- *   - 默认 tag / 资产基名：ContextPocket-4.0-yuan-wb（zip 为 ContextPocket-4.0-yuan-wb.zip）；
+ *   - 独立版本：插件 package.json / plugin.json 为 4.0-yuan-wb-v1，展示版本名 4.0-yuan-wb-v1；
+ *   - 默认 tag / 资产基名：ContextPocket-4.0-yuan-wb-v1（zip 为 ContextPocket-4.0-yuan-wb-v1.zip）；
  *   - zip 顶层目录 <tag>/ 直接就是插件根（.codebuddy-plugin/plugin.json 在其中），
  *     并内置打包好的 Yuan 运行时 runtime/lang/（由 lang/ npm pack 解包而来）；
  *   - 默认 dry-run 不创建 GitHub Release；只有显式 --yes 才调用 gh。
@@ -68,8 +68,8 @@ function preflightPlugin(context, deps) {
   }
   if (pluginJson.edition !== 'yuan') deps.die('plugin.json edition must be yuan');
   if (pluginJson.version !== pluginPkg.version) deps.die('plugin.json version must equal package.json version');
-  if (!/^\d+\.\d+\.\d+-yuan-wb$/.test(pluginPkg.version)) {
-    deps.die('plugin package.json version must be x.y.z-yuan-wb (got ' + pluginPkg.version + ')');
+  if (!/^\d+\.\d+(?:\.\d+)?-yuan-wb(?:-[0-9A-Za-z.-]+)?$/.test(pluginPkg.version)) {
+    deps.die('plugin package.json version must be x.y[.z]-yuan-wb[-suffix] (got ' + pluginPkg.version + ')');
   }
   if (!yuanEdition.integrations || !yuanEdition.integrations.workbuddy
       || yuanEdition.integrations.workbuddy.version !== pluginPkg.version) {
@@ -99,8 +99,8 @@ function mainWorkbuddyPlugin(args, deps) {
   const flags = args.flags || {};
   const version = String(flags.version || pluginPkg.version);
   if (version !== pluginPkg.version) deps.die('--version (' + version + ') must equal integrations/workbuddy/package.json version (' + pluginPkg.version + ')');
-  const tag = flags.tag || 'ContextPocket-4.0-yuan-wb';
-  const display = yuanEdition.integrations.workbuddy.display || '4.0-yuan-wb';
+  const tag = flags.tag || 'ContextPocket-4.0-yuan-wb-v1';
+  const display = yuanEdition.integrations.workbuddy.display || '4.0-yuan-wb-v1';
   const outRoot = flags.out ? path.resolve(flags.out) : path.join(os.tmpdir(), 'contextpocket-release-' + tag);
   const zipPath = path.join(outRoot, tag + '.zip');
   const notesPath = flags.notes ? path.resolve(flags.notes) : path.join(outRoot, tag + '-notes.md');

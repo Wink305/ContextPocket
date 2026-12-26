@@ -122,11 +122,11 @@ test('shared core: dependency boundary (invariant 13) stays inside manifest or N
 });
 
 
-test('4.0.0 family: package names, version lines and installability are declared', () => {
+test('4.0-v1 family: package names, version lines and installability are declared', () => {
   const editions = [
-    ['package.json', 'context-pocket-quan', 'stable', '4.0.0'],
-    ['lite/package.json', 'context-pocket-xi', 'stable', '4.0.0'],
-    ['lang/package.json', 'context-pocket-yuan', 'stable', '4.0.0'],
+    ['package.json', 'context-pocket-quan', 'stable', '4.0-v1'],
+    ['lite/package.json', 'context-pocket-xi', 'stable', '4.0-v1'],
+    ['lang/package.json', 'context-pocket-yuan', 'stable', '4.0-v1'],
     ['hai/package.json', 'context-pocket-hai', 'planned', '3.8'],
   ];
 
@@ -158,7 +158,7 @@ test('4.0.0 family: package names, version lines and installability are declared
       encoding: 'utf8', env: process.env,
     }));
     assert.strictEqual(info.edition, edition, bin + ' 的 version --json 必须带 edition=' + edition);
-    assert.strictEqual(info.display, '4.0-' + edition, bin + ' 的展示版本漂开');
+    assert.strictEqual(info.display, '4.0-' + edition + '-v1', bin + ' 的展示版本漂开');
   }
 });
 

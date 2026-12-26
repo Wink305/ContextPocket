@@ -1,6 +1,6 @@
 # Compatibility
 
-> 本文对应 skill 4.0.0（Quan）。4.0.0 属 4.0 系列（Proof-Carrying Context Fabric，对外展示版本 `4.0-quan` / `4.0-xi` / `4.0-yuan`）的首个正式版本；项目不通过 npm registry 分发，以 GitHub Release 归档（`ContextPocket-4.0-Xi` / `-Quan` / `-Yuan`）或 clone 为准。
+> 本文对应 skill 4.0-v1（Quan）。4.0.0 属 4.0 系列（Proof-Carrying Context Fabric，对外展示版本 `4.0-quan` / `4.0-xi` / `4.0-yuan`）的首个正式版本；项目不通过 npm registry 分发，以 GitHub Release 归档（`ContextPocket-4.0-Xi` / `-Quan` / `-Yuan`）或 clone 为准。
 
 ContextPocket 将项目上下文保存为 Markdown，因此无需专用集成，助手也可以直接读取。自动记录和其他托管功能需要访问项目文件，并根据使用方式调用 CLI 或连接 MCP 服务。
 

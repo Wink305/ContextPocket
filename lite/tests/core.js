@@ -664,8 +664,8 @@ test('CLI help, MCP tool list, version, unknown commands, and command-specific h
   assert.strictEqual(version.status, 0);
   assert.match(version.stdout, /4\.0-xi/);
   const versionJson = runCliJson(['version', '--json'], projectDir).json;
-  assert.strictEqual(versionJson.version, '4.0.0');
-  assert.strictEqual(versionJson.display, '4.0-xi');
+  assert.strictEqual(versionJson.version, '4.0-v1');
+  assert.strictEqual(versionJson.display, '4.0-xi-v1');
 
   assert.strictEqual(runCli(['unknown-command'], projectDir).status, 1);
   const commandHelp = runCli(['status', '--help'], projectDir);
@@ -684,10 +684,12 @@ test('lite version copies stay aligned: package.json, lib/version.js, SKILL.md',
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   const { FALLBACK_VERSION, DISPLAY_VERSION } = require(path.join(ROOT, 'lib', 'version'));
   assert.strictEqual(FALLBACK_VERSION, pkg.version, 'lite FALLBACK_VERSION drifted from lite/package.json');
-  // 展示规则与主包同一条（ROADMAP §12 + hotfix 追加）：prerelease 显示完整串，稳定版两位加 -lite。
-  const expectedDisplay = pkg.version.includes('-')
-    ? pkg.version
-    : pkg.version.split('.').slice(0, 2).join('.') + '-xi';
+  // 展示规则与主包同一条（ROADMAP §12 + hotfix 追加 + 4.0-v1 修订）：
+  // 一律 major.minor-<版本名>[-<预发布后缀>]。
+  const dash = pkg.version.indexOf('-');
+  const core = dash === -1 ? pkg.version : pkg.version.slice(0, dash);
+  const prerelease = dash === -1 ? '' : pkg.version.slice(dash);
+  const expectedDisplay = core.split('.').slice(0, 2).join('.') + '-xi' + prerelease;
   assert.strictEqual(DISPLAY_VERSION, expectedDisplay, 'lite DISPLAY_VERSION violates the display rule');
   const skill = fs.readFileSync(path.join(ROOT, 'SKILL.md'), 'utf8');
   const stamped = skill.match(/^version:\s*(\S+)\s*$/m);

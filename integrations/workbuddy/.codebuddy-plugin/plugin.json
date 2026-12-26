@@ -1,6 +1,6 @@
 {
   "name": "context-pocket-yuan",
-  "version": "4.0.0-yuan-wb",
+  "version": "4.0-yuan-wb-v1",
   "edition": "yuan",
   "description": "ContextPocket 4.0-yuan-wb: Yuan-based WorkBuddy plugin with multi-agent pockets, inbox, council proposals and truth-write guard.",
   "author": "ContextPocket Contributors",

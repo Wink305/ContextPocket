@@ -1,6 +1,12 @@
-# ContextPocket `4.0-yuan-wb` — 更新日志
+# ContextPocket `4.0-yuan-wb-v1` — 更新日志
 
-本文件是 WorkBuddy 插件包的独立更新日志。插件对外版本名 **`4.0-yuan-wb`**，`package.json` / `.codebuddy-plugin/plugin.json` 写 **`4.0.0-yuan-wb`**；发布 tag 与资产名为 `ContextPocket-4.0-yuan-wb`。只基于 **Yuan**，不随 4.0 核心三包（`ContextPocket-4.0-Xi/-Quan/-Yuan`）一起发布，也不通过 npm registry 分发。
+本文件是 WorkBuddy 插件包的独立更新日志。插件对外版本名 **`4.0-yuan-wb-v1`**，`package.json` / `.codebuddy-plugin/plugin.json` 写 **`4.0-yuan-wb-v1`**；发布 tag 与资产名为 `ContextPocket-4.0-yuan-wb-v1`。只基于 **Yuan**，不随 4.0 核心三包一起发布，也不通过 npm registry 分发。
+
+## [4.0-yuan-wb-v1] - 2026-12-26
+
+### 文档重写与版本对齐
+- 插件 `README.md` / `CHANGELOG.md` / `SKILL.md` 随核心文档重写；版本升到 `4.0-yuan-wb-v1`，展示版本 `4.0-yuan-wb-v1`，默认 tag / 资产 `ContextPocket-4.0-yuan-wb-v1`。
+- 运行时与协议不变：Yuan-only 解析、`agent dispatch/context/append/result/merge`、`agent inbox` 口袋留言、`council-minutes/v1` 会商提案、`import --from workbuddy` 单向导入、Hook 写保护与离线发布包结构全部保持。
 
 ## [4.0.0-yuan-wb] - 2026-12-25
 

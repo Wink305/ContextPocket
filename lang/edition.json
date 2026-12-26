@@ -1,7 +1,7 @@
 {
   "edition": "yuan",
   "package": "context-pocket-yuan",
-  "family": "4.0.0",
+  "family": "4.0-v1",
   "status": "stable",
   "dataFormat": "v2",
   "commands": 15,
@@ -23,12 +23,12 @@
   ],
   "integrations": {
     "workbuddy": {
-      "version": "4.0.0-yuan-wb",
-      "display": "4.0-yuan-wb",
+      "version": "4.0-yuan-wb-v1",
+      "display": "4.0-yuan-wb-v1",
       "edition": "yuan",
       "path": "integrations/workbuddy",
-      "tag": "ContextPocket-4.0-yuan-wb",
-      "asset": "ContextPocket-4.0-yuan-wb.zip"
+      "tag": "ContextPocket-4.0-yuan-wb-v1",
+      "asset": "ContextPocket-4.0-yuan-wb-v1.zip"
     }
   }
 }
