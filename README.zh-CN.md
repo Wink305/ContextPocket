@@ -184,7 +184,7 @@ M6 起签名默认开启：`agent merge --checkpoint`、`agent audit --export`�
 | Xi 命令 / MCP 工具 | 11 / 11 |
 | 主包（Quan）打包 | 179 文件 / 973.0 kB |
 | Xi 打包 | 35 文件 / 166.6 kB |
-| 插件包 `4.0-yuan-wb-v1` | 8 文件 / 12.7 kB（发布 zip 158 文件 / 929,052 B，含内置 Yuan 运行时） |
+| 插件包 `4.0-yuan-wb-v1` | 8 文件 / 12.7 kB（发布 zip 158 文件 / 930,775 B，含内置 Yuan 运行时） |
 | 运行时依赖 | 0 |
 | CI 矩阵 | Node 18 / 20 / 22 门禁 + Node 14 / 16 验证 Xi |
 

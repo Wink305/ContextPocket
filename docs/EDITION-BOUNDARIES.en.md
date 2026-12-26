@@ -67,7 +67,7 @@ Sync is driven by `shared/manifest.json`: a file reaches Xi only if `targetsByFi
 | Quan main package | 179 | 973.0 kB |
 | Xi | 35 | 166.6 kB |
 | Plugin `4.0-yuan-wb-v1` | 8 | 12.7 kB |
-| Plugin release zip (bundled Yuan runtime) | 158 | 929,052 B |
+| Plugin release zip (bundled Yuan runtime) | 158 | 930,775 B |
 
 The main-package baseline is hard-locked in `lite/tests/metrics.js` (1% tolerance, never below 2 kB); the plugin baseline is locked in `tests/workbuddy-plugin.js` (±0.2 kB). After changing docs or adding modules, re-measure and backfill rather than guessing.
 

@@ -184,7 +184,7 @@ The full surface, including Yuan's 15 commands and Xi's 11, is in [CLI and MCP](
 | Xi commands / MCP tools | 11 / 11 |
 | Main package (Quan) | 179 files / 973.0 kB |
 | Xi package | 35 files / 166.6 kB |
-| Plugin `4.0-yuan-wb-v1` | 8 files / 12.7 kB (release zip: 158 files / 929,052 B, bundled Yuan runtime included) |
+| Plugin `4.0-yuan-wb-v1` | 8 files / 12.7 kB (release zip: 158 files / 930,775 B, bundled Yuan runtime included) |
 | Runtime dependencies | 0 |
 | CI matrix | Node 18 / 20 / 22 gates, Node 14 / 16 for Xi |
 

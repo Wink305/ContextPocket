@@ -67,7 +67,7 @@ flowchart TD
 | Quan 主包 | 179 | 973.0 kB |
 | Xi | 35 | 166.6 kB |
 | 插件 `4.0-yuan-wb-v1` | 8 | 12.7 kB |
-| 插件发布 zip（含内置 Yuan 运行时） | 158 | 929,052 B |
+| 插件发布 zip（含内置 Yuan 运行时） | 158 | 930,775 B |
 
 主包基线由 `lite/tests/metrics.js` 硬锁（容差 1%，且不低于 2 kB）；插件基线由 `tests/workbuddy-plugin.js` 锁（±0.2 kB）。改动文档或新增模块后要按实测回填，不要凭感觉改数字。
 
