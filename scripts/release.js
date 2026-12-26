@@ -18,6 +18,7 @@
  *
  * 用法：
  *   node scripts/release.js <xi|quan|yuan> [options]
+ *   node scripts/release.js yuan-wb [options]   # WorkBuddy 插件独立包（4.0.0-yuan-wb → 资产 ContextPocket-4.0-yuan-wb.zip）
  *
  * Options:
  *   --version <v>     发布版本（必须等于 package.json 的 version；默认取包内版本）
@@ -380,7 +381,14 @@ function runGates() {
 
 function extractTarball(tarball, destination) {
   fs.mkdirSync(destination, { recursive: true });
-  run('tar', ['-xzf', tarball, '-C', destination]);
+  // Windows 下盘符冒号会被 GNU tar 误判为远程主机、反斜杠会被转义：改为在目标目录内用相对纯文件名解包
+  const localArchive = path.join(destination, '__npm-archive.tgz');
+  fs.copyFileSync(tarball, localArchive);
+  try {
+    run('tar', ['--force-local', '-xzf', '__npm-archive.tgz'], { cwd: destination });
+  } finally {
+    try { fs.unlinkSync(localArchive); } catch (e) { /* ignore */ }
+  }
   const packageDir = path.join(destination, 'package');
   if (!fs.existsSync(packageDir)) die('npm pack tarball did not contain a package/ directory');
   return packageDir;
@@ -481,6 +489,21 @@ function main() {
   if (args.flags.help || !args.edition) {
     usage();
     process.exit(args.flags.help ? 0 : 2);
+  }
+
+  if (args.edition === 'yuan-wb') {
+    require('./release-workbuddy').mainWorkbuddyPlugin(args, {
+      ROOT,
+      die,
+      log,
+      git,
+      run,
+      npmBin,
+      runGates,
+      extractTarball,
+      createZip,
+    });
+    return;
   }
 
   const edition = editionFor(args.edition);

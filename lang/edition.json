@@ -20,5 +20,15 @@
     "search-index",
     "workspace-graph",
     "knowledge-index"
-  ]
+  ],
+  "integrations": {
+    "workbuddy": {
+      "version": "4.0.0-yuan-wb",
+      "display": "4.0-yuan-wb",
+      "edition": "yuan",
+      "path": "integrations/workbuddy",
+      "tag": "ContextPocket-4.0-yuan-wb",
+      "asset": "ContextPocket-4.0-yuan-wb.zip"
+    }
+  }
 }

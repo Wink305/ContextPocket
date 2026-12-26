@@ -484,6 +484,23 @@ function mergeKernel(baseInput, inputEvents, options = {}) {
     switch (op.kind) {
       case 'assert-note': {
         const text = typeof v === 'string' ? v : (isObject(v) ? String(v.text || '') : '');
+        // WB2 口袋留言：msg:* 目标只进 proposed ChangeSet 审计清单，不写 log.md、不进 state.notes/图。
+        if (typeof target === 'string' && target.indexOf('msg:') === 0) {
+          const msgChangeId = 'ch_' + sha256Hex(canonicalJson({ eventId: id, message: target, text })).slice(0, 12);
+          addAction(event, 'changeset', target, {
+            changeId: msgChangeId,
+            eventId: id,
+            target,
+            summary: ('message: ' + text).slice(0, 120),
+            message: true,
+            messageKind: 'note',
+            from: event.writerId,
+            to: target.indexOf('msg:to:') === 0 ? target.slice(7) : null,
+            proposalOnly: true,
+          });
+          ruleTrace.push({ rule: 'message-not-truth', target, witnessIds: [id] });
+          break;
+        }
         const rec = state.notes[target] || (state.notes[target] = { eventIds: [], texts: [] });
         rec.eventIds.push(id);
         rec.eventIds.sort();
@@ -580,6 +597,40 @@ function mergeKernel(baseInput, inputEvents, options = {}) {
         break;
       }
       case 'annotate': {
+        // WB3 会商提案：council-minutes/v1 只进 proposed ChangeSet 审计资产，不写 log.md / knowledge.md，不进图。
+        if (op.value && op.value.councilMinutes && op.value.councilMinutes.schema === 'council-minutes/v1') {
+          const cm = op.value.councilMinutes;
+          const changeId = 'ch_' + sha256Hex(canonicalJson({ eventId: id, councilDigest: cm.digest || null })).slice(0, 12);
+          addAction(event, 'changeset', target, {
+            changeId,
+            eventId: id,
+            target,
+            summary: cm.topic,
+            councilMinutesId: cm.councilId,
+            councilDigest: cm.digest || null,
+            proposalOnly: true,
+          });
+          ruleTrace.push({ rule: 'council-proposal-only', target, witnessIds: [id] });
+          break;
+        }
+        // WB2 口袋留言（annotate 形态）：同样只进 proposed ChangeSet，不改目标注解、不写真相。
+        if (typeof target === 'string' && target.indexOf('msg:') === 0) {
+          const annText = isObject(v) ? String(v.text || '') : String(v || '');
+          const annChangeId = 'ch_' + sha256Hex(canonicalJson({ eventId: id, message: target, text: annText })).slice(0, 12);
+          addAction(event, 'changeset', target, {
+            changeId: annChangeId,
+            eventId: id,
+            target,
+            summary: ('message: ' + annText).slice(0, 120),
+            message: true,
+            messageKind: 'annotate',
+            from: event.writerId,
+            to: target.indexOf('msg:to:') === 0 ? target.slice(7) : null,
+            proposalOnly: true,
+          });
+          ruleTrace.push({ rule: 'message-not-truth', target, witnessIds: [id] });
+          break;
+        }
         const rec = state.annotations[target] || (state.annotations[target] = { eventIds: [], items: [] });
         rec.eventIds.push(id);
         rec.eventIds.sort();

@@ -95,7 +95,7 @@
 
 1. **未接真实模型**：子智能体的 claim/note/result 内容由脚本按固定剧本生成，只验证协议、能力边界、账本、并发合并与离线证明，**不证明多智能体任务成功率或模型协作质量提升**。本报告所有耗时均为 Windows 单机单次样本，不含统计显著性检验，也不作跨机器承诺。
 2. **并发冲突对用库 API 显式 ctx**：CLI `agent append` 会自动附带全前沿因果上下文（后写者因果位置在后写者之后），不会自然产生 claim 值冲突。因此 B 的并发 claim 通过 `shared/agent-merge.js` 的库 API 传入显式 `ctx:{[B]:0}` 写入（模拟隔离运行时只持有基线快照），落盘、cap 校验与哈希链路径与 CLI/MCP 一致；CLI/MCP 本身仍覆盖了其余写入路径。
-3. **未在 WorkBuddy 宿主验证**：4.0 核心 dogfood 用 CLI 直连 + MCP stdio 直连完成。WorkBuddy 宿主内主 Agent + ≥3 个 Yuan 子 Agent 的真实任务 dogfood、`.workbuddy-ai/memory` 零改动核验、Hook 实机验证属于 `4.0-yuan-wb` 的 WB3/WB4（见 `docs/PLAN-4.0.md` §11 版本拆分与 `docs/CONTEXT-FABRIC.md` §7）。`PLAN-4.0.md` §12.4 第 5 条中「WorkBuddy 宿主内」部分因此在 4.0 核心**如实记为未在本版本核心发布中完成**，由 `4.0-yuan-wb` 承接；核心侧对应的并发/合并能力由本 dogfood 与 `tests/agent-race.js` 等确定性测试覆盖。
+3. **未在 WorkBuddy 宿主验证（4.0 核心范围内）**：4.0 核心 dogfood 用 CLI 直连 + MCP stdio 直连完成。WorkBuddy 宿主内主 Agent + ≥3 个 Yuan 子 Agent 的真实任务 dogfood、`.workbuddy-ai/memory` 零改动核验与 Hook 协议验证属于 `4.0-yuan-wb`，**已在 `4.0-yuan-wb` 分支完成并记入本文 §9**（宿主 UI 内 Hook 真实事件触发仍未验证，见 §9.3）。`PLAN-4.0.md` §12.4 第 5 条中「WorkBuddy 宿主内」部分因此在 4.0 核心**如实记为未在本版本核心发布中完成**，由 `4.0-yuan-wb` 承接；核心侧对应的并发/合并能力由本 dogfood 与 `tests/agent-race.js` 等确定性测试覆盖。
 4. **导出包未覆盖撤销段样本**：本次导出发生在 `cap revoke` 之前，撤销账本链在包内条目数为 0；撤销后条目签名已在 CLI 输出单独断言，六段含撤销条目的链验证由 `tests/ledger-bundle.js` 覆盖。
 5. **Hai 角色地基只到 merge 边界**：4.0 强制的只有已签名人类 `owner`/`reviewer` 才能执行 merge apply / 冲突裁决，以及 `hubReady` 目录布局；评审队列、受控 hub merge、pull 只读 overlay **均尚未实现**。
 6. **稳定性标签**：`proof-packet/v1` 仍为 `experimental`；`node-graph/v5` 随 4.0 发布，稳定性评审受 4.0.x 稳定门约束；本地账本链是 tamper-evident 而非 tamper-proof，无钉住检查点时无法发现尾部截断或整体回滚。
@@ -127,3 +127,53 @@ node tests/profile-agent-4.0.js --keep
 ```
 
 确定性并发与篡改门禁（进主套件）仍由 `tests/agent-race.js`、`tests/agent-merge.js`、`tests/agent-cap.js`、`tests/consistency-litmus.js`、`tests/ledger-bundle.js` 及各 M1–M5 测试承担。
+
+## 9. WB4 WorkBuddy 宿主 Dogfood（`4.0-yuan-wb`）
+
+> 日期：2026-12-25（北京时间 21:50 后，分支 `feat/4.0-yuan-wb`）
+> 版本：`4.0.0-yuan-wb`（展示版本 `4.0-yuan-wb`，仅基于 Yuan 4.0.0）
+> 复现：`node tests/profile-workbuddy-4.0.js --json`（一键自动）；宿主分段模式 `--prepare <dir>` → 3 个子 Agent 各跑 `--subagent <A|B|C> <dir>` → 主 Agent `--finalize <dir>`
+> 入口：全程经 `integrations/workbuddy/scripts/cp.js` 薄包装（`.mcp.json` 与 `hooks/hooks.json` 的同一入口），Yuan-only、绝不回退 Quan/Xi。
+
+### 9.1 环境与编排
+
+- 同上 `win32 10.0.26300` / Node `v22.23.4` / `AMD Ryzen 7 8745HS`；单次墙钟采样，非均值或 P95。
+- 主 Agent 在 WorkBuddy 宿主内通过 Agent 工具并行派生 **3 个真实子 Agent**，各自绑定 Yuan cap（`subagentEdition: 'yuan'`）与最小权限 scope，只经 `cp.js` / Yuan CLI 读写自己分片：
+  - **A（researcher，`ag_a1a1a1a1a1a1`）**：读 `integrations/workbuddy/README.md` 与 `hooks/hooks.json`，核实 Yuan-only 不回退与 Hook 矩阵；追加调研 note 与 `msg:to:ag_b2b2b2b2b2b2` 口袋留言；提交 `agent result`。
+  - **B（tester，`ag_b2b2b2b2b2b2`）**：真实执行 `node tests/run.js workbuddy-plugin`（14 passed / 0 failed）；追加测试 note；尝试越界 `assert-claim`；提交 `agent result`。
+  - **C（reviewer，`ag_c3c3c3c3c3c3`）**：审阅 `integrations/workbuddy/SKILL.md` 提文档改进 note；提交 `council-minutes/v1` 会商提案（digest `sha256:25a4584a6a5c2a5b8a2b158fd14456ef685b0ab04ed57056e2eb7b68ff9e42cf`）；提交 `agent result`。
+
+### 9.2 实测数据
+
+| 步骤 | 入口 | 耗时（ms） | 备注 |
+|---|---|---:|---|
+| `pocket api import --from workbuddy --dry-run` | cp.js | 728.77 | 2 planned turns，零写入 |
+| `pocket api import --from workbuddy` | cp.js | 902.39 | 2 imported，`source: workbuddy-memory`，源文件哈希/mtime 不变 |
+| `pocket api log append`（基线） | cp.js | 876.32 | 主 Agent 写基线 T-block |
+| `pocket api pack --compile --save` | cp.js | 1043.99 | 帧 **5,435 B**，verdict `GO` |
+| `hook user-prompt-expansion` | cp.js | 668.78 | 注入 `ContextPocket preflight` 摘要 |
+| `hook guard-truth-write`（deny + allow） | cp.js | 308.90 | 保护路径退出码 `2` + `permissionDecision: deny`；非保护路径 `0` |
+| `cp.js mcp tools/list` | cp.js `mcp` | 422.42 | 服务 `context-pocket-yuan`，**55 工具** |
+| `agent dispatch` ×3（yuan） | cp.js | 977.68 / 1005.47 / 991.19 | 3 个 cap 均带 `subagentEdition: 'yuan'` |
+| `agent context` ×3 | cp.js | 919.53 / 922.53 / 924.92 | 均为 **7,584 B / 10 pages**；fixture 角色 scope 页预算相同，不推断真实复杂任务下切片等大 |
+| 子 Agent A 真实任务（调研 + note + 留言 + result） | cp.js | 1124.36 + 1077.67 + 951.79 | 另 4 步见下 |
+| 子 Agent B 真实任务（跑插件测试套件） | Node CLI | 32874.53 | `14 passed / 0 failed`；含 `WB4 release` 离线解包用例 |
+| 子 Agent B note + 越界尝试 + result | cp.js | 1150.23 + 901.92 + 892.33 | 越界返回 `SCOPE_VIOLATION` |
+| 子 Agent C note + council + result | cp.js | 1087.92 + 1089.47 + 945.35 | `council-minutes/v1` 校验通过 |
+| `agent merge` 预览 | cp.js | 1141.44 | `applied:6, changesets:2, conflicts:0, rejects:0, pending:0` |
+| `agent merge --apply --approve --checkpoint` | cp.js | **1281.82** | 8 事件，签名 checkpoint `seq:1` |
+| `agent audit --export` | cp.js | 826.51 | **6,172 B**，`signed:true`，`trust:self-signed` |
+| `agent audit --verify --offline --key --checkpoint` | cp.js（干净目录） | 851.14 | 退出码 `0`，`trust:"pinned"` |
+
+- **合并守恒**：`6 applied + 2 changesets + 0 conflicts + 0 rejects + 0 pending = 8 input`；`applied` 的 6 个事件是 3 条普通调研/测试/文档 note + 3 条 `agent result` 摘要（各落 1 个合法 T-block），2 个 `changesets` 是 1 条 `msg:to:` 留言与 1 条 `council-minutes/v1` 会商提案，均 `proposalOnly:true`、`status:'proposed'`。
+- **真相与记忆边界**：合并后 `log.md` 不含留言文本、会商主题或 `msg:to:` 目标；`decisions.md` 字节不变；把 `log.md`/`index.md` 恢复为合并前字节后重算 `snapshotId` 与合并前完全一致；冲突节点新增 0；宿主 `.workbuddy-ai/memory/2026-12-25.md` 哈希与 mtime 完全不变（单向导入，零写回）。
+- **留言可见性**：合并前 B 在 `committed` 下 `messages:0`、A 在 `own-writes` 下 `sent:1`；合并后 B 在 `committed` 下 `messages:1`（`merged:true`）。
+- **人工审批数**：`1`（主 Agent 的 `merge --apply --approve --checkpoint`）。
+- **越界/违规拒绝数**：`2`（2/2 均被拒，退出码 1）：`dispatch --subagent-edition quan` → `SUBAGENT_EDITION_MISMATCH`（未创建 cap/lease）；B 写 cap 外 `assert-claim` → `SCOPE_VIOLATION`。
+
+### 9.3 诚实边界与未验证项
+
+1. **子 Agent 身份**：3 个子 Agent 由 WorkBuddy 宿主 Agent 工具派生、绑定 Yuan cap 并仅通过 `cp.js`/Yuan CLI 访问口袋；未接独立 Yuan 模型后端。本数据验证的是工具面、协议、权限边界、合并与离线验证，**不证明模型协作质量或任务成功率提升**。
+2. **Hook 宿主实机触发**：`UserPromptExpansion` 与 `PreToolUse` 的 stdin/stdout 协议、退出码与 fail-closed 行为已通过 `cp.js` 子进程喂入模拟 payload 实测，但**未在 WorkBuddy 宿主 UI 中重新安装/热加载插件以观测真实事件触发**；宿主是否向 `UserPromptExpansion` 传同样 `cwd` 字段仍未验证（脚本有 `process.cwd()` 兜底）。Hook 只覆盖显式文件写工具路径，权威防线仍是 cap/角色/合并边界。
+3. **单次样本**：Windows 单机单次采样，含 Node 进程冷启动，不作跨机器延迟承诺；B 的 32.87 s 测试耗时包含 WB4 离线发布包构建与解包，属真实任务耗时，不是协议开销。
+4. **发布动作**：`node scripts/release.js yuan-wb` 默认 dry-run，只产出 `ContextPocket-4.0-yuan-wb.zip` 与 notes；**未创建 GitHub Release、未推送分支**。

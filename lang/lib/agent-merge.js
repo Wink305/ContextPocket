@@ -23,6 +23,7 @@ const journal = require('./agent-journal');
 const kernel = require('./merge-kernel');
 const ledger = require('./merge-ledger');
 const ledgerBundle = require('./ledger-bundle');
+const councilMinutesLib = require('./council-minutes');
 const conflictNode = require('./conflict-node');
 const intentLib = require('./intent');
 const writer = require('./writer');
@@ -309,6 +310,18 @@ function resolveCap(pocketDir, options = {}) {
 function dispatch(pocketDir, options = {}) {
   const agentId = options.agentId || actorLib.generateActorId('agent');
   if (!AG_RE.test(agentId)) return { ok: false, code: 'BAD_SUBJECT', reason: 'agentId must be ag_<12hex>' };
+  // 4.0-yuan-wb：显式传入 subagentEdition（或环境变量 CONTEXT_POCKET_SUBAGENT_EDITION）时强制必须是 Yuan。
+  // 未传该参数的 Quan / 测试直连 dispatch 保持核心向后兼容。
+  const subagentEdition = options.subagentEdition !== undefined && options.subagentEdition !== null
+    ? options.subagentEdition
+    : (process.env.CONTEXT_POCKET_SUBAGENT_EDITION || undefined);
+  if (subagentEdition !== undefined && subagentEdition !== 'yuan') {
+    return {
+      ok: false,
+      code: 'SUBAGENT_EDITION_MISMATCH',
+      reason: 'subagent edition must be yuan for the WorkBuddy plugin (got ' + String(subagentEdition) + '); only Yuan CLI and Yuan MCP context_pocket_pocket_* are allowed',
+    };
+  }
   const role = options.role || 'implementer';
   const taskId = options.taskId || ('task_' + crypto.randomBytes(6).toString('hex'));
   if (!TASK_RE.test(taskId)) return { ok: false, code: 'BAD_ID', reason: 'taskId must be task_<12hex>' };
@@ -382,7 +395,11 @@ function dispatch(pocketDir, options = {}) {
       delegable: options.delegable === undefined ? true : options.delegable,
     },
     base: { snapshotId, frameId },
-    caveats: options.caveats || [{ type: 'require-human-approval', targets: ['knowledge.md', 'decisions.md', 'absolute.md'] }],
+    caveats: (options.caveats || [{ type: 'require-human-approval', targets: ['knowledge.md', 'decisions.md', 'absolute.md'] }]).concat(
+      subagentEdition === 'yuan'
+        ? [{ type: 'yuan-only-tools', targets: ['context_pocket_pocket_*', 'context-pocket-yuan'] }]
+        : []
+    ),
     revocation: { minEpoch: readRevocationsSafe(pocketDir).epoch || 0, ledger: '.contextpocket/revocations.jsonl' },
     createdAt: now.toISOString(),
   }, { privateKey: issuerPrivateKey });
@@ -414,7 +431,7 @@ function dispatch(pocketDir, options = {}) {
     ttlMinutes,
   });
 
-  return {
+  return Object.assign({
     ok: true,
     agentId,
     taskId,
@@ -425,7 +442,7 @@ function dispatch(pocketDir, options = {}) {
     cap,
     lease,
     intent: intent.intent ? { intentId: intent.intent.intentId, conflicts: intent.conflicts || [] } : null,
-  };
+  }, subagentEdition === 'yuan' ? { subagentEdition: 'yuan' } : {});
 }
 
 // ── 2. context（EP-READ：只编译 scope 内页，范围外整页剔除） ────────────────
@@ -786,7 +803,7 @@ function applyPlan(pocketDir, plan, proof, options, approver) {
         appliedEvents.push(action.eventId);
         continue;
       }
-      recordedChangesets.push({
+      const recordedChange = {
         eventId: action.eventId,
         changeId: details.changeId || null,
         target: action.target,
@@ -795,7 +812,12 @@ function applyPlan(pocketDir, plan, proof, options, approver) {
         baseSnapshotId: details.baseSnapshotId || null,
         planId: plan.planId,
         status: 'proposed',
-      });
+      };
+      // WB2/WB3：留言与会商纪要只落 merge-state 的提案审计清单，不写 log.md、不进快照/图。
+      for (const key of ['proposalOnly', 'councilMinutesId', 'councilDigest', 'message', 'messageKind', 'from', 'to']) {
+        if (details[key] !== undefined) recordedChange[key] = details[key];
+      }
+      recordedChangesets.push(recordedChange);
       appliedEvents.push(action.eventId);
       continue;
     }
@@ -1061,6 +1083,24 @@ function merge(pocketDir, options = {}) {
 
 const CONSISTENCY_MODES = ['committed', 'own-writes', 'causal', 'bounded-stale'];
 
+function messageViewOf(event, committedSet) {
+  const op = (event && event.op) || {};
+  if (typeof op.target !== 'string' || op.target.indexOf('msg:') !== 0) return null;
+  if (!op.value || typeof op.value === 'object' && op.value.councilMinutes) return null;
+  const text = typeof op.value === 'string' ? op.value : String(op.value.text || '');
+  if (!text) return null;
+  return {
+    eventId: event.eventId,
+    from: event.writerId,
+    to: op.target.indexOf('msg:to:') === 0 ? op.target.slice(7) : null,
+    target: op.target,
+    kind: op.kind === 'annotate' ? 'annotate' : 'note',
+    text,
+    recordedAt: event.recordedAt || null,
+    merged: committedSet.has(event.eventId),
+  };
+}
+
 function inbox(pocketDir, options = {}) {
   const mode = options.consistency || options.mode || 'committed';
   if (CONSISTENCY_MODES.indexOf(mode) === -1) {
@@ -1130,11 +1170,14 @@ function inbox(pocketDir, options = {}) {
   }
 
   const visibleEvents = events.filter((event) => visible.has(event.eventId));
+  const visibleMessages = visibleEvents.map((event) => messageViewOf(event, committed)).filter(Boolean);
   const response = {
     ok: true,
     consistency: mode,
     reader: readerId,
     events: visibleEvents,
+    messages: readerId ? visibleMessages.filter((m) => m.to === readerId || m.to === '*') : visibleMessages,
+    sent: readerId ? visibleMessages.filter((m) => m.from === readerId) : visibleMessages,
     batch: (state.batches || []).length,
     committed: Array.from(committed).filter((id) => visible.has(id)).length,
   };

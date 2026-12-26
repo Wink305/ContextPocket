@@ -1,0 +1,28 @@
+{
+  "hooks": {
+    "UserPromptExpansion": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CODEBUDDY_PLUGIN_ROOT}/scripts/cp.js\" hook user-prompt-expansion",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit|write_to_file|replace_in_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CODEBUDDY_PLUGIN_ROOT}/scripts/cp.js\" hook guard-truth-write",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

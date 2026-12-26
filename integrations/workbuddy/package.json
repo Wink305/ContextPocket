@@ -1,0 +1,26 @@
+{
+  "name": "context-pocket-yuan-wb",
+  "version": "4.0.0-yuan-wb",
+  "private": true,
+  "description": "ContextPocket WorkBuddy plugin (4.0-yuan-wb) — Yuan-only multi-agent collaboration, pocket inbox and council proposals.",
+  "license": "MIT",
+  "author": "ContextPocket Contributors",
+  "homepage": "https://github.com/Wink305/ContextPocket/tree/feat/4.0-yuan-wb/integrations/workbuddy",
+  "edition": "yuan",
+  "main": "scripts/cp.js",
+  "engines": {
+    "node": ">=18"
+  },
+  "files": [
+    ".codebuddy-plugin/",
+    ".mcp.json",
+    "SKILL.md",
+    "README.md",
+    "CHANGELOG.md",
+    "hooks/",
+    "scripts/"
+  ],
+  "scripts": {
+    "test": "node ../../tests/run.js workbuddy-plugin"
+  }
+}

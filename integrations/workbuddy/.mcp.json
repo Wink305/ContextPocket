@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "context-pocket-yuan": {
+      "command": "node",
+      "args": ["${CODEBUDDY_PLUGIN_ROOT}/scripts/cp.js", "mcp"]
+    }
+  }
+}

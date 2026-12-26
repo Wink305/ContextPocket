@@ -154,6 +154,14 @@ function validateMemoryOp(doc) {
     case 'annotate':
       if (needObj(['annotationId', 'text'])) {
         if (!isStr(v.annotationId) || !isStr(v.text)) addErr(errors, 'BAD_VALUE', 'annotate needs non-empty annotationId/text');
+        if (v.councilMinutes !== undefined) {
+          const council = require('./council-minutes');
+          const cmErrors = council.validateCouncilMinutes(v.councilMinutes);
+          for (const err of cmErrors) addErr(errors, err.code, err.message);
+          if (isObject(v.councilMinutes) && isStr(v.councilMinutes.councilId) && doc.target !== 'council:' + v.councilMinutes.councilId) {
+            addErr(errors, 'BAD_TARGET', 'council proposal target must be council:<councilId>');
+          }
+        }
       }
       break;
     case 'link':

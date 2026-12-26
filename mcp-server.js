@@ -551,8 +551,8 @@ const TOOLS = [
       properties: {
         action: {
           type: 'string',
-          enum: ['dispatch', 'context', 'append', 'result', 'merge', 'status', 'conflicts', 'audit', 'cap'],
-          description: 'Agent action: dispatch / context / append / result / merge / status / conflicts / audit / cap',
+          enum: ['dispatch', 'context', 'append', 'result', 'merge', 'status', 'conflicts', 'audit', 'inbox', 'council', 'cap'],
+          description: 'Agent action: dispatch / context / append / result / merge / status / conflicts / audit / inbox / council / cap',
         },
         capAction: { type: 'string', enum: ['issue', 'revoke', 'list'], description: 'Cap action for action=cap' },
         agentId: { type: 'string', description: 'Agent id (ag_<12 hex>)' },
@@ -591,6 +591,16 @@ const TOOLS = [
         offline: { type: 'boolean', description: 'Explicit offline verification flag (action=audit verify)' },
         key: { type: 'string', description: 'Pinned public key (base64url / ed25519:<16hex> / key file) for bundle or checkpoint verification' },
         noSign: { type: 'boolean', description: 'Explicitly record unsigned output (merge checkpoint, audit export, cap revoke)' },
+        subagentEdition: { type: 'string', description: 'Sub-agent edition for dispatch (must be "yuan" when supplied in 4.0-yuan-wb; otherwise SUBAGENT_EDITION_MISMATCH)' },
+        consistency: { type: 'string', enum: ['committed', 'own-writes', 'causal', 'bounded-stale'], description: 'Inbox consistency mode (action=inbox, default committed)' },
+        k: { type: 'integer', minimum: 0, description: 'Merge batches of allowed lag for bounded-stale (action=inbox)' },
+        councilMinutes: { type: 'object', description: 'council-minutes/v1 proposal document (action=council; proposalOnly must be true)' },
+        councilFile: { type: 'string', description: 'Path to JSON file containing council-minutes/v1 or {councilMinutes} (action=council)' },
+        councilId: { type: 'string', description: 'council_<12 hex> id when building minutes inline (action=council)' },
+        topic: { type: 'string', description: 'Council topic (action=council)' },
+        participants: { type: 'array', items: { type: 'string' }, description: 'Council participant ids (action=council)' },
+        statements: { type: 'array', items: { type: 'object' }, description: 'Council statements [{agentId, text}] (action=council)' },
+        conclusions: { type: 'array', items: { type: 'string' }, description: 'Council proposed conclusions (action=council)' },
       },
       additionalProperties: false,
     },
@@ -1482,17 +1492,30 @@ const TOOLS = [
     description: TOOL_DESCRIPTIONS.context_pocket_import,
     inputSchema: {
       type: 'object',
-      required: ['file'],
+      required: [],
       properties: {
         file: {
           type: 'string',
-          description: 'Path to the session .jsonl file (required)',
+          description: 'Path to the session .jsonl file (required for session import; optional single YYYY-MM-DD.md file for from=workbuddy)',
         },
         source: {
           type: 'string',
-          enum: ['auto', 'claude-code', 'codex'],
-          description: 'Session source (default: auto-detect)',
+          enum: ['auto', 'claude-code', 'codex', 'workbuddy'],
+          description: 'Session source (default: auto-detect); workbuddy imports project .workbuddy-ai/memory/YYYY-MM-DD.md',
           default: 'auto',
+        },
+        from: {
+          type: 'string',
+          enum: ['workbuddy'],
+          description: 'Set from=workbuddy to one-way import project .workbuddy-ai/memory/YYYY-MM-DD.md (never touches ~/.workbuddy-ai/memory)',
+        },
+        sourceDir: {
+          type: 'string',
+          description: 'Project .workbuddy-ai/memory directory override for from=workbuddy (still refuses user ~/.workbuddy-ai/memory)',
+        },
+        date: {
+          type: 'string',
+          description: 'YYYY-MM-DD (or comma-separated dates) filter for from=workbuddy',
         },
         limit: {
           type: 'integer',
@@ -2662,6 +2685,7 @@ function toolAgent(args) {
         scope: args.scope,
         budget: args.budget,
         ttlMinutes: args.ttlMinutes,
+        subagentEdition: args.subagentEdition,
       }));
     } else if (args.action === 'context') {
       payload = agentMerge.context(pocketDir, Object.assign({}, common, {
@@ -2697,6 +2721,53 @@ function toolAgent(args) {
         noSign: args.noSign === true,
         actor: args.actor,
       }));
+    } else if (args.action === 'inbox') {
+      payload = agentMerge.inbox(pocketDir, {
+        agentId: args.agentId,
+        capId: args.capId,
+        consistency: args.consistency,
+        k: args.k,
+      });
+    } else if (args.action === 'council') {
+      const councilLib = require('./lib/council-minutes');
+      let raw = args.councilMinutes;
+      if (!raw && args.councilFile) {
+        const doc = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), args.councilFile), 'utf8'));
+        raw = (doc && (doc.councilMinutes || doc.minutes)) || doc;
+      }
+      if (!raw && args.topic) {
+        raw = {
+          councilId: args.councilId,
+          topic: args.topic,
+          participants: args.participants || [],
+          statements: args.statements || [],
+          conclusions: args.conclusions || [],
+        };
+      }
+      let built = null;
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        payload = { ok: false, code: 'MISSING_COUNCIL_MINUTES', reason: 'action=council requires councilMinutes, councilFile, or topic+participants' };
+      } else if (raw.digest !== undefined) {
+        const errors = councilLib.validateCouncilMinutes(raw);
+        built = errors.length ? { ok: false, code: errors[0].code, reason: errors[0].message, errors } : { ok: true, minutes: raw };
+      } else {
+        built = councilLib.createCouncilMinutes(raw);
+      }
+      if (!built.ok) {
+        payload = built;
+      } else {
+        const appended = agentMerge.append(pocketDir, Object.assign({}, common, {
+          agentId: args.agentId,
+          capId: args.capId,
+          kind: 'annotate',
+          target: 'council:' + built.minutes.councilId,
+          value: { annotationId: built.minutes.councilId, text: built.minutes.topic, councilMinutes: built.minutes },
+          reason: args.reason,
+        }));
+        payload = appended.ok
+          ? Object.assign({}, appended, { councilId: built.minutes.councilId, councilDigest: built.minutes.digest || null, proposalOnly: true })
+          : appended;
+      }
     } else if (args.action === 'status') {
       payload = agentMerge.status(pocketDir);
     } else if (args.action === 'conflicts') {
@@ -4442,6 +4513,29 @@ function toolDistill(args) {
 
 function toolImport(args) {
   const pocketDir = getPocketDir();
+
+  if (args.from === 'workbuddy' || args.source === 'workbuddy') {
+    const result = require('./lib/importer').importWorkbuddyMemory(pocketDir, {
+      file: args.file,
+      dir: args.sourceDir,
+      date: args.date,
+      limit: intOption(args.limit, 100),
+      truncate: intOption(args.truncate, 400),
+      dryRun: !!args.dryRun,
+      projectRoot: process.cwd(),
+    });
+    if (!result.ok) {
+      return {
+        content: [{ type: 'text', text: '❌ WorkBuddy memory import refused [' + result.code + ']: ' + result.reason }],
+        structuredContent: result,
+        isError: true,
+      };
+    }
+    const text = result.dryRun
+      ? `## 📋 WorkBuddy memory import plan (dry-run)\n- Planned entries: ${result.plannedTurns}\n- Skipped duplicates: ${result.skippedDuplicates}\n- Source: ${result.source} (${(result.files || []).join(', ')})`
+      : `✅ **WorkBuddy memory imported**\n- Source: ${result.source}\n- Imported: ${result.imported} (T${result.tStart}–T${result.tEnd}, tagged [workbuddy-memory])\n- Skipped duplicates: ${result.skippedDuplicates}`;
+    return { content: [{ type: 'text', text }], structuredContent: result, isError: false };
+  }
 
   if (!args.file) {
     return {

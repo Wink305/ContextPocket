@@ -95,7 +95,8 @@ const { buildIndex } = require('../lib/indexer');
 const { distill } = require('../lib/distill');
 const distillCandidates = require('../lib/distill-candidate');
 const { deriveFileRelations } = require('../lib/file-relations');
-const { importSession } = require('../lib/importer');
+const { importSession, importWorkbuddyMemory } = require('../lib/importer');
+const councilMinutesLib = require('../lib/council-minutes');
 const { toList, textOption, sectionFields, turnFields, hasAnySection, stateUpdateFields } = require('../lib/fields');
 const { describeWhen, describeWhenLine } = require('../lib/when');
 const { afterWrite } = require('../lib/lifecycle');
@@ -145,6 +146,7 @@ const VALUE_OPTIONS = new Set([
   'source-file', 'source-hash', 'diff-base', 'text',
   'redact', 'redact-reason', 'roots', 'frames', 'sessions', 'receipts', 'max-edges', 'signing-key', 'packet-id', 'canaries', 'anchor',
   'export', 'bundle', 'checkpoint',
+  'consistency', 'k', 'subagent-edition', 'council-minutes', 'minutes-file', 'council-id', 'topic', 'participants', 'statements', 'conclusions', 'date', 'source-dir', 'memory-dir',
 ]);
 
 // 纯开关型选项：绝不吞掉后面的裸词（旧实现会把 `--quiet rebuild` 里的
@@ -177,7 +179,7 @@ const SUBCOMMANDS_BY_COMMAND = {
   contract: ['verify'],
   frame: ['show', 'list', 'verify', 'audit', 'certify'],
   session: ['checkpoint', 'resume', 'continuity', 'verify', 'epistemic', 'preflight'],
-  agent: ['dispatch', 'context', 'append', 'result', 'merge', 'status', 'conflicts', 'audit', 'cap'],
+  agent: ['dispatch', 'context', 'append', 'result', 'merge', 'status', 'conflicts', 'audit', 'inbox', 'council', 'cap'],
   proof: ['export', 'verify', 'import', 'promote'],
 };
 
@@ -1779,7 +1781,42 @@ function agentDispatchOptions(options) {
     scope: scope && typeof scope === 'object' && !Array.isArray(scope) ? scope : undefined,
     budget: budget && typeof budget === 'object' && !Array.isArray(budget) ? budget : undefined,
     maxDepth: options['max-depth'] !== undefined ? Number(options['max-depth']) : undefined,
+    subagentEdition: textOption(options, 'subagent-edition'),
   });
+}
+
+function agentCouncilMinutesOption(options, args) {
+  const councilMinutes = councilMinutesLib;
+  let raw;
+  const file = textOption(options, 'minutes-file')
+    || (args && args[0] && /\.json$/i.test(String(args[0])) && fs.existsSync(args[0]) ? args[0] : undefined);
+  if (file) {
+    const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+    raw = doc && doc.councilMinutes ? doc.councilMinutes : (doc && doc.minutes ? doc.minutes : doc);
+  } else if (options['council-minutes'] !== undefined) {
+    raw = agentJsonOption(options['council-minutes']);
+    if (typeof raw === 'string' && fs.existsSync(raw)) {
+      const doc = JSON.parse(fs.readFileSync(raw, 'utf8'));
+      raw = doc && doc.councilMinutes ? doc.councilMinutes : doc;
+    }
+  }
+  if (raw === undefined && options.topic !== undefined) {
+    raw = {
+      councilId: textOption(options, 'council-id'),
+      topic: textOption(options, 'topic'),
+      participants: agentListOption(options.participants) || [],
+      statements: options.statements !== undefined ? agentJsonOption(options.statements) : [],
+      conclusions: agentListOption(options.conclusions) || [],
+    };
+  }
+  if (raw === undefined || raw === true || !raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, code: 'MISSING_COUNCIL_MINUTES', reason: 'council requires --council-minutes <json|file> or --minutes-file <json> (or --topic/--participants/...)' };
+  }
+  if (raw.digest !== undefined) {
+    const errors = councilMinutes.validateCouncilMinutes(raw);
+    return errors.length ? { ok: false, code: errors[0].code, reason: errors[0].message, errors } : { ok: true, minutes: raw };
+  }
+  return councilMinutes.createCouncilMinutes(raw);
 }
 
 /**
@@ -1873,6 +1910,30 @@ function cmdAgent(options, sub, positional) {
         noSign: options['no-sign'] === true,
         actor: textOption(options, 'actor'),
       }));
+    } else if (sub === 'inbox') {
+      result = agentMerge.inbox(pocketDir, {
+        agentId: textOption(options, 'agent') || textOption(options, 'agent-id') || (args[0] && /^ag_/.test(String(args[0])) ? args[0] : undefined),
+        capId: textOption(options, 'cap-id') || textOption(options, 'cap'),
+        consistency: textOption(options, 'consistency'),
+        k: options.k !== undefined && options.k !== true ? Number(options.k) : undefined,
+      });
+    } else if (sub === 'council') {
+      const cm = agentCouncilMinutesOption(options, args);
+      if (!cm.ok) {
+        result = cm;
+      } else {
+        const appended = agentMerge.append(pocketDir, Object.assign(agentCommonOptions(options), {
+          agentId: textOption(options, 'agent') || textOption(options, 'agent-id'),
+          capId: textOption(options, 'cap-id') || textOption(options, 'cap'),
+          kind: 'annotate',
+          target: 'council:' + cm.minutes.councilId,
+          value: { annotationId: cm.minutes.councilId, text: cm.minutes.topic, councilMinutes: cm.minutes },
+          reason: textOption(options, 'reason'),
+        }));
+        result = appended.ok
+          ? Object.assign({}, appended, { councilId: cm.minutes.councilId, councilDigest: cm.minutes.digest || null, proposalOnly: true })
+          : appended;
+      }
     } else if (sub === 'status') {
       result = agentMerge.status(pocketDir);
     } else if (sub === 'conflicts') {
@@ -4688,6 +4749,31 @@ function cmdImport(options) {
   const dryRun = !!options['dry-run'];
   const limit = intOption(options.limit, 100);
   const truncate = intOption(options.truncate, 400);
+
+  if (options.from === 'workbuddy' || options.source === 'workbuddy') {
+    const result = importWorkbuddyMemory(pocketDir, {
+      file: filePathOption(options),
+      dir: textOption(options, 'memory-dir') || textOption(options, 'source-dir'),
+      date: textOption(options, 'date'),
+      limit,
+      truncate,
+      dryRun,
+      projectRoot: options.dir || process.cwd(),
+    });
+    if (options.json) emitJson(result, result.ok ? 0 : 1);
+    if (!result.ok) {
+      console.error(colorize('\n  ❌ Error:', 'red') + ' [' + (result.code || 'IMPORT_FAILED') + '] ' + (result.reason || 'workbuddy import failed'));
+      console.error('');
+      process.exit(1);
+    }
+    console.log('');
+    console.log(colorize('  ' + (result.dryRun ? '📋 WorkBuddy memory import plan (dry-run)' : '✅ WorkBuddy memory imported'), 'bold'));
+    console.log(`     Source: ${result.source} (${(result.files || []).join(', ') || 'no matching files'})`);
+    console.log(`     ${result.dryRun ? 'Planned' : 'Imported'}: ${result.dryRun ? result.plannedTurns : result.imported} · skipped duplicates: ${result.skippedDuplicates}`);
+    if (result.tStart !== null && result.tStart !== undefined) console.log(`     T${result.tStart}–T${result.tEnd} (tagged [workbuddy-memory])`);
+    console.log('');
+    return;
+  }
 
   // 会话文件路径有三种写法（--file / --file-path / -f）。缺值时在 CLI 层就说清楚，
   // 不等 lib/importer.js 抛出那句只认 `--file` 的错误 —— 猜对别名的人不该被告知"你只能用 --file"。

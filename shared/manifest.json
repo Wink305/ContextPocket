@@ -92,7 +92,8 @@
     "proof-packet.js",
     "proof-verify.js",
     "proof-import.js",
-    "ledger-bundle.js"
+    "ledger-bundle.js",
+    "council-minutes.js"
   ],
   "targets": [
     "lib",
@@ -446,6 +447,10 @@
       "lang/lib"
     ],
     "ledger-bundle.js": [
+      "lib",
+      "lang/lib"
+    ],
+    "council-minutes.js": [
       "lib",
       "lang/lib"
     ]
