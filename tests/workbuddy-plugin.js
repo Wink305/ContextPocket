@@ -226,8 +226,9 @@ test('WB1 SKILL.md and hooks.json declare main-agent routes, three subagent task
 });
 
 test('WB1 plugin npm pack --dry-run baseline is locked at 8 files / 12.5 kB', () => {
-  const out = spawnSync('npm.cmd', ['pack', '--dry-run', '--loglevel=notice', '--json'], {
-    cwd: PLUGIN_DIR, encoding: 'utf8', shell: true, timeout: 60000,
+  const npmBin = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+  const out = spawnSync(npmBin, ['pack', '--dry-run', '--loglevel=notice', '--json'], {
+    cwd: PLUGIN_DIR, encoding: 'utf8', shell: process.platform === 'win32', timeout: 60000,
   });
   assert.strictEqual(out.status, 0, out.stderr);
   const info = JSON.parse(out.stdout)[0];

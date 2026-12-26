@@ -97,8 +97,14 @@ async function executeProviderTask(data) {
   const manifest = Object.freeze(Object.assign({}, data.manifest));
   const result = await Promise.resolve(fn(snapshot, sources, manifest));
   const maxRssMb = manifest.limits && manifest.limits.maxRssMb;
-  if (typeof maxRssMb === 'number' && maxRssMb > 0 && process.memoryUsage().rss > maxRssMb * 1024 * 1024) {
-    throw providerError('E_PROVIDER_LIMIT', 'worker RSS exceeds maxRssMb=' + maxRssMb);
+  if (typeof maxRssMb === 'number' && maxRssMb > 0) {
+    // worker_threads 共享进程地址空间，process.memoryUsage().rss 报的是整个宿主进程的 RSS：
+    // 长测试套件跑完后宿主 RSS 增长会让每个新 worker 误报 E_PROVIDER_LIMIT。
+    // 改用当前 worker isolate 的 V8 堆用量衡量 provider 自身内存，保留 maxRssMb / E_PROVIDER_LIMIT 契约。
+    const usedHeapMb = require('v8').getHeapStatistics().used_heap_size / (1024 * 1024);
+    if (usedHeapMb > maxRssMb) {
+      throw providerError('E_PROVIDER_LIMIT', 'worker heap exceeds maxRssMb=' + maxRssMb);
+    }
   }
   return result;
 }
